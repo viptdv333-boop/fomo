@@ -6,7 +6,6 @@ import { useAppUpdate } from "@/lib/app-update";
 import { unregisterNativePush } from "@/lib/native-push";
 import { desktopAppVersion, nativeAppFeatures } from "@/lib/native-app";
 import { isTerminalSite } from "@/lib/site-mode";
-import { FOMO_COMMUNITY_URL } from "@/lib/fomo-ideas";
 import { avatarInitial, countValue, heroLine, pendingSalesCount, ratingLabel, specLabels } from "@/lib/app-profile";
 import { DownloadAppsRow } from "@/components/shared/DownloadApps";
 import AppIcon from "../AppIcon";
@@ -109,24 +108,7 @@ export default function ProfileHome() {
   });
   // the risk calculator is a pushed screen (src/components/app/calculator): Android Back returns to this list
   const calcRow: SheetRow = { key: "calc", label: t("nav.calculator"), icon: ico("calc"), sub: t("appprof.calcSub"), chev: true, onClick: () => open("/calculator") };
-  // terminal site: no sections of the board site; the calendar is a segment of the terminal screen, the calculator is a tool, and one quiet row invites to fomo.spot
-  if (TERMINAL) {
-    sections.push({ key: "tools", rows: [calcRow] });
-    sections.push({
-      key: "community",
-      rows: [
-        {
-          key: "fomo",
-          label: t("termsite.community"),
-          sub: t("termsite.community.sub"),
-          icon: ico("users"),
-          chev: true,
-          // outside the app: a new tab; in the Android app the system browser takes over (fomo.spot is not the app's own host)
-          onClick: () => void window.open(FOMO_COMMUNITY_URL, "_blank", "noopener"),
-        },
-      ],
-    });
-  } else
+  if (!TERMINAL)
     sections.push({
       key: "sections",
       title: t("appprof.sections"),
@@ -148,12 +130,13 @@ export default function ProfileHome() {
         { key: "rooms", label: t("profile2.tabRooms"), icon: ico("home"), value: countValue(rooms), chev: true, onClick: () => go("rooms") },
       ],
     });
-  sections.push({
-    key: "service",
-    rows: [
-      { key: "edit", label: t("profile.profile"), icon: ico("user"), chev: true, onClick: () => go("edit") },
-    ],
-  });
+  if (!TERMINAL)
+    sections.push({
+      key: "service",
+      rows: [
+        { key: "edit", label: t("profile.profile"), icon: ico("user"), chev: true, onClick: () => go("edit") },
+      ],
+    });
   if (isAdmin && !TERMINAL)
     sections.push({
       key: "admin",
@@ -162,7 +145,7 @@ export default function ProfileHome() {
   sections.push({
     key: "last",
     rows: [
-      { key: "update", label: t("common.updateApp.button"), icon: ico("refresh"), value: version, badge: appUpdate.status?.available ? t("common.updateApp.available") : undefined, onClick: () => void updateApp() },
+      ...(TERMINAL ? [] : [{ key: "update", label: t("common.updateApp.button"), icon: ico("refresh"), value: version, badge: appUpdate.status?.available ? t("common.updateApp.available") : undefined, onClick: () => void updateApp() }]),
       ...(TERMINAL ? [] : [{ key: "download", label: "", node: <DownloadAppsRow variant="profile" /> }]),
       {
         key: "logout",
