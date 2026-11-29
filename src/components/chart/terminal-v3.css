@@ -174,16 +174,19 @@
   }
 }
 
-/* ───────── «FOMO — сообщество трейдеров»: the promotional last row of the watchlist (terminal site, FomoPromoRow) ─────────
-   Brand wordmark on a white chip, headline + subline, a white CTA pill; a slow moving shine gives the "ad" feel (off for reduced motion). */
+/* ───────── «FOMO — сообщество трейдеров»: the promotional bottom row of the watchlist panel (terminal site, FomoPromoRow) ─────────
+   Two-line card: the brand wordmark chip on the left spans both lines; headline + subline on the first, a full-width white CTA pill on the
+   second. Nothing gets squeezed at the watchlist's widths (~290-380px). A slow moving shine gives the "ad" feel (off for reduced motion). */
 .fomo-promo-row {
   position: relative;
   isolation: isolate;
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 10px;
+  row-gap: 5px;
   align-items: center;
-  gap: 10px;
-  margin: 8px 0 2px;
-  padding: 7px 7px 7px 7px;
+  padding: 8px;
   border-radius: 14px;
   color: #fff;
   text-decoration: none;
@@ -211,12 +214,13 @@
   box-shadow: 0 9px 24px rgba(140, 70, 200, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 .fomo-promo-row-brand {
-  flex: none;
+  grid-column: 1;
+  grid-row: 1 / 3;
+  align-self: stretch;
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 38px;
-  padding: 0 10px 0 8px;
+  padding: 6px 10px 6px 8px;
   border-radius: 10px;
   background: #fff;
   box-shadow: 0 2px 6px rgba(40, 20, 70, 0.28);
@@ -227,14 +231,15 @@
   color: #202c38;
 }
 .fomo-promo-row-copy {
+  grid-column: 2;
+  grid-row: 1;
   display: flex;
   flex-direction: column;
-  flex: 1;
   min-width: 0;
   line-height: 1.2;
 }
 .fomo-promo-row-title {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 800;
   letter-spacing: 0.01em;
   white-space: nowrap;
@@ -243,21 +248,23 @@
   text-shadow: 0 1px 1px rgba(0, 0, 0, 0.18);
 }
 .fomo-promo-row-sub {
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.86);
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.92);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .fomo-promo-row-cta {
-  flex: none;
+  grid-column: 2;
+  grid-row: 2;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 30px;
-  padding: 0 11px 0 13px;
+  justify-content: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 12px;
   border-radius: 999px;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 800;
   color: #6c2fb5;
   background: #fff;
@@ -269,13 +276,35 @@
   height: 14px;
 }
 .fomo-promo-row:hover .fomo-promo-row-cta {
-  transform: translateX(2px);
-  box-shadow: 0 3px 12px rgba(30, 10, 60, 0.42);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(30, 10, 60, 0.42);
 }
 @media (prefers-reduced-motion: reduce) {
   .fomo-promo-row::before,
   .fomo-promo-row-cta {
     animation: none;
     transition: none;
+  }
+}
+/* narrow panels (the desktop right panel is ~300px): the chip and the type step down so the headline never truncates */
+.fomo-promo-row {
+  container-type: inline-size;
+}
+@container (max-width: 320px) {
+  .fomo-promo-row-brand .fomo-wordmark {
+    font-size: 13px;
+  }
+  .fomo-promo-row-brand {
+    padding: 5px 8px 5px 6px;
+  }
+  .fomo-promo-row-title {
+    font-size: 13.5px;
+  }
+  .fomo-promo-row-sub {
+    font-size: 11.5px;
+  }
+  .fomo-promo-row-cta {
+    height: 26px;
+    font-size: 12px;
   }
 }

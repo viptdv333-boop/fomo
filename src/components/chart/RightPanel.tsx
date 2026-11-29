@@ -1081,8 +1081,6 @@ function Watchlist({
             onMenu={openRowMenu}
           />
         ))}
-        {/* the last row of the list: the promotional «FOMO — сообщество трейдеров» (terminal site; not a reorderable row — no data-row-key) */}
-        {TERMINAL_SITE && <FomoPromoRow />}
         {rowMenu && (
           <PopupPortal>
             <div className="fixed inset-0 z-[55]" onClick={closeRowMenu} onContextMenu={(e) => { e.preventDefault(); closeRowMenu(); }} />
@@ -1162,6 +1160,13 @@ function Watchlist({
           </PopupPortal>
         )}
       </div>
+      {/* the bottom row of the watchlist panel: the promotional «FOMO — сообщество трейдеров» (terminal site). A footer, not a list row:
+          it sits at the bottom edge of the panel whatever the list length and never takes part in the drag-reorder (no data-row-key). */}
+      {TERMINAL_SITE && (
+        <div className="shrink-0 px-2.5 pb-2.5 pt-1">
+          <FomoPromoRow />
+        </div>
+      )}
     </div>
   );
 }
