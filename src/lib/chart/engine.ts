@@ -58,6 +58,16 @@ interface Pane {
   ready: boolean;
 }
 
+/** The view as the user left it (zoom, position, scales) — captured before `setData(…, true)` replaces the bars and put back after. */
+interface ViewKeep {
+  spacing: number;
+  atLatest: boolean;
+  /** chart time at the right edge of the plot */
+  to: number;
+  autoScale: boolean;
+  panes: { id: string; manual: boolean; min: number; max: number }[];
+}
+
 /** One tag of the price scale before it is stacked and painted. `y` is inside its pane. */
 interface EngineTag {
   id: string;
@@ -490,7 +500,11 @@ export class ChartEngine {
     return this.candles;
   }
 
-  setData(candles: Candle[]) {
+  setData(candles: Candle[], keepView = false) {
+    // keepView: the live answer replaces the bars that were just painted from the store (or a retry refreshes the same picture) — the user's
+    // view survives: zoom, the chart time at the right edge (unless the view was at the newest bar: it stays at the newest bar, as the live
+    // feed moves it bar by bar), the auto-scale switch and the manual price scales. A new symbol / interval comes with keepView = false.
+    const keep = keepView && this.bars.length > 0 ? this.viewState() : null;
     // the canvas draws whatever it is given: a bar with a null / 0 open would be a solid body down to the bottom of the pane
     this.candles = cleanCandles(candles, this.opts.allowZeroPrices);
     candles = this.candles;
@@ -509,6 +523,41 @@ export class ChartEngine {
     this.onAutoScaleChange?.(true);
     this.invalidate();
     for (const f of this.followers) f.adopt(this, true);
+    if (keep) this.restoreView(keep);
+  }
+
+  /** The view as the user left it, for `setData(…, true)`. */
+  private viewState(): ViewKeep {
+    return {
+      spacing: this.barSpacing,
+      atLatest: this.r >= this.bars.length - 1 - 0.5 && this.r <= this.bars.length - 1 + this.plotW() / this.barSpacing,
+      to: this.indexToTime(this.r),
+      autoScale: this.opts.autoScale,
+      panes: this.panes.map((p) => ({ id: p.id, manual: p.manual, min: p.min, max: p.max })),
+    };
+  }
+
+  /** Put back a view captured by `viewState()` after the bars were replaced (times, not indices: the window of bars may have moved). */
+  private restoreView(k: ViewKeep) {
+    const n = this.bars.length;
+    if (n === 0) return;
+    this.barSpacing = this.targetSpacing = Math.max(MIN_BS, Math.min(this.maxBs(), k.spacing));
+    this.r = k.atLatest ? n - 1 + this.margin() : this.timeToIndex(k.to);
+    this.clampView();
+    for (const sp of k.panes) {
+      const p = this.panes.find((q) => q.id === sp.id);
+      if (p && sp.manual) {
+        p.manual = true;
+        p.min = sp.min;
+        p.max = sp.max;
+        p.ready = true;
+      }
+    }
+    if (k.autoScale !== this.opts.autoScale) {
+      this.opts.autoScale = k.autoScale;
+      this.onAutoScaleChange?.(k.autoScale);
+    }
+    this.invalidate();
   }
 
   /** Older bars, ascending, all earlier than the current first bar. The view does not move. */

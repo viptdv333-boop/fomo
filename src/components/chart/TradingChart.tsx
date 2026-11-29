@@ -812,8 +812,11 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
     const gen = ++genRef.current;
     replayRef.current.exit(false);
     const iv = prefs.interval;
+    // the candle store is keyed by the symbol; a continuous (склейка) series is keyed by its chain day as well: the bars of another day's
+    // chain are never painted over today's (the chain is fixed for a trading day, continuousDay())
+    const cacheTicker = continuous ? `${ticker}@${chainDay}` : ticker;
     // stored bars in memory paint at once: no spinner over them
-    if (continuous || !peekBars(candleKey(source, ticker, iv, 600))) setLoading(true);
+    if (!peekBars(candleKey(source, cacheTicker, iv, 600))) setLoading(true);
     setEmpty(false);
     setEmptyWhy(null);
     const label = formatInterval(iv, t);
@@ -900,10 +903,13 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
         clockOffsetMs: offsetMs,
         locale: LOCALES[locale] ?? "ru-RU",
       });
-      engine.setData(candles);
+      // the live answer replaces the stored bars of the SAME series (or a retry refreshes the picture): the user's view stays where it is —
+      // zoom, position, scales; a new symbol / interval / chain day opens with the default view
+      const key = `${source}|${ticker}|${iv}|${adjusted}|${continuous ? chainDay : ""}`;
+      engine.setData(candles, dataKeyRef.current === key);
       drawings.setHistoryPending(false);
       // the live quote is merged into these bars from now on, stored ones too: a stored picture must not sit on an old last price
-      dataKeyRef.current = `${source}|${ticker}|${iv}|${adjusted}|${continuous ? chainDay : ""}`;
+      dataKeyRef.current = key;
       sleepingBars.current = { key: dataKeyRef.current, res, stored };
       liveMemoRef.current = null;
       refreshInd();
@@ -927,7 +933,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
       }
       // a reload of the picture that is already on the chart (a retry, the day changed on an aggregated interval) does not paint stored bars over it
       const reload = dataKeyRef.current === `${source}|${ticker}|${iv}|${adjusted}|${continuous ? chainDay : ""}`;
-      const hit = reload || continuous ? null : await readBars(candleKey(source, ticker, iv, 600)).catch(() => null);
+      const hit = reload ? null : await readBars(candleKey(source, cacheTicker, iv, 600)).catch(() => null);
       if (cancelled) return;
       // the chart gets its own copy of the series: the live quote appends / replaces bars in it, the stored answer must stay what the server said
       if (hit) apply({ ...hit.res, candles: hit.res.candles.slice() }, hit.savedAt);
@@ -939,7 +945,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
       }
       if (cancelled) return;
       if (fresh && (fresh.candles.length > 0 || (!hit && !resumed))) {
-        if (!continuous) void writeBars(source, ticker, iv, 600, { ...fresh, candles: fresh.candles.slice() });
+        void writeBars(source, cacheTicker, iv, 600, { ...fresh, candles: fresh.candles.slice() });
         apply(fresh, null);
         retryRef.current = 0;
         // The first answer is only a window of the history (a synthesised MOEX interval, 15m / 5m, is built from 1-minute rows: ~3 days, ~220 bars),
