@@ -201,7 +201,7 @@ html.app-ui.app-desktop .app-dock-tools .app-development-link {
   padding: 8px 12px;
   border: 1px solid var(--app-green-tx);
   border-radius: 10px;
-  color: var(--app-green-tx);
+  color: #15803d;
   background: var(--app-green-bg);
   font-size: 12px;
   font-weight: 600;
@@ -209,6 +209,7 @@ html.app-ui.app-desktop .app-dock-tools .app-development-link {
   text-decoration: none;
 }
 html.app-ui.app-desktop .app-development-link:hover { background: var(--app-press); }
+html.app-ui.app-desktop.dark .app-development-link { color: var(--app-green-tx); }
 html.app-ui.app-desktop .app-dock-tools :is(button, a):focus-visible {
   outline: 2px solid var(--app-green);
   outline-offset: -3px;

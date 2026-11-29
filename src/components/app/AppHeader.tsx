@@ -42,7 +42,7 @@ function Header({ back }: { back: BackTarget | null }) {
   );
 }
 
-/** The bell is never shown in the app UI, but it keeps running everywhere (socket, badge polling, the chime) as it did in the site header. */
+/** Phone UI keeps notification polling alive; on desktop the visible dock bell owns it. */
 function HiddenBell() {
   const { data: session } = useSession();
   const desktop = useAppDesktop();
