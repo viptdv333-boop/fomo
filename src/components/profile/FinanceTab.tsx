@@ -1,4 +1,5 @@
 "use client";
+import { useLiveRefresh } from "@/lib/live-refresh";
 
 import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
@@ -55,17 +56,18 @@ export default function FinanceTab({ userId }: FinanceTabProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const activePaymentIdRef = useRef<string | null>(null);
 
-  const fetchData = () => {
-    setLoading(true);
-    fetch(`/api/users/${userId}/finances`)
-      .then((r) => r.json())
-      .then(setData)
+  const fetchData = (silent = false) => {
+    if (!silent) setLoading(true);
+    return fetch(`/api/users/${userId}/finances`, { cache: "no-store" })
+      .then((r) => r.ok ? r.json() : null)
+      .then((next) => { if (next) setData((current) => JSON.stringify(current) === JSON.stringify(next) ? current : next); })
       .finally(() => setLoading(false));
   };
 
   useEffect(() => {
     fetchData();
   }, [userId]);
+  useLiveRefresh(() => fetchData(true), !!userId);
 
   const handleUnsubscribe = async (subscriptionId: string) => {
     if (!confirm(t("pay.confirmUnsubscribe"))) return;

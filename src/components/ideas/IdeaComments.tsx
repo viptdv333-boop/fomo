@@ -18,6 +18,7 @@ import { OUTBOX_SENT_EVENT, outboxUid, removeItem, retryItem, type OutboxItem, t
 import { isOnline } from "@/lib/offline/online";
 import { showToast } from "@/lib/offline/toast";
 import ImageLightbox from "@/components/shared/ImageLightbox";
+import { useLiveRefresh } from "@/lib/live-refresh";
 
 interface Comment {
   id: string;
@@ -115,11 +116,15 @@ export default function IdeaComments({ ideaId }: Props) {
 
   const loadComments = useCallback(async () => {
     const res = await fetch(`/api/ideas/${ideaId}/comments`, { cache: "no-store" });
-    if (res.ok) setComments(await res.json());
+    if (res.ok) {
+      const next = await res.json();
+      if (Array.isArray(next)) setComments((current) => JSON.stringify(current) === JSON.stringify(next) ? current : next);
+    }
     setLoading(false);
   }, [ideaId]);
 
   useEffect(() => { loadComments(); }, [loadComments]);
+  useLiveRefresh(loadComments, true, 5_000);
   useOutboxSent(commentsTarget, loadComments);
   // a queued 👍 / 👎 reached the server: show the real counts
   useEffect(() => {

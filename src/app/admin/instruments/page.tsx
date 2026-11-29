@@ -1,4 +1,5 @@
 "use client";
+import { useLiveRefresh } from "@/lib/live-refresh";
 
 import { useEffect, useState, useRef, useCallback } from "react";
 
@@ -118,20 +119,23 @@ export default function AdminInstrumentsPage() {
     setRelatedResults([]);
   }, []);
 
-  async function loadInstruments() {
-    setLoading(true);
-    const res = await fetch("/api/instruments");
+  async function loadInstruments(silent = false) {
+    if (!silent) setLoading(true);
+    const res = await fetch("/api/instruments", { cache: "no-store" });
+    if (!res.ok) { setLoading(false); return; }
     setInstruments(await res.json());
     setLoading(false);
   }
 
   async function loadCategories() {
-    const res = await fetch("/api/categories");
+    const res = await fetch("/api/categories", { cache: "no-store" });
+    if (!res.ok) return;
     setCategories(await res.json());
   }
 
   async function loadExchanges() {
-    const res = await fetch("/api/exchanges");
+    const res = await fetch("/api/exchanges", { cache: "no-store" });
+    if (!res.ok) return;
     setExchanges(await res.json());
   }
 
@@ -141,6 +145,8 @@ export default function AdminInstrumentsPage() {
       setRelatedInstruments(await res.json());
     }
   }
+
+  useLiveRefresh(() => Promise.all([loadInstruments(true), loadCategories(), loadExchanges()]));
 
   useEffect(() => {
     loadInstruments();

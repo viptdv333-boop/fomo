@@ -1,4 +1,5 @@
 "use client";
+import { useLiveRefresh } from "@/lib/live-refresh";
 
 import { useEffect, useRef, useState } from "react";
 import GlobalProviderKeys from "@/components/admin/GlobalProviderKeys";
@@ -76,15 +77,23 @@ export default function SiteSettingsPage() {
   const [faviconUploading, setFaviconUploading] = useState(false);
   const faviconInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    fetch("/api/admin/site-settings")
-      .then((r) => r.json())
-      .then((data: Settings) => {
-        setSettings(data);
-        setHeaderAllPages(!data.headerCodePages || data.headerCodePages.length === 0);
-        setFooterAllPages(!data.footerCodePages || data.footerCodePages.length === 0);
-      });
-  }, []);
+  const baseline = useRef<string | null>(null);
+  const draft = useRef({ settings, headerAllPages, footerAllPages });
+  draft.current = { settings, headerAllPages, footerAllPages };
+  async function loadSettings() {
+    const res = await fetch("/api/admin/site-settings", { cache: "no-store" });
+    if (!res.ok) return;
+    const data: Settings = await res.json();
+    if (baseline.current !== null && JSON.stringify(draft.current) !== baseline.current) return;
+    const header = !data.headerCodePages || data.headerCodePages.length === 0;
+    const footer = !data.footerCodePages || data.footerCodePages.length === 0;
+    baseline.current = JSON.stringify({ settings: data, headerAllPages: header, footerAllPages: footer });
+    setSettings(data);
+    setHeaderAllPages(header);
+    setFooterAllPages(footer);
+  }
+  useEffect(() => { void loadSettings().catch(() => {}); }, []);
+  useLiveRefresh(loadSettings, !saving && !faviconUploading);
 
   const uploadFavicon = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -124,6 +133,7 @@ export default function SiteSettingsPage() {
       });
       if (res.ok) {
         const updated = await res.json();
+        baseline.current = JSON.stringify({ settings: updated, headerAllPages, footerAllPages });
         setSettings(updated);
         setSaved(true);
         setTimeout(() => setSaved(false), 3000);

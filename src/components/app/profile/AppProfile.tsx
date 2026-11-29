@@ -1,4 +1,5 @@
 "use client";
+import { useLiveRefresh } from "@/lib/live-refresh";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -33,7 +34,7 @@ const TERMINAL = isTerminalSite();
 /** the list's scroll position survives a visit to a pushed screen (the list unmounts while one is open) */
 let savedScroll = 0;
 
-function useMe(userId: string | undefined) {
+function useMe(userId: string | undefined, live = true) {
   const [me, setMe] = useState<MeData | null>(null);
   const alive = useRef(true);
   useEffect(() => {
@@ -45,10 +46,10 @@ function useMe(userId: string | undefined) {
   const reload = useCallback(async () => {
     if (!userId) return;
     try {
-      const r = await fetch(`/api/users/${userId}`);
+      const r = await fetch(`/api/users/${userId}`, { cache: "no-store" });
       if (!r.ok) return;
       const j = (await r.json()) as MeData;
-      if (alive.current) setMe(j);
+      if (alive.current) setMe((current) => JSON.stringify(current) === JSON.stringify(j) ? current : j);
     } catch {
       /* offline: the list shows what the session knows */
     }
@@ -57,6 +58,7 @@ function useMe(userId: string | undefined) {
     if (userId) void reload();
     else setMe(null);
   }, [userId, reload]);
+  useLiveRefresh(reload, live && !!userId);
   return { me, reload };
 }
 
@@ -80,7 +82,7 @@ export default function AppProfile() {
   const loc = (stripLocale(pathname).locale ?? locale) as Locale;
   const inSettings = stripLocale(pathname).path === "/settings";
   const appuiFlag = params.get("appui") || "";
-  const { me, reload: reloadMe } = useMe(user?.id);
+  const { me, reload: reloadMe } = useMe(user?.id, screen === "home");
 
   const [toast, setToast] = useState("");
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);

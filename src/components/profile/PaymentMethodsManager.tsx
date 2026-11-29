@@ -1,4 +1,5 @@
 "use client";
+import { useLiveRefresh } from "@/lib/live-refresh";
 
 import { useEffect, useState } from "react";
 import { useT } from "@/lib/i18n/client";
@@ -97,12 +98,13 @@ export default function PaymentMethodsManager() {
   const [formError, setFormError] = useState<string | null>(null);
 
   async function loadMethods() {
-    const res = await fetch("/api/payment-methods");
+    const res = await fetch("/api/payment-methods", { cache: "no-store" });
     if (res.ok) setMethods(await res.json());
     setLoading(false);
   }
 
   useEffect(() => { loadMethods(); }, []);
+  useLiveRefresh(loadMethods);
 
   async function handleAdd() {
     if (!addLabel.trim()) return;

@@ -1,4 +1,5 @@
 "use client";
+import { useLiveRefresh } from "@/lib/live-refresh";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { paymentLinkHost } from "@/lib/payment-link";
@@ -55,7 +56,7 @@ export default function FinanceScreen() {
   const loadData = useCallback(async () => {
     if (!uid) return;
     try {
-      const r = await fetch(`/api/users/${uid}/finances`);
+      const r = await fetch(`/api/users/${uid}/finances`, { cache: "no-store" });
       if (r.ok) setData(await r.json());
     } catch {
       /* keeps what is on screen */
@@ -63,8 +64,8 @@ export default function FinanceScreen() {
   }, [uid]);
   const loadMethods = useCallback(async () => {
     try {
-      const r = await fetch("/api/payment-methods");
-      setMethods(r.ok ? await r.json() : []);
+      const r = await fetch("/api/payment-methods", { cache: "no-store" });
+      if (r.ok) setMethods(await r.json());
     } catch {
       setMethods((prev) => prev ?? []);
     }
@@ -73,6 +74,7 @@ export default function FinanceScreen() {
     void loadData();
     void loadMethods();
   }, [loadData, loadMethods]);
+  useLiveRefresh(() => Promise.all([loadData(), loadMethods()]), !!uid);
 
   /* ---- payment methods ---- */
   async function removeMethod(id: string) {

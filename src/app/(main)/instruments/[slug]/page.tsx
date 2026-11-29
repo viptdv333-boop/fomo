@@ -1,4 +1,5 @@
 "use client";
+import { useChannelsTick } from "@/lib/channels-invalidate";
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
@@ -48,6 +49,7 @@ interface AssetData {
 const FLAGS: Record<string, string> = { RU: "🇷🇺", US: "🇺🇸", CN: "🇨🇳", GB: "🇬🇧", SPOT: "🌐", CRYPTO: "₿" };
 
 export default function AssetPage() {
+  const liveTick = useChannelsTick();
   const { slug } = useParams();
   const { t, locale } = useT();
   const tr = t; // alias: `t` is shadowed by ticker map callbacks below
@@ -58,12 +60,12 @@ export default function AssetPage() {
   const [quote, setQuote] = useState<{ price: number; open: number; high: number; low: number; volume: number; change: number; changePercent: number } | null>(null);
 
   useEffect(() => {
-    fetch(`/api/assets/${slug}`)
+    fetch(`/api/assets/${slug}`, { cache: "no-store" })
       .then(r => { if (r.ok) return r.json(); throw new Error("not found"); })
       .then(data => setAsset(data))
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, [slug]);
+  }, [slug, liveTick]);
 
   // Load ideas for all tickers of this asset
   useEffect(() => {

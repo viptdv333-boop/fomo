@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useSession } from "next-auth/react";
+import { useLiveRefresh } from "@/lib/live-refresh";
 
 interface User {
   id: string;
@@ -29,21 +30,27 @@ export default function AdminUsersPage() {
   const [banReason, setBanReason] = useState("");
   const [ratingModal, setRatingModal] = useState<{ userId: string; name: string; rating: number } | null>(null);
   const [ratingDelta, setRatingDelta] = useState("0");
+  const requestVersion = useRef(0);
 
-  async function loadUsers() {
-    setLoading(true);
+  async function loadUsers(silent = false) {
+    const version = ++requestVersion.current;
+    if (!silent) setLoading(true);
     const params = filter !== "ALL" ? `?status=${filter}` : "";
-    const res = await fetch(`/api/users${params}`);
+    const res = await fetch(`/api/users${params}`, { cache: "no-store" });
+    if (!res.ok) { setLoading(false); return; }
     const data = await res.json();
+    if (version !== requestVersion.current) return;
     // OWNER sees all users; ADMIN cannot see OWNER users
     if (Array.isArray(data)) setUsers(myRole === "OWNER" ? data : data.filter((u: User) => u.role !== "OWNER"));
     setLoading(false);
   }
 
+  useLiveRefresh(() => loadUsers(true), !!myRole);
+
   useEffect(() => {
     loadUsers();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filter]);
+  }, [filter, myRole]);
 
   async function adminAction(userId: string, body: Record<string, unknown>) {
     await fetch(`/api/users/${userId}`, {

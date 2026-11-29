@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
+import { useLiveRefresh } from "@/lib/live-refresh";
 
 interface Idea {
   id: string;
@@ -27,21 +28,29 @@ export default function AdminIdeasPage() {
   const [search, setSearch] = useState("");
   const [total, setTotal] = useState(0);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const appliedSearch = useRef("");
+  const requestVersion = useRef(0);
 
-  async function loadIdeas() {
-    setLoading(true);
+  async function loadIdeas(silent = false) {
+    const version = ++requestVersion.current;
+    if (!silent) appliedSearch.current = search;
+    if (!silent) setLoading(true);
     const params = new URLSearchParams({ page: String(page), limit: "50", admin: "1" });
     // /api/ideas uses `status` for the moderation filter. Sending
     // `moderationStatus` silently fell through to its normal published feed,
     // so the Archive tab showed published ideas with an Archive action.
     if (filter !== "all") params.set("status", filter);
-    if (search) params.set("search", search);
-    const res = await fetch(`/api/ideas?${params}`);
+    if (appliedSearch.current) params.set("search", appliedSearch.current);
+    const res = await fetch(`/api/ideas?${params}`, { cache: "no-store" });
+    if (!res.ok) { setLoading(false); return; }
     const data = await res.json();
+    if (version !== requestVersion.current) return;
     setIdeas(data.data || data.ideas || (Array.isArray(data) ? data : []));
     setTotal(data.total || 0);
     setLoading(false);
   }
+
+  useLiveRefresh(() => loadIdeas(true));
 
   useEffect(() => { loadIdeas(); }, [page, filter]);
 

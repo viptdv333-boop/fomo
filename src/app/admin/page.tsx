@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { isTerminalSite } from "@/lib/site-mode";
 import AdminHistoryChart from "@/components/admin/AdminHistoryChart";
+import { useLiveRefresh } from "@/lib/live-refresh";
 
 interface Stats {
   totalUsers: number;
@@ -19,11 +20,14 @@ export default function AdminDashboard() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [days, setDays] = useState(30);
 
-  useEffect(() => {
-    fetch("/api/admin/stats")
-      .then((r) => r.json())
-      .then(setStats);
-  }, []);
+  async function loadStats() {
+    const res = await fetch("/api/admin/stats", { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (typeof data.totalUsers === "number") setStats((current) => JSON.stringify(current) === JSON.stringify(data) ? current : data);
+  }
+  useEffect(() => { void loadStats().catch(() => {}); }, []);
+  useLiveRefresh(loadStats);
 
   if (!stats) {
     return <div className="text-gray-500 dark:text-gray-400">Загрузка...</div>;

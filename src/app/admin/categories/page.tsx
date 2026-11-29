@@ -1,4 +1,5 @@
 "use client";
+import { useLiveRefresh } from "@/lib/live-refresh";
 
 import { useEffect, useState, useCallback } from "react";
 import {
@@ -103,15 +104,17 @@ export default function AdminCategoriesPage() {
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
-  const loadCategories = useCallback(async () => {
-    setLoading(true);
-    const res = await fetch("/api/categories");
+  const loadCategories = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
+    const res = await fetch("/api/categories", { cache: "no-store" });
+    if (!res.ok) { setLoading(false); return; }
     const data = await res.json();
     setCategories(data.sort((a: Category, b: Category) => a.sortOrder - b.sortOrder));
     setLoading(false);
   }, []);
 
   useEffect(() => { loadCategories(); }, [loadCategories]);
+  useLiveRefresh(() => loadCategories(true));
 
   function generateSlug(text: string) {
     const map: Record<string, string> = {

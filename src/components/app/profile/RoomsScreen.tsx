@@ -1,4 +1,5 @@
 "use client";
+import { useLiveRefresh } from "@/lib/live-refresh";
 
 import { useCallback, useEffect, useState } from "react";
 import AppIcon from "../AppIcon";
@@ -27,8 +28,9 @@ export default function RoomsScreen() {
 
   const load = useCallback(async () => {
     try {
-      const r = await fetch("/api/rooms");
-      const j = r.ok ? await r.json() : [];
+      const r = await fetch("/api/rooms", { cache: "no-store" });
+      if (!r.ok) return;
+      const j = await r.json();
       setRooms(Array.isArray(j) ? j : []);
     } catch {
       setRooms((prev) => prev ?? []);
@@ -37,6 +39,7 @@ export default function RoomsScreen() {
   useEffect(() => {
     void load();
   }, [load]);
+  useLiveRefresh(load);
 
   async function create() {
     const n = name.trim();

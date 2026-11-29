@@ -1,4 +1,5 @@
 "use client";
+import { useLiveRefresh } from "@/lib/live-refresh";
 
 import { useEffect, useState, useCallback } from "react";
 import { DndContext, closestCenter, DragEndEvent, PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
@@ -45,6 +46,7 @@ function AssetCategoryTree() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  useLiveRefresh(load);
 
   function toggle(slug: string) {
     setOpen((prev) => {
@@ -277,12 +279,16 @@ export default function AdminChatPage() {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
   const loadRooms = useCallback(async () => {
-    const res = await fetch("/api/admin/chat");
-    if (res.ok) setRooms(await res.json());
+    const res = await fetch("/api/admin/chat", { cache: "no-store" });
+    if (res.ok) {
+      const next = await res.json();
+      setRooms((current) => JSON.stringify(current) === JSON.stringify(next) ? current : next);
+    }
     setLoading(false);
   }, []);
 
   useEffect(() => { loadRooms(); }, [loadRooms]);
+  useLiveRefresh(() => Promise.all([loadRooms(), viewRoomId ? loadMessages(viewRoomId, msgPage) : Promise.resolve()]));
 
   // Build category order
   useEffect(() => {
@@ -296,7 +302,7 @@ export default function AdminChatPage() {
   }, [rooms]);
 
   async function loadMessages(roomId: string, page = 1) {
-    const res = await fetch(`/api/admin/chat/messages?roomId=${roomId}&page=${page}`);
+    const res = await fetch(`/api/admin/chat/messages?roomId=${roomId}&page=${page}`, { cache: "no-store" });
     if (res.ok) {
       const data = await res.json();
       setMessages(data.messages); setMsgTotal(data.total); setMsgPage(data.page); setMsgPages(data.pages);

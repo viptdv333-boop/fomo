@@ -1,4 +1,5 @@
 "use client";
+import { useLiveRefresh } from "@/lib/live-refresh";
 
 import { useState, useEffect, useCallback } from "react";
 
@@ -25,6 +26,10 @@ export default function AdminBroadcastPage() {
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const [stats, setStats] = useState<{ total: number; byRole: Record<string, number> } | null>(null);
+  useLiveRefresh(async () => {
+    const res = await fetch("/api/admin/broadcast/stats", { cache: "no-store" });
+    if (res.ok) setStats(await res.json());
+  });
 
   // Load user stats
   useEffect(() => {

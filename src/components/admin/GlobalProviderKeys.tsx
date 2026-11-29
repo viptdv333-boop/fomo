@@ -1,11 +1,18 @@
 "use client";
 import { useEffect, useState } from "react";
+import { useLiveRefresh } from "@/lib/live-refresh";
 
 export default function GlobalProviderKeys() {
   const [key, setKey] = useState("");
   const [provider, setProvider] = useState("twelvedata");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
+  useLiveRefresh(async () => {
+    const res = await fetch("/api/admin/provider-keys", { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json();
+    setStatus(data.providers.some((p: { provider: string; enabled: boolean }) => p.provider === provider && p.enabled) ? "Ключ сохранён" : "Ключ не задан");
+  }, !busy && !key);
   useEffect(() => { void fetch("/api/admin/provider-keys", { cache: "no-store" }).then((r) => r.ok ? r.json() : null).then((v) => { if (v) setStatus(v.providers.some((p: { provider: string; enabled: boolean }) => p.provider === provider && p.enabled) ? "Ключ сохранён" : "Ключ не задан"); }).catch(() => {}); }, [provider]);
   async function save() {
     setBusy(true); setStatus("");

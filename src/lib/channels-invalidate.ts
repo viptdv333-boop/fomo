@@ -7,6 +7,8 @@
 // The pure parts (which writes count, the throttle) are checked by scripts/check-channels-invalidate.ts.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { swAsk } from "./offline/sw-bridge";
+import { useLiveRefresh } from "./live-refresh";
+import { isTerminalSite } from "./site-mode";
 
 /** window event: something about channels / plans / subscriptions / posts changed (here or elsewhere): read it again */
 export const CHANNELS_CHANGED_EVENT = "fomo:channels-changed";
@@ -94,9 +96,17 @@ export function subscribeChannelsChanged(cb: (why: "event" | "visible" | "focus"
 export function useChannelsChanged(load: () => void, enabled = true): void {
   const ref = useRef(load);
   ref.current = load;
+  const last = useRef(0);
+  const refresh = () => {
+    if (isTerminalSite()) return ref.current();
+    if (Date.now() - last.current < 750) return;
+    last.current = Date.now();
+    return ref.current();
+  };
+  useLiveRefresh(refresh, enabled);
   useEffect(() => {
     if (!enabled) return;
-    return subscribeChannelsChanged(() => ref.current());
+    return subscribeChannelsChanged(() => refresh());
   }, [enabled]);
 }
 

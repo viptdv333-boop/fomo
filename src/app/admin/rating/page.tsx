@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
+import { useLiveRefresh } from "@/lib/live-refresh";
 
 interface PaidTier {
   min: number;
@@ -25,11 +26,14 @@ export default function AdminRatingPage() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
 
-  useEffect(() => {
-    fetch("/api/admin/rating")
-      .then((r) => r.json())
-      .then((data) => {
-        setConfig({
+  const baseline = useRef<string | null>(null);
+  const draft = useRef(config);
+  draft.current = config;
+  async function loadConfig() {
+    const res = await fetch("/api/admin/rating", { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json();
+    const next = {
           ...data,
           baseRating: Number(data.baseRating),
           ideaWeight: Number(data.ideaWeight),
@@ -42,9 +46,13 @@ export default function AdminRatingPage() {
             typeof data.paidTiers === "string"
               ? JSON.parse(data.paidTiers)
               : data.paidTiers,
-        });
-      });
-  }, []);
+        };
+    if (baseline.current !== null && JSON.stringify(draft.current) !== baseline.current) return;
+    baseline.current = JSON.stringify(next);
+    setConfig(next);
+  }
+  useEffect(() => { void loadConfig().catch(() => {}); }, []);
+  useLiveRefresh(loadConfig, !saving);
 
   async function handleSave() {
     if (!config) return;
@@ -57,6 +65,7 @@ export default function AdminRatingPage() {
     });
     setSaving(false);
     if (res.ok) {
+      baseline.current = JSON.stringify(config);
       setMessage("Сохранено");
     } else {
       setMessage("Ошибка сохранения");

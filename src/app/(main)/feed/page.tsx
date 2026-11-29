@@ -369,9 +369,6 @@ function FeedPage() {
 
   // the list is looked at: keep it fresh in the background; the held posts go in when the reader is back at the top
   useEffect(() => {
-    const iv = setInterval(() => {
-      if (!document.hidden) void loadRef.current();
-    }, 60_000);
     const main = document.querySelector("main");
     const onScroll = () => {
       if (main && main.scrollTop < 80 && !touching.current) applyHeld();
@@ -386,7 +383,6 @@ function FeedPage() {
     document.addEventListener("touchend", up, { passive: true });
     document.addEventListener("touchcancel", up, { passive: true });
     return () => {
-      clearInterval(iv);
       main?.removeEventListener("scroll", onScroll);
       document.removeEventListener("touchstart", down);
       document.removeEventListener("touchend", up);

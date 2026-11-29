@@ -1,4 +1,5 @@
 "use client";
+import { useLiveRefresh } from "@/lib/live-refresh";
 
 import { useEffect, useState } from "react";
 
@@ -17,13 +18,14 @@ export default function AdminLanguagesPage() {
   const [error, setError] = useState("");
 
   async function load() {
-    const res = await fetch("/api/admin/languages");
+    const res = await fetch("/api/admin/languages", { cache: "no-store" });
     if (res.ok) setLanguages(await res.json());
   }
 
   useEffect(() => {
     load();
   }, []);
+  useLiveRefresh(load);
 
   async function handleAdd() {
     setError("");

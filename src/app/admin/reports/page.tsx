@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useLiveRefresh } from "@/lib/live-refresh";
 
 interface Report {
   id: string;
@@ -20,12 +21,14 @@ export default function AdminReportsPage() {
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<"pending" | "resolved">("pending");
 
-  async function load() {
-    setLoading(true);
-    const res = await fetch(`/api/reports?status=${tab}`);
+  async function load(silent = false) {
+    if (!silent) setLoading(true);
+    const res = await fetch(`/api/reports?status=${tab}`, { cache: "no-store" });
     if (res.ok) setReports(await res.json());
     setLoading(false);
   }
+
+  useLiveRefresh(() => load(true));
 
   useEffect(() => { load(); }, [tab]);
 

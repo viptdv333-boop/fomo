@@ -1,4 +1,5 @@
 "use client";
+import { useLiveRefresh } from "@/lib/live-refresh";
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -79,12 +80,13 @@ function AuthorProfileSite() {
   const [hasTariffs, setHasTariffs] = useState(false);
 
   async function loadProfile() {
-    const res = await fetch(`/api/users/${params.userId}`);
+    const res = await fetch(`/api/users/${params.userId}`, { cache: "no-store" });
     if (res.ok) setProfile(await res.json());
   }
 
   async function loadIdeas() {
-    const res = await fetch(`/api/ideas?authorId=${params.userId}`);
+    const res = await fetch(`/api/ideas?authorId=${params.userId}`, { cache: "no-store" });
+    if (!res.ok) return;
     const data = await res.json();
     setIdeas(data.data || data.ideas || (Array.isArray(data) ? data : []));
     setLoading(false);
@@ -92,7 +94,7 @@ function AuthorProfileSite() {
 
   async function checkTariffs() {
     try {
-      const res = await fetch(`/api/users/${params.userId}/tariffs`);
+      const res = await fetch(`/api/users/${params.userId}/tariffs`, { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
         setHasTariffs(Array.isArray(data) && data.length > 0);
@@ -105,6 +107,7 @@ function AuthorProfileSite() {
     loadIdeas();
     checkTariffs();
   }, [params.userId]);
+  useLiveRefresh(() => Promise.all([loadProfile(), loadIdeas(), checkTariffs()]));
 
   async function toggleFollow() {
     if (!session) return;

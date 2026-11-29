@@ -1,4 +1,5 @@
 "use client";
+import { useChannelsTick } from "@/lib/channels-invalidate";
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
@@ -24,6 +25,7 @@ interface Channel {
 }
 
 export default function FeedByInstrumentPage() {
+  const liveTick = useChannelsTick();
   const { t } = useT();
   const params = useParams();
   const slug = params.slug as string;
@@ -37,7 +39,7 @@ export default function FeedByInstrumentPage() {
     if (!slug) return;
 
     // Load instrument info by slug
-    fetch(`/api/instruments?search=${slug}&limit=1`)
+    fetch(`/api/instruments?search=${slug}&limit=1`, { cache: "no-store" })
       .then((r) => r.ok ? r.json() : [])
       .then((data) => {
         const list = Array.isArray(data) ? data : [];
@@ -58,21 +60,23 @@ export default function FeedByInstrumentPage() {
 
     (async () => {
       try {
-        const assetRes = await fetch(`/api/ideas?assetSlug=${slug}&limit=50`);
+        const assetRes = await fetch(`/api/ideas?assetSlug=${slug}&limit=50`, { cache: "no-store" });
+        if (!assetRes.ok) return;
         const assetList = normalise(await assetRes.json());
         if (assetList.length > 0) {
           setIdeas(assetList);
           return;
         }
-        const instRes = await fetch(`/api/ideas?instrumentSlug=${slug}&limit=50`);
+        const instRes = await fetch(`/api/ideas?instrumentSlug=${slug}&limit=50`, { cache: "no-store" });
+        if (!instRes.ok) return;
         setIdeas(normalise(await instRes.json()));
       } catch {
-        setIdeas([]);
+        // Keep the currently displayed ideas on a transient background failure.
       }
     })();
 
     // Load channels that have this instrument in tags
-    fetch(`/api/channels?instrumentSlug=${slug}`)
+    fetch(`/api/channels?instrumentSlug=${slug}`, { cache: "no-store" })
       .then((r) => r.json())
       .then((data) => {
         setChannels(Array.isArray(data) ? data : []);
@@ -80,7 +84,7 @@ export default function FeedByInstrumentPage() {
       .catch(() => {});
 
     setLoading(false);
-  }, [slug]);
+  }, [slug, liveTick]);
 
   const displayName = instrument?.name || slug;
   const ticker = instrument?.ticker || slug.toUpperCase();

@@ -1,4 +1,5 @@
 "use client";
+import { useChannelsTick } from "@/lib/channels-invalidate";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -23,6 +24,7 @@ const CATEGORY_META: Record<string, { emoji: string; color: string; bg: string; 
 };
 
 export default function CatalogPage() {
+  const liveTick = useChannelsTick();
   const { t, locale } = useT();
   // Category names come from the DB in Russian; for other locales use the shared cat.* keys.
   const catName = (c: Category) => {
@@ -37,12 +39,12 @@ export default function CatalogPage() {
   const [search, setSearch] = useState("");
 
   useEffect(() => {
-    fetch("/api/categories")
+    fetch("/api/categories", { cache: "no-store" })
       .then(r => r.json())
       .then(data => setCategories((Array.isArray(data) ? data : []).filter((c: Category) => (c._count?.assets || 0) > 0)))
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, []);
+  }, [liveTick]);
 
   const filtered = search
     ? categories.filter(c => catName(c).toLowerCase().includes(search.toLowerCase()) || (CATEGORY_META[c.slug] ? t(CATEGORY_META[c.slug].desc) : "").toLowerCase().includes(search.toLowerCase()))
