@@ -244,6 +244,8 @@ html.app-ui .app-mac .app-mac-lists [role="tab"] { --lc: #5b8fc0; flex: 0 0 max-
 html.app-ui .app-mac .app-mac-lists [role="tab"]::before { content: ""; flex: none; width: 13px; height: 16px; background: var(--lc); clip-path: polygon(0 0, 100% 0, 68% 50%, 100% 100%, 0 100%); }
 html.app-ui .app-mac .app-mac-lists [role="tab"][aria-selected="true"] { margin-bottom: -2px; height: 38px; background: var(--lc); border-color: var(--lc); color: #fff; }
 html.app-ui .app-mac .app-mac-lists [role="tab"][aria-selected="true"]::before { background: #fff; }
+html.app-ui .app-mac .app-mac-lists [role="tab"],
+html.app-ui .app-mac .app-mac-addrow { font-size: calc(14px * var(--app-watchlist-font, 1)); }
 html.app-ui .app-mac .app-mac-lists [role="tab"]:nth-child(6n + 2) { --lc: #4f9a74; }
 html.app-ui .app-mac .app-mac-lists [role="tab"]:nth-child(6n + 3) { --lc: #cc9446; }
 html.app-ui .app-mac .app-mac-lists [role="tab"]:nth-child(6n + 4) { --lc: #8a6db0; }

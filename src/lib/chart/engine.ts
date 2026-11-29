@@ -184,6 +184,7 @@ export class ChartEngine {
   private W = 0;
   private H = 0;
   private dpr = 1;
+  private displayScale = 1;
   private axisW = 64;
 
   opts: EngineOptions;
@@ -1361,6 +1362,7 @@ export class ChartEngine {
   private resize() {
     const rect = this.container.getBoundingClientRect();
     const scale = appDisplayScale();
+    this.displayScale = scale;
     const dpr = (window.devicePixelRatio || 1) * scale;
     const W = Math.max(1, Math.floor(rect.width / scale));
     const H = Math.max(1, Math.floor(rect.height / scale));
@@ -3163,7 +3165,7 @@ export class ChartEngine {
 
   private local(e: PointerEvent | WheelEvent | MouseEvent) {
     const r = this.over.getBoundingClientRect();
-    const scale = appDisplayScale();
+    const scale = this.displayScale;
     // plot coordinates: with the price scale on the left the plot starts to the right of it
     return { x: (e.clientX - r.left) / scale - this.plotX(), y: (e.clientY - r.top) / scale };
   }
