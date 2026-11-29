@@ -95,6 +95,7 @@ const PAGES_CLOSED = [
   "/dev-notifications", "/clip-test", "/admin/ideas", "/admin/chat", "/admin/users/1", "/terminalx", "/calendarx", "/terminal/features", "/calendar", "/calendar/x", "/profilex", "/..%2Ffeed",
 ];
 const API_OPEN = [
+  "/api/algobots/signals", "/api/algobots/signals/",
   "/api/asset-markets?source=instaforex&ticker=XAUUSD",
   "/api/auth/session", "/api/auth/csrf", "/api/auth/register", "/api/auth/send-code", "/api/auth/reset-password", "/api/auth/change-password", "/api/terminal/alerts", "/api/terminal/userdata", "/api/terminal/watchlist",
   "/api/terminal/alerts/abc", "/api/calendar/reminders", "/api/economic-calendar", "/api/klines", "/api/quote", "/api/quotes", "/api/market-search", "/api/contracts", "/api/orderbook", "/api/orderflow", "/api/moex-seconds",
@@ -103,6 +104,7 @@ const API_OPEN = [
   "/api/users", "/api/users/u1", "/api/admin/stats", "/api/admin/broadcast", "/api/admin/broadcast/users", "/api/admin/site-settings", "/api/captcha", "/api/socketio",
 ];
 const API_CLOSED = [
+  "/api/algobots", "/api/algobots/orders", "/api/algobots/signals/extra",
   "/api/ideas", "/api/ideas/1/comments", "/api/chat/messages", "/api/messages/conversations", "/api/channels", "/api/authors", "/api/payments", "/api/subscriptions", "/api/yukassa/webhook", "/api/rooms",
   "/api/users/u1/finances", "/api/users/u1/tariffs", "/api/users/u1/follow", "/api/users/online", "/api/users/by-fomo-id/x", "/api/instruments", "/api/instruments/search", "/api/assets", "/api/categories",
   "/api/exchanges", "/api/watchlist", "/api/feed/mutes", "/api/bot/ideas", "/api/contacts", "/api/stats/public", "/api/admin/chat", "/api/admin/ideas/moderate", "/api/admin/languages", "/api/admin/rating",
