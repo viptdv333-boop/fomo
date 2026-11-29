@@ -114,7 +114,7 @@ export default function IdeaComments({ ideaId }: Props) {
   }, [ideaId, uid, sessionLoading]);
 
   const loadComments = useCallback(async () => {
-    const res = await fetch(`/api/ideas/${ideaId}/comments`);
+    const res = await fetch(`/api/ideas/${ideaId}/comments`, { cache: "no-store" });
     if (res.ok) setComments(await res.json());
     setLoading(false);
   }, [ideaId]);
@@ -167,6 +167,18 @@ export default function IdeaComments({ ideaId }: Props) {
       body: { text: input.trim(), replyToId: replyTo?.id, fileUrl: pendingFile?.url },
       preview: { text: input.trim(), fileUrl: pendingFile?.url, replyToId: replyTo?.id, replyToUser: replyTo?.user.displayName, replyToText: replyTo?.text.slice(0, 50) },
     });
+    if (r.state === "sent" && r.data?.id) {
+      const created: Comment = {
+        ...r.data,
+        createdAt: new Date(r.data.createdAt).toISOString(),
+        replyTo: replyTo ? {
+          id: replyTo.id,
+          text: replyTo.text,
+          user: { displayName: replyTo.user.displayName },
+        } : null,
+      };
+      setComments((prev) => prev.some((comment) => comment.id === created.id) ? prev : [...prev, created]);
+    }
     if (r.state === "sent" || r.state === "queued") {
       setInput("");
       setReplyTo(null);
@@ -174,7 +186,7 @@ export default function IdeaComments({ ideaId }: Props) {
       if (r.state === "queued" && !isOnline()) showToast(t("offline.queuedToast"));
     }
     setSending(false);
-    loadComments();
+    if (r.state === "sent") void loadComments();
   }
 
   async function handleDelete(commentId: string) {

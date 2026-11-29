@@ -7,6 +7,8 @@ import { ideaCommentLink } from "@/lib/app-unread";
 import { claimClientRequest } from "@/lib/client-request";
 import { familyOfTariff } from "@/lib/tariff-plans";
 
+export const dynamic = "force-dynamic";
+
 // Who may read / write the thread of a paid post (a channel post or a paid idea): the author, staff, a buyer, or a
 // subscriber of that channel / author whose term has not ended. Used by GET and POST, so a lapsed subscriber can
 // neither read nor add comments.
@@ -68,7 +70,9 @@ export async function GET(
     take: 100,
   });
 
-  return NextResponse.json(comments);
+  return NextResponse.json(comments, {
+    headers: { "Cache-Control": "no-store, max-age=0" },
+  });
 }
 
 // POST — add comment
