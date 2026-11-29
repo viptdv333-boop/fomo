@@ -11,7 +11,7 @@ import { appBackTarget, backChrome, hasOwnBackBar, ownBackCount, subscribeOwnBac
 import { isTerminalSite } from "@/lib/site-mode";
 import FomoLogo from "@/components/brand/FomoLogo";
 import NotificationBell from "@/components/layout/NotificationBell";
-import { useAppUi } from "./useAppUi";
+import { useAppDesktop, useAppUi } from "./useAppUi";
 import AppBackButton from "./AppBackButton";
 import { hostNavigate, useAppPathname, usePendingNav } from "./tabhost/store";
 
@@ -45,7 +45,9 @@ function Header({ back }: { back: BackTarget | null }) {
 /** The bell is never shown in the app UI, but it keeps running everywhere (socket, badge polling, the chime) as it did in the site header. */
 function HiddenBell() {
   const { data: session } = useSession();
-  return session ? (
+  const desktop = useAppDesktop();
+  // The desktop dock owns the visible bell; keep only one polling/socket owner.
+  return session && !desktop ? (
     <div hidden aria-hidden="true">
       <NotificationBell />
     </div>

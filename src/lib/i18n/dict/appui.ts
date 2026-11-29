@@ -4,6 +4,7 @@ import type { SectionDict } from "./types";
 const dict: SectionDict = {
   ru: {
     "appui.nav": "Основная навигация",
+    "appui.projectDevelopment": "На развитие проекта",
     "appui.dockPrev": "Прокрутить вкладки назад",
     "appui.dockNext": "Прокрутить вкладки вперёд",
     "appui.tab.settings": "Настройки",
@@ -118,6 +119,7 @@ const dict: SectionDict = {
   },
   en: {
     "appui.nav": "Main navigation",
+    "appui.projectDevelopment": "Fund development",
     "appui.dockPrev": "Scroll tabs back",
     "appui.dockNext": "Scroll tabs forward",
     "appui.tab.settings": "Settings",
@@ -232,6 +234,7 @@ const dict: SectionDict = {
   },
   cn: {
     "appui.nav": "主导航",
+    "appui.projectDevelopment": "支持项目开发",
     "appui.dockPrev": "向后滚动标签",
     "appui.dockNext": "向前滚动标签",
     "appui.tab.settings": "设置",

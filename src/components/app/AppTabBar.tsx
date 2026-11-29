@@ -11,10 +11,12 @@ import { useAppMacSkin } from "@/lib/chart/mac-skin";
 import { APP_TABS, activeAppTab, appTabHref, badgeLabel, dockDragScroll, dockKeyAction, dockKeyTarget, dockWheelDelta, isDockDrag, isTabSwipe, raisesKeyboard, swipeAxis, swipeTargetTab, type AppTabId } from "@/lib/app-ui";
 import { hiddenTabUnread, tabBadgeLabel } from "@/lib/app-badges";
 import AppIcon, { type AppIconName } from "./AppIcon";
-import { useAppTopToolbar, useAppUi } from "./useAppUi";
+import { useAppDesktop, useAppTopToolbar, useAppUi } from "./useAppUi";
 import { useTabBadges } from "./useTabBadges";
 import { LanguageSheet } from "./LanguagePicker";
 import { FlagIcon } from "@/components/layout/FlagIcon";
+import NotificationBell from "@/components/layout/NotificationBell";
+import ProjectDevelopmentLink from "@/components/layout/ProjectDevelopmentLink";
 import { applyFontStep, readFontStep } from "./fontStep";
 import { useApplyAppDisplay } from "./appDisplay";
 import { hostNavigate, useAppPathname } from "./tabhost/store";
@@ -42,7 +44,7 @@ function useKeyboardClass() {
 
 
 /** Where a sideways swipe must NOT switch the section: fields, the chart, sheets / dialogs, the dock itself, anything that really scrolls sideways. */
-const NO_SWIPE = "input, textarea, select, canvas, [contenteditable], [data-no-swipe], [role=dialog], .app-tabbar, .app-dock-more, .app-term-chart, .ac-sheet-wrap, .app-sheet, .app-term-fs";
+const NO_SWIPE = "input, textarea, select, canvas, [contenteditable], [data-no-swipe], [role=dialog], .app-tabbar, .app-dock-tools, .app-dock-more, .app-term-chart, .ac-sheet-wrap, .app-sheet, .app-term-fs";
 function scrollsSideways(el: Element | null): boolean {
   for (let n: Element | null = el; n && n !== document.body && n.tagName !== "MAIN"; n = n.parentElement) {
     const cs = getComputedStyle(n);
@@ -295,6 +297,7 @@ function TabBar() {
   const termCal = useTermCal();
   const calTab = APP_TABS.some((x) => x.id === "calendar" && x.href.startsWith("/terminal"));
   const active: AppTabId | null = calTab && pathActive === "terminal" && termCal ? "calendar" : pathActive;
+  const desktop = useAppDesktop();
   const counts = useTabBadges(active); // red badges: Доска / Терминал / Болталка / Календарь / Каналы (src/lib/app-badges.ts)
   const { data: session } = useSession();
   const { theme, toggleTheme } = useTheme();
@@ -342,69 +345,73 @@ function TabBar() {
       nav.removeEventListener("scroll", sync);
       window.removeEventListener("resize", sync);
     };
-  }, [counts]);
+  }, [counts, desktop]);
   // the phone look: the terminal tab is the watchlist («Список»), a tap on it from the full-screen chart goes back to the list
   const wideTb = useAppTopToolbar();
   const macOn = useAppMacSkin(!wideTb).on;
+  const renderTab = (tab: (typeof APP_TABS)[number]) => {
+    const on = tab.id === active;
+    // «Список» only on the terminal site (the dock there is the terminal's own); on fomo.spot the tab stays «Терминал»
+    const asList = tab.id === "terminal" && macOn && calTab;
+    const label = asList ? t("mac.m.tabList") : t(tab.labelKey);
+    const badge = tabBadgeLabel(counts, tab.id);
+    return (
+      <Link
+        key={tab.id}
+        href={appTabHref(locale as "ru" | "en" | "cn", tab)}
+        prefetch={false}
+        className="app-tab"
+        data-tab={tab.id}
+        data-active={on ? "1" : undefined}
+        aria-current={on ? "page" : undefined}
+        aria-label={badge ? `${label}, ${t("appui.unread", { n: badge })}` : label}
+        onClick={(e) => {
+          // «Настройки» opens the web screen (theme, look, language, notifications; its first row leads on to the app's own settings)
+          try {
+            nativeBridge()?.haptic?.();
+          } catch {
+            /* old app build */
+          }
+          if (on) document.querySelector("main")?.scrollTo({ top: 0, behavior: "smooth" });
+          // «Список»: back to the watchlist (closes the full-screen chart, leaves the calendar); «Календарь» while the terminal is open: its calendar segment
+          if (tab.id === "terminal" && pathActive === "terminal") window.dispatchEvent(new Event("fomo:terminal-home"));
+          if (tab.id === "calendar" && calTab && pathActive === "terminal") {
+            e.preventDefault();
+            window.dispatchEvent(new Event("fomo:terminal-calendar"));
+            return;
+          }
+          // the tab host (tabhost/AppTabHost.tsx) shows a tab's screen in place: no server round trip, the screen that was open before is still mounted
+          if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && hostNavigate(appTabHref(locale as "ru" | "en" | "cn", tab))) e.preventDefault();
+        }}
+      >
+        <span className="app-tab-ico">
+          {tab.id === "me" && session ? (
+            <span className="app-tab-ava" aria-hidden="true">
+              {me?.image ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={me.image} alt="" />
+              ) : (
+                (me?.name || "?").trim().charAt(0).toUpperCase()
+              )}
+            </span>
+          ) : (
+            <AppIcon name={asList ? "list" : ICON[tab.id]} size={24} />
+          )}
+          {badge && <span className="app-badge">{badge}</span>}
+        </span>
+        <span className="app-tab-label">{label}</span>
+      </Link>
+    );
+  };
   return (
     <>
     {/* desktop window: the bar's background spans the whole window while the tabs sit in the centred column (see app-desktop.css) */}
     <div className="app-dock-bg" aria-hidden="true" />
+    <div className="app-dock-shell">
+    <div className="app-dock-main">
     <nav ref={bar} className="app-tabbar" data-tabs={APP_TABS.length + 2} style={{ "--app-tab-w": APP_TABS.length + 2 > 5 ? "18.18%" : `${100 / (APP_TABS.length + 2)}%` } as React.CSSProperties} aria-label={t("appui.nav")} data-app-tabbar>
-      {APP_TABS.map((tab) => {
-        const on = tab.id === active;
-        // «Список» only on the terminal site (the dock there is the terminal's own); on fomo.spot the tab stays «Терминал»
-        const asList = tab.id === "terminal" && macOn && calTab;
-        const label = asList ? t("mac.m.tabList") : t(tab.labelKey);
-        const badge = tabBadgeLabel(counts, tab.id);
-        return (
-          <Link
-            key={tab.id}
-            href={appTabHref(locale as "ru" | "en" | "cn", tab)}
-            prefetch={false}
-            className="app-tab"
-            data-tab={tab.id}
-            data-active={on ? "1" : undefined}
-            aria-current={on ? "page" : undefined}
-            aria-label={badge ? `${label}, ${t("appui.unread", { n: badge })}` : label}
-            onClick={(e) => {
-              // «Настройки» opens the web screen (theme, look, language, notifications; its first row leads on to the app's own settings)
-              try {
-                nativeBridge()?.haptic?.();
-              } catch {
-                /* old app build */
-              }
-              if (on) document.querySelector("main")?.scrollTo({ top: 0, behavior: "smooth" });
-              // «Список»: back to the watchlist (closes the full-screen chart, leaves the calendar); «Календарь» while the terminal is open: its calendar segment
-              if (tab.id === "terminal" && pathActive === "terminal") window.dispatchEvent(new Event("fomo:terminal-home"));
-              if (tab.id === "calendar" && calTab && pathActive === "terminal") {
-                e.preventDefault();
-                window.dispatchEvent(new Event("fomo:terminal-calendar"));
-                return;
-              }
-              // the tab host (tabhost/AppTabHost.tsx) shows a tab's screen in place: no server round trip, the screen that was open before is still mounted
-              if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && hostNavigate(appTabHref(locale as "ru" | "en" | "cn", tab))) e.preventDefault();
-            }}
-          >
-            <span className="app-tab-ico">
-              {tab.id === "me" && session ? (
-                <span className="app-tab-ava" aria-hidden="true">
-                  {me?.image ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={me.image} alt="" />
-                  ) : (
-                    (me?.name || "?").trim().charAt(0).toUpperCase()
-                  )}
-                </span>
-              ) : (
-                <AppIcon name={asList ? "list" : ICON[tab.id]} size={24} />
-              )}
-              {badge && <span className="app-badge">{badge}</span>}
-            </span>
-            <span className="app-tab-label">{label}</span>
-          </Link>
-        );
-      })}
+      {(desktop ? APP_TABS.filter((tab) => tab.id !== "me") : APP_TABS).map(renderTab)}
+      {!desktop && <>
       <button
         type="button"
         className="app-tab app-tab-control"
@@ -435,6 +442,7 @@ function TabBar() {
         <span className="app-tab-ico"><AppIcon name={theme === "light" ? "moon" : "sun"} size={24} /></span>
         <span className="app-tab-label">{t("common.theme")}</span>
       </button>
+      </>}
     </nav>
     <div className="app-dock-track" aria-hidden="true">
       <span ref={thumb} className="app-dock-thumb" />
@@ -455,6 +463,28 @@ function TabBar() {
         </button>
       ) : null
     )}
+    </div>
+    {desktop && <div className="app-dock-tools" data-no-swipe>
+      <ProjectDevelopmentLink dock />
+      <button type="button" className="app-tab app-tab-control" data-tab-control="language"
+        aria-label={t("appprof.language")} aria-haspopup="dialog" aria-expanded={languageOpen}
+        onClick={() => setLanguageOpen(true)}>
+        <span className="app-tab-ico"><FlagIcon code={locale} size={23} /></span>
+        <span className="app-tab-label">{t("appprof.language")}</span>
+      </button>
+      <button type="button" className="app-tab app-tab-control" data-tab-control="theme"
+        aria-label={theme === "light" ? t("common.theme.dark") : t("common.theme.light")}
+        title={theme === "light" ? t("common.theme.dark") : t("common.theme.light")} onClick={toggleTheme}>
+        <span className="app-tab-ico"><AppIcon name={theme === "light" ? "moon" : "sun"} size={24} /></span>
+        <span className="app-tab-label">{t("common.theme")}</span>
+      </button>
+      {session ? <NotificationBell dock /> : <Link href="/login" className="app-tab" aria-label={t("common.notif.title")}>
+        <span className="app-tab-ico"><AppIcon name="bell" size={24} /></span>
+        <span className="app-tab-label">{t("common.notif.title")}</span>
+      </Link>}
+      {APP_TABS.filter((tab) => tab.id === "me").map(renderTab)}
+    </div>}
+    </div>
     {languageOpen && <LanguageSheet onClose={() => setLanguageOpen(false)} to={pathActive === "me" && !session ? "/feed" : undefined} />}
     </>
   );

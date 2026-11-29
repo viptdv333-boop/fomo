@@ -12,6 +12,7 @@
 
 /* the dock's full-width background exists in the DOM of every app UI, but only the desktop window uses it */
 .app-dock-bg { display: none; }
+.app-dock-shell, .app-dock-main { display: contents; }
 
 html.app-ui.app-desktop {
   /* the width of a screen's column: pushed screens, details and the other site pages ... */
@@ -116,25 +117,25 @@ html.app-ui.app-desktop .app-tabbar[data-drag="1"] { cursor: grabbing; }
 html.app-ui.app-desktop .app-tabbar[data-drag="1"] .app-tab { pointer-events: none; }
 /* One dock geometry on every screen, matching Channels. Page layout and icon
    content (a flag, profile photo or glyph) must not move neighbouring tabs. */
-html.app-ui.app-desktop [data-app-tabbar] .app-tab {
+html.app-ui.app-desktop .app-dock-shell .app-tab {
   gap: 3px;
   align-items: center;
   justify-content: center;
 }
-html.app-ui.app-desktop [data-app-tabbar] .app-tab-ico {
+html.app-ui.app-desktop .app-dock-shell .app-tab-ico {
   width: 26px;
   height: 26px;
   flex: 0 0 26px;
   align-items: center;
   justify-content: center;
 }
-html.app-ui.app-desktop [data-app-tabbar] .app-tab-ico > svg {
+html.app-ui.app-desktop .app-dock-shell .app-tab-ico > svg {
   display: block;
   width: 24px;
   height: 24px;
   flex: none;
 }
-html.app-ui.app-desktop [data-app-tabbar] .app-tab-label {
+html.app-ui.app-desktop .app-dock-shell .app-tab-label {
   font-size: 11px;
   line-height: 13px;
 }
@@ -158,6 +159,71 @@ html.app-ui.app-desktop .app-dock-more[data-side="r"] { right: max(8px, calc((10
 html.app-ui.app-desktop.app-thread-on { --app-bottom-inset: calc(var(--app-bar-h) + env(safe-area-inset-bottom, 0px)); }
 html.app-ui.app-desktop.app-thread-on .app-tabbar { display: flex; }
 html.app-ui.app-desktop.app-thread-on main { padding-bottom: var(--app-bottom-inset); }
+
+/* Main sections and account controls are independent groups. The latter stay
+   at the window edge; changing screen never changes either group's geometry. */
+html.app-ui.app-desktop .app-dock-shell {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 45;
+  height: var(--app-bottom-inset);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 20px;
+  padding: 0 20px env(safe-area-inset-bottom, 0px);
+}
+html.app-ui.app-desktop .app-dock-main { display: block; position: relative; min-width: 0; }
+html.app-ui.app-desktop .app-dock-shell .app-tabbar {
+  position: relative;
+  height: 100%;
+  padding-bottom: 0;
+}
+html.app-ui.app-desktop .app-dock-shell .app-tab { min-width: 60px; }
+html.app-ui.app-desktop .app-dock-tools {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  border-left: 1px solid var(--app-line);
+  padding-left: 16px;
+}
+html.app-ui.app-desktop .app-dock-tools .app-tab { flex: 0 0 68px; }
+html.app-ui.app-desktop .app-dock-bell { display: flex; position: relative; }
+html.app-ui.app-desktop .app-dock-tools .app-development-link {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  max-width: 160px;
+  margin-right: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--app-green-tx);
+  border-radius: 10px;
+  color: var(--app-green-tx);
+  background: var(--app-green-bg);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  text-decoration: none;
+}
+html.app-ui.app-desktop .app-development-link:hover { background: var(--app-press); }
+html.app-ui.app-desktop .app-dock-tools :is(button, a):focus-visible {
+  outline: 2px solid var(--app-green);
+  outline-offset: -3px;
+}
+html.app-ui.app-desktop .app-dock-shell .app-dock-track { position: absolute; top: 0; bottom: auto; }
+html.app-ui.app-desktop .app-dock-shell .app-dock-more { position: absolute; bottom: 8px; }
+html.app-ui.app-desktop .app-dock-shell .app-dock-more[data-side="l"] { left: 0; }
+html.app-ui.app-desktop .app-dock-shell .app-dock-more[data-side="r"] { right: 0; }
+html.app-ui.app-desktop.app-term-fs .app-dock-shell { visibility: hidden; }
+@media (max-width: 1100px) {
+  html.app-ui.app-desktop .app-dock-shell { gap: 8px; padding-inline: 8px; }
+  html.app-ui.app-desktop .app-dock-tools { padding-left: 8px; gap: 0; }
+  html.app-ui.app-desktop .app-dock-tools .app-tab { flex-basis: 56px; min-width: 56px; }
+  html.app-ui.app-desktop .app-dock-tools .app-development-link { max-width: 115px; margin-right: 4px; padding-inline: 8px; }
+}
 
 /* ---------- sheets: a centred card with a maximum width, not a bottom sheet across the window ---------- */
 html.app-ui.app-desktop .ac-sheet-wrap { justify-content: center; align-items: center; padding: 24px; box-sizing: border-box; }

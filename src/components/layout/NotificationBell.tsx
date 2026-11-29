@@ -42,7 +42,7 @@ function playNotificationSound() {
   } catch {}
 }
 
-export default function NotificationBell() {
+export default function NotificationBell({ dock = false }: { dock?: boolean }) {
   const { data: session } = useSession();
   const { t, locale } = useT();
   const dateLocale = locale === "cn" ? "zh-CN" : locale === "en" ? "en-US" : "ru";
@@ -149,12 +149,15 @@ export default function NotificationBell() {
   const getIcon = notifEmoji;
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className={dock ? "app-dock-bell" : "relative"}>
       <button
         onClick={handleToggle}
-        className="relative p-2 text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 transition"
+        className={dock ? "app-tab app-tab-control" : "relative p-2 text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 transition"}
         aria-label={t("common.notif.title")}
+        aria-expanded={open}
+        aria-haspopup="dialog"
       >
+        <span className={dock ? "app-tab-ico" : "relative flex"}>
         <svg
           className="w-5 h-5"
           fill="none"
@@ -173,10 +176,12 @@ export default function NotificationBell() {
             {unreadCount > 99 ? "99+" : unreadCount}
           </span>
         )}
+        </span>
+        {dock && <span className="app-tab-label">{t("common.notif.title")}</span>}
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full mt-2 w-80 bg-white dark:bg-gray-900 rounded-xl shadow-lg border dark:border-gray-700 z-50 max-h-96 overflow-hidden">
+        <div role="dialog" aria-label={t("common.notif.title")} className={`absolute right-0 ${dock ? "bottom-full mb-2" : "top-full mt-2"} w-80 max-w-[calc(100vw-24px)] bg-white dark:bg-gray-900 rounded-xl shadow-lg border dark:border-gray-700 z-50 max-h-96 overflow-hidden`}>
           <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-800/30">
             <h3 className="text-sm font-semibold dark:text-gray-100">
               {t("common.notif.title")}

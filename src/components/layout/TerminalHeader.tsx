@@ -9,6 +9,7 @@ import FomoLogo from "@/components/brand/FomoLogo";
 import ThemeToggle from "./ThemeToggle";
 import NotificationBell from "./NotificationBell";
 import LanguageSelector from "./LanguageSelector";
+import ProjectDevelopmentLink from "./ProjectDevelopmentLink";
 import { useT } from "@/lib/i18n/client";
 import { ensurePushSubscription } from "@/lib/push-client";
 import { unregisterNativePush } from "@/lib/native-push";
@@ -84,6 +85,7 @@ export default function TerminalHeader() {
         </nav>
 
         <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+          <ProjectDevelopmentLink />
           <div className="hidden sm:block">
             <LanguageSelector />
           </div>
