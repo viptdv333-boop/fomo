@@ -25,8 +25,7 @@ import "./tabhost.css";
  * Hidden screens are React <Activity mode="hidden">: their effects are cleaned up (timers, sockets, listeners, the html.app-*-on classes of the
  * screens) and run again when shown, which doubles as «refresh on return»; state and DOM stay. After the first screen has settled the other tabs are
  * PRE-MOUNTED one by one in idle time (warm.ts): each loads its data in a hidden box and is then put to sleep, so the first switch to any tab shows
- * ready content. The terminal and the calculator are released when left (a chart engine with live feeds / inputs that come from the link): only one
- * chart ever exists and nothing polls in the background.
+ * ready content. The terminal keeps its layout and selection; Activity stops the engine and live feeds while hidden. The calculator is released.
  */
 
 const ScreenCtx = createContext<HostScreenId | null>(null);
@@ -231,7 +230,7 @@ export default function AppTabHost({ children }: { children: ReactNode }) {
       if (!(await tabRootShown())) return;
       for (const id of prefetchOrder(activeRef.current)) {
         if (!(await tabRootShown()) || savingData()) return;
-        if (TRANSIENT_TABS.includes(id) || listRef.current.includes(id) || warmConflict(activeRef.current, id)) continue;
+        if (id === "terminal" || TRANSIENT_TABS.includes(id) || listRef.current.includes(id) || warmConflict(activeRef.current, id)) continue;
         if (listRef.current.filter((t) => !TRANSIENT_TABS.includes(t)).length >= memoryBudget()) return;
         try {
           await loadScreen(id);

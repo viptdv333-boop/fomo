@@ -4,8 +4,7 @@
 // The idea: in the app UI the screens of the dock tabs (Доска, Болталка, Календарь, Каналы, Авторы, Профиль) are mounted ONCE by the host and kept
 // alive (hidden, state and scroll position kept) while the user is elsewhere; switching a tab then only changes the URL in place
 // (history.pushState, no server round trip) and shows the screen that is already there. Pushed screens (an idea, a channel, an author ...) stay
-// ordinary routes rendered by Next. The terminal is the one heavy screen (a chart engine): it is mounted while it is shown and released when
-// the user leaves, so two charts never live at the same time and nothing polls in the background.
+// ordinary routes rendered by Next. The terminal keeps its screen state too; React Activity stops its chart effects while hidden.
 import { stripLocale } from "@/lib/i18n/locale-url";
 import { APP_TABS, type AppTabDef, type AppTabId } from "@/lib/app-ui";
 
@@ -27,8 +26,8 @@ export const HOST_ROOT: Partial<Record<HostScreenId, string>> = {
   calculator: "/calculator",
 };
 
-/** Screens released as soon as they are left (a chart engine, sockets, timers; the calculator takes its inputs from the link): never kept hidden. */
-export const TRANSIENT_TABS: readonly HostScreenId[] = ["terminal", "calculator"];
+/** The calculator takes its inputs from the link. The terminal sleeps in Activity, retaining its layout and selection. */
+export const TRANSIENT_TABS: readonly HostScreenId[] = ["calculator"];
 
 /** locale-less path without a trailing slash */
 function cleanPath(pathname: string): string {

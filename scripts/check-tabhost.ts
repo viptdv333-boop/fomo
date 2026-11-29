@@ -39,14 +39,14 @@ eq("showing a mounted screen again moves it to the end", touchTab(["feed", "chat
 eq("budget below 1 still keeps the active screen", touchTab(["feed"], "chat", 0).list, ["chat"]);
 {
   const r = touchTab(["feed", "terminal"], "chat", 4);
-  eq("the terminal is released the moment another tab is shown", r, { list: ["feed", "chat"], evicted: ["terminal"] });
+  eq("the terminal stays mounted, asleep, when another tab is shown", r, { list: ["feed", "terminal", "chat"], evicted: [] });
 }
 {
   const r = touchTab(["feed", "chat", "authors"], "terminal", 3);
-  eq("the terminal does not count against the budget of the light screens", r.list, ["feed", "chat", "authors", "terminal"]);
+  eq("the kept terminal respects the device memory budget", r.list, ["chat", "authors", "terminal"]);
 }
 eq("the calculator is transient too", touchTab(["feed", "calculator"], "me", 4), { list: ["feed", "me"], evicted: ["calculator"] });
-eq("transient screens", [...TRANSIENT_TABS], ["terminal", "calculator"]);
+eq("transient screens", [...TRANSIENT_TABS], ["calculator"]);
 eq("screens that follow the URL", [...PARAMS_REACTIVE], ["chat", "me"]);
 
 // --- kill switch
@@ -63,7 +63,7 @@ eq("preview / switch flags do not count", needsFreshMount("feed", "?appui=1&tabh
 eq("?instrumentId into the board: mount again with it", needsFreshMount("feed", "?instrumentId=7"), true);
 eq("the chat and the profile follow the URL: no remount", [needsFreshMount("chat", "?room=7"), needsFreshMount("me", "?tab=finance")], [false, false]);
 eq("the calculator is a dock tab of both docks", [MAIN_APP_TABS, TERMINAL_APP_TABS].map((tabs) => tabs.some((t) => t.id === "calculator")), [true, true]);
-eq("transient screens are fresh anyway", [needsFreshMount("terminal", "?symbol=SBER"), needsFreshMount("calculator", "?ticker=Si")], [false, false]);
+eq("an explicit terminal deep link reads its inputs afresh; calculator is transient", [needsFreshMount("terminal", "?symbol=SBER"), needsFreshMount("calculator", "?ticker=Si")], [true, false]);
 
 // --- idle preload order
 eq("neighbours first, then the dock order", prefetchOrder("chat", MAIN_APP_TABS), ["calendar", "calculator", "feed", "terminal", "channels", "authors", "me"]);

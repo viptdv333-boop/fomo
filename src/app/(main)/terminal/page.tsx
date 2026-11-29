@@ -108,9 +108,12 @@ export default function TerminalPage() {
   }, [sessionStatus]);
 
   // the symbol comes from the URL, so a shared link opens the same chart
-  useEffect(() => {
+  useLayoutEffect(() => {
     let cancelled = false;
     const revision=selectionRevision.current;
+    // Paint the local selection before the browser paints the terminal wall.
+    // Account sync and exchange metadata refine it in the background.
+    setSelected(previous => previous ?? instrumentFromUrl());
     const restore=async () => {
       if(cancelled || revision!==selectionRevision.current) return;
       const inst = instrumentFromUrl();

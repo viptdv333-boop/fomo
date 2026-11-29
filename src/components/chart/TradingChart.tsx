@@ -259,6 +259,8 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
   const genRef = useRef(0);
   /** "source|ticker|interval" of the bars that are on the chart now ("" until the first load): the live updates wait for it. */
   const dataKeyRef = useRef("");
+  /** Last displayed series survives Activity sleep; a waking engine paints it before any I/O. */
+  const sleepingBars = useRef<{ key: string; res: BarsResult; stored: number | null } | null>(null);
   /** the last quote drawn into the newest bar (the server's refresh of that bar keeps its price) */
   const liveMemoRef = useRef<LiveMemo | null>(null);
   /** the live poll of the current chart: called when new bars were put on the chart, so the newest bar gets the live price at once */
@@ -627,6 +629,10 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
     });
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
     return () => {
+      if (sleepingBars.current?.key === dataKeyRef.current) {
+        sleepingBars.current.res = { ...sleepingBars.current.res, candles: engine.getCandles().slice() };
+      }
+      dataKeyRef.current = ""; // the next engine is empty even though this component's state survives
       mo.disconnect();
       window.removeEventListener("pagehide", onHide);
       flushInd(false);
@@ -898,6 +904,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
       drawings.setHistoryPending(false);
       // the live quote is merged into these bars from now on, stored ones too: a stored picture must not sit on an old last price
       dataKeyRef.current = `${source}|${ticker}|${iv}|${adjusted}|${continuous ? chainDay : ""}`;
+      sleepingBars.current = { key: dataKeyRef.current, res, stored };
       liveMemoRef.current = null;
       refreshInd();
       setEmpty(candles.length === 0);
@@ -909,9 +916,12 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
       // the newest bar gets the live price right away (not at the next poll): a stored or a cached answer is minutes behind
       livePokeRef.current?.(`${source}|${ticker}|${iv}|${adjusted}|${continuous ? chainDay : ""}`);
       };
+      const resume = sleepingBars.current;
+      const resumed = !dataKeyRef.current && resume?.key === `${source}|${ticker}|${iv}|${adjusted}|${continuous ? chainDay : ""}`;
+      if (resumed) apply({ ...resume.res, candles: resume.res.candles.slice() }, resume.stored);
       // seconds: no history anywhere (no stored bars, no server): the series starts empty and the trade stream below fills it from now on
       if (isSecondsInterval(iv)) {
-        apply({ candles: [], tzMin: 0, delayed: undefined, fx: undefined, err: undefined }, null);
+        if (!resumed) apply({ candles: [], tzMin: 0, delayed: undefined, fx: undefined, err: undefined }, null);
         setEmpty(false);
         return;
       }
@@ -928,7 +938,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
         fresh = null; // no network: the stored bars stay (with the badge)
       }
       if (cancelled) return;
-      if (fresh && (fresh.candles.length > 0 || !hit)) {
+      if (fresh && (fresh.candles.length > 0 || (!hit && !resumed))) {
         if (!continuous) void writeBars(source, ticker, iv, 600, { ...fresh, candles: fresh.candles.slice() });
         apply(fresh, null);
         retryRef.current = 0;
