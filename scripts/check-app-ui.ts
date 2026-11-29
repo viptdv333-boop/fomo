@@ -138,9 +138,9 @@ function eq(name: string, got: unknown, want: unknown) {
 
 // --- tabs: exactly five, in the owner's order
 eq("nine tabs in order (the dock carousel): the calculator right after the terminal, settings before the profile, the profile last", APP_TABS.map((t) => t.id), ["feed", "terminal", "calculator", "chat", "calendar", "channels", "authors", "settings", "me"]);
-eq("tab hrefs", APP_TABS.map((t) => t.href), ["/feed", "/terminal", "/calculator", "/chat", "/calendar", "/channels", "/authors", "/profile?tab=notifications", "/profile"]);
+eq("tab hrefs", APP_TABS.map((t) => t.href), ["/feed", "/terminal", "/calculator", "/chat", "/calendar", "/channels", "/authors", "/settings", "/profile"]);
 eq("tab labels reuse existing keys", APP_TABS.map((t) => t.labelKey), ["nav.feed", "nav.terminal", "nav.calculator", "nav.chat", "nav.calendar", "nav.channels", "nav.authors", "appui.tab.settings", "profile.profile"]);
-eq("terminal site dock: terminal, calculator, calendar (a segment of the terminal), profile (the profile last; no settings tab)", TERMINAL_APP_TABS.map((t) => t.id), ["terminal", "calculator", "calendar", "me"]);
+eq("terminal site dock: terminal, calculator, calendar, settings, profile", TERMINAL_APP_TABS.map((t) => t.id), ["terminal", "calculator", "calendar", "settings", "me"]);
 
 // --- active tab
 const cases: [string, ReturnType<typeof activeAppTab>][] = [
@@ -285,7 +285,7 @@ eq("dock key: no wrap at the ends", [dockKeyTarget(STEP(-1), "/feed"), dockKeyTa
 eq("dock key: a page of no tab has no neighbours", dockKeyTarget(STEP(1), "/help"), null);
 eq("dock key: jump to a tab, not to the open one", [dockKeyTarget({ kind: "jump", index: 5 }, "/feed")?.id, dockKeyTarget({ kind: "jump", index: 0 }, "/feed")], ["channels", null]);
 eq("dock key: jump past the dock does nothing", dockKeyTarget({ kind: "jump", index: 9 }, "/feed"), null);
-eq("dock key on the terminal site (4 tabs): steps and jumps", [dockKeyTarget(STEP(1), "/terminal", TERMINAL_APP_TABS)?.id, dockKeyTarget({ kind: "jump", index: 2 }, "/terminal", TERMINAL_APP_TABS)?.id, dockKeyTarget({ kind: "jump", index: 3 }, "/terminal", TERMINAL_APP_TABS)?.id, dockKeyTarget({ kind: "jump", index: 4 }, "/terminal", TERMINAL_APP_TABS)], ["calculator", "calendar", "me", null]);
+eq("dock key on the terminal site (5 tabs): steps and jumps", [dockKeyTarget(STEP(1), "/terminal", TERMINAL_APP_TABS)?.id, dockKeyTarget({ kind: "jump", index: 2 }, "/terminal", TERMINAL_APP_TABS)?.id, dockKeyTarget({ kind: "jump", index: 3 }, "/terminal", TERMINAL_APP_TABS)?.id, dockKeyTarget({ kind: "jump", index: 4 }, "/terminal", TERMINAL_APP_TABS)?.id], ["calculator", "calendar", "settings", "me"]);
 eq("wheel: vertical turns sideways", [dockWheelDelta(0, 100), dockWheelDelta(0, -53), dockWheelDelta(5, 100)], [100, -53, 100]);
 eq("wheel: line / page modes are scaled", [dockWheelDelta(0, 3, 1), dockWheelDelta(0, 1, 2)], [72, 400]);
 eq("wheel: a sideways gesture is left to the browser", [dockWheelDelta(120, 10), dockWheelDelta(50, 50), dockWheelDelta(0, 0), dockWheelDelta(NaN, 4)], [null, null, null, null]);
@@ -712,3 +712,7 @@ eq("mac: pill colours", [macTone("up").fg, macTone("down").fg, macTone(null).fg]
 const wl = [{ ticker: "BR", dataTicker: "BRZ6", n: "Нефть Брент" }, { ticker: "SBER", dataTicker: "SBER", n: "Сбербанк" }];
 eq("mac: filter by ticker / name / data ticker / empty", [filterWatch(wl, "sb", (i) => i.n).length, filterWatch(wl, "нефть", (i) => i.n).length, filterWatch(wl, "brz", (i) => i.n).length, filterWatch(wl, " ", (i) => i.n).length, filterWatch(wl, "zzz", (i) => i.n).length], [1, 1, 1, 2, 0]);
 eq("mac: header title", [macTitle("BR", "Нефть Brent"), macTitle("BRZ6", "BR Dec-26 · BRZ6"), macTitle("SBER", "SBER Сбер"), macTitle("X", "")], ["BR · Нефть Brent", "BRZ6 · BR Dec-26", "SBER Сбер", "X"]);
+
+eq("settings has its own dock tab", activeAppTab("/settings"), "settings");
+eq("settings root and sections", [parseProfileScreen("/settings", null), parseProfileScreen("/settings", "notifications"), parseProfileScreen("/settings", "security")], ["app", "notifications", "security"]);
+eq("settings section Back returns to settings", parentHref("/settings", "?tab=notifications"), "/settings");

@@ -145,6 +145,7 @@ const TERMINAL_PAGES_EXACT = [
   "/register",
   "/forgot-password",
   "/profile",
+  "/settings",
   // the risk calculator (position size): a terminal tool, MOEX futures specs only (/api/futures/spec), no board / database features
   "/calculator",
   // the user's own market-data keys (MOEX ALGOPACK, Databento): a terminal setting

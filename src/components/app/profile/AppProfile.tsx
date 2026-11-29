@@ -78,6 +78,7 @@ export default function AppProfile() {
     return TERMINAL && (s === "finance" || s === "subs" || s === "ideas" || s === "rooms") ? "home" : s;
   }, [pathname, params]);
   const loc = (stripLocale(pathname).locale ?? locale) as Locale;
+  const inSettings = stripLocale(pathname).path === "/settings";
   const appuiFlag = params.get("appui") || "";
   const { me, reload: reloadMe } = useMe(user?.id);
 
@@ -106,15 +107,33 @@ export default function AppProfile() {
   const go = useCallback(
     (s: ProfileScreen) => {
       if (screen === "home") savedScroll = main()?.scrollTop ?? 0;
+      if (s === "app" || s === "notifications" || s === "security") {
+        const query = new URLSearchParams(keep);
+        if (s !== "app") query.set("tab", s);
+        const href = localizedPath(loc, "/settings") + (query.size ? "?" + query : "");
+        if (inSettings) window.history.pushState({ appProf: 1 }, "", href);
+        else router.push(href);
+        return;
+      }
       // no spread of the old state: Next marks its own history entries (__NA) and copies its internals itself (as the chat does)
       window.history.pushState({ appProf: 1 }, "", profileHref(loc, s, keep));
     },
-    [screen, loc, keep],
+    [screen, loc, keep, inSettings, router],
   );
   const back = useCallback(() => {
+    if (inSettings) {
+      router.push(localizedPath(loc, "/settings"));
+      return;
+    }
     if (window.history.state?.appProf) window.history.back();
     else window.history.replaceState({ appProf: 1 }, "", profileHref(loc, "home", keep));
-  }, [loc, keep]);
+  }, [loc, keep, inSettings, router]);
+  useEffect(() => {
+    if (inSettings || (screen !== "app" && screen !== "notifications" && screen !== "security")) return;
+    const query = new URLSearchParams(keep);
+    if (screen !== "app") query.set("tab", screen);
+    router.replace(localizedPath(loc, "/settings") + (query.size ? "?" + query : ""));
+  }, [inSettings, screen, loc, keep, router]);
   const open = useCallback(
     (path: string) => {
       if (screen === "home") savedScroll = main()?.scrollTop ?? 0;

@@ -32,6 +32,7 @@ const SCREEN_TO_TAB: Record<Exclude<ProfileScreen, "home">, string> = {
 /** Which screen a URL shows. /subscriptions is the «Каналы и подписки» screen; /profile?tab=… the others; anything else the home list. */
 export function parseProfileScreen(path: string, tab: unknown): ProfileScreen {
   const clean = (path || "/").split(/[?#]/)[0].replace(/^\/(en|zh)(?=\/|$)/, "") || "/";
+  if (clean === "/settings") return tab === "notifications" || tab === "security" ? tab : "app";
   if (clean === "/subscriptions" || clean.startsWith("/subscriptions/")) return "subs";
   if (typeof tab !== "string") return "home";
   return Object.prototype.hasOwnProperty.call(TAB_TO_SCREEN, tab) ? TAB_TO_SCREEN[tab] : "home";

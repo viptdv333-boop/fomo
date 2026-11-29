@@ -54,6 +54,8 @@ export function parentHref(pathname: string, search: string): string | null {
   const s = seg(path);
   const q = qs(search);
   switch (s[0]) {
+    case "settings":
+      return q.has("tab") ? "/settings" : null;
     case "ideas":
       if (s.length === 3 && s[2] === "edit") return `/ideas/${s[1]}`;
       // a post started from a channel returns to that channel

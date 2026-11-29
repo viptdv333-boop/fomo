@@ -24,17 +24,16 @@ export const MAIN_APP_TABS: readonly AppTabDef[] = [
   { id: "calendar", href: "/calendar", labelKey: "nav.calendar", match: ["/calendar"] },
   { id: "channels", href: "/channels", labelKey: "nav.channels", match: ["/channels"] },
   { id: "authors", href: "/authors", labelKey: "nav.authors", match: ["/authors"] },
-  /* the app settings: opens the native screen inside the app, the notification settings page otherwise (see AppTabBar) */
-  { id: "settings", href: "/profile?tab=notifications", labelKey: "appui.tab.settings", match: [] },
+  { id: "settings", href: "/settings", labelKey: "appui.tab.settings", match: [] },
   /* the profile is always the last tab (shown with the user's avatar) */
   { id: "me", href: "/profile", labelKey: "profile.profile", match: ["/profile", "/payments", "/subscriptions"] },
 ];
 
 /**
- * The dock of the terminal site (terminal.fomo.spot): four tabs - the terminal (the watchlist), the calculator, the calendar, the profile. The calendar has no page of its own
- * there: its tab opens the terminal on its calendar segment (the dock lights it while that segment is shown, see AppTabBar). There is no «Настройки» tab: the profile holds them.
+ * Terminal dock: watchlist, calculator, calendar, settings and profile.
+ * Calendar opens the terminal calendar segment (AppTabBar handles its selected state).
  */
-export const TERMINAL_APP_TABS: readonly AppTabDef[] = MAIN_APP_TABS.filter((tab) => ["terminal", "calculator", "calendar", "me"].includes(tab.id)).map((tab) =>
+export const TERMINAL_APP_TABS: readonly AppTabDef[] = MAIN_APP_TABS.filter((tab) => ["terminal", "calculator", "calendar", "settings", "me"].includes(tab.id)).map((tab) =>
   tab.id === "me" ? { ...tab, match: ["/profile"] } : tab.id === "calendar" ? { ...tab, href: "/terminal?panel=calendar", match: [] } : tab
 );
 
@@ -53,6 +52,7 @@ function isAuthorPage(clean: string): boolean {
 /** Which tab a pathname belongs to (locale prefix, query and hash ignored); null for pages that belong to no tab (profile, help, authors ...). */
 export function activeAppTab(pathname: string): AppTabId | null {
   const clean = stripLocale((pathname || "/").split(/[?#]/)[0]).path;
+  if (clean === "/settings") return "settings";
   if (isAuthorPage(clean)) return "authors";
   for (const tab of APP_TABS) if (tab.match.some((p) => underPrefix(clean, p))) return tab.id;
   return null;
@@ -68,7 +68,7 @@ function isChannelsScreen(clean: string): boolean {
 
 /** The own profile tab (/profile and its pushed screens, /subscriptions): the design's profile screens carry their own large title / bar. */
 function isProfileScreen(clean: string): boolean {
-  return clean === "/profile" || clean === "/subscriptions";
+  return clean === "/profile" || clean === "/subscriptions" || clean === "/settings";
 }
 
 /** The compact header is hidden where the screen has its own top bar: the terminal (the chart takes the whole screen), the chat, the channels / authors screens, the calculator tab (its own bar) and the profile tab (the design's screens carry their own title / thread bar). */

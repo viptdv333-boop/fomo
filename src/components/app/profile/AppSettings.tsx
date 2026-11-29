@@ -24,7 +24,7 @@ const ico = (name: Parameters<typeof AppIcon>[0]["name"]) => <AppIcon name={name
 
 /** «Приложение» (the design's `app`): what is stored on this device: look, language, push of this device, version, update, legal links. */
 export default function AppSettings() {
-  const { t, go, open, flash } = useProf();
+  const { t, go, open, flash, user } = useProf();
   const { theme, toggleTheme } = useTheme();
   const [fz, setFz] = useState<AppFontStep>("m");
   const [sheet, setSheet] = useState<"theme" | "fz" | "appScale" | "watchFont" | "lang" | null>(null);
@@ -127,9 +127,10 @@ export default function AppSettings() {
       title: t("appprof.thisDevice"),
       footer: pushErr || undefined,
       rows: [
-        ...(native ? [{ key: "native", label: t("app.settings"), sub: t("app.settings.cardDesc"), icon: ico("sliders"), chev: true, onClick: () => void openNativeSettings() }] : []),
+        ...(native ? [{ key: "native", label: t("appui.deviceSettings"), sub: t("app.settings.cardDesc"), icon: ico("sliders"), chev: true, onClick: () => void openNativeSettings() }] : []),
         ...(pushOk ? [{ key: "push", label: t("profile.pushNotifications"), sub: t("profile.pushNotificationsDesc"), icon: ico("bell"), toggle: push, disabled: pushBusy, onClick: () => void togglePush() }] : []),
-        { key: "notif", label: t("appprof.whatAndWhere"), icon: ico("sliders"), chev: true, onClick: () => go("notifications") },
+        { key: "notif", label: t("profile.notifications"), icon: ico("bell"), chev: true, onClick: () => go("notifications") },
+        ...(user ? [{ key: "security", label: t("profile.security"), icon: ico("shield"), chev: true, onClick: () => go("security") }] : []),
       ],
     },
     {
@@ -156,7 +157,7 @@ export default function AppSettings() {
   ];
 
   return (
-    <ScreenFrame title={t("appprof.app")} intro={t("appprof.appIntro")}>
+    <ScreenFrame title={t("appui.tab.settings")}>
       <Sections sections={sections} />
       {sheet === "theme" && (
         <PickerSheet

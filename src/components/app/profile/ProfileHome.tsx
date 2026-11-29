@@ -2,20 +2,17 @@
 
 import { useEffect, useState } from "react";
 import { signOut } from "next-auth/react";
-import { useTheme } from "@/lib/theme";
 import { useAppUpdate } from "@/lib/app-update";
 import { unregisterNativePush } from "@/lib/native-push";
-import { canOpenNativeSettings, desktopAppVersion, nativeAppFeatures, openNativeSettings } from "@/lib/native-app";
+import { desktopAppVersion, nativeAppFeatures } from "@/lib/native-app";
 import { isTerminalSite } from "@/lib/site-mode";
 import { FOMO_COMMUNITY_URL } from "@/lib/fomo-ideas";
 import { avatarInitial, countValue, heroLine, pendingSalesCount, ratingLabel, specLabels } from "@/lib/app-profile";
 import { DownloadAppsRow } from "@/components/shared/DownloadApps";
 import AppIcon from "../AppIcon";
-import { LanguageSheet, useLanguageName } from "../LanguagePicker";
 import { Sections, type SheetRow, type SheetSection } from "../chat/AppSheet";
 import { useProf } from "./ProfileCtx";
 import { useInboxUnread } from "./useNotifInbox";
-import { PickerSheet } from "./parts";
 
 // terminal.fomo.spot: the board site's sections (authors, calculator, ideas, finance, rooms ...) do not exist there
 const TERMINAL = isTerminalSite();
@@ -57,12 +54,6 @@ function useVersionLabel(): string {
 /** The Профиль tab: the design's `me` screen. */
 export default function ProfileHome() {
   const { t, user, me, go, open, flash } = useProf();
-  const { theme, toggleTheme } = useTheme();
-  const [themeSheet, setThemeSheet] = useState(false);
-  const [langSheet, setLangSheet] = useState(false);
-  const langName = useLanguageName();
-  const [native, setNative] = useState(false);
-  useEffect(() => setNative(canOpenNativeSettings()), []);
   const { rooms, pending } = useCabinetCounters(user?.id);
   const inboxUnread = useInboxUnread(user?.id);
   const version = useVersionLabel();
@@ -73,7 +64,7 @@ export default function ProfileHome() {
   };
   const isAdmin = user?.role === "ADMIN" || user?.role === "OWNER";
 
-  const langRow: SheetRow = { key: "lang", label: t("appprof.language"), icon: ico("globe"), value: langName, chev: true, onClick: () => setLangSheet(true) };
+  const settingsRow: SheetRow = { key: "settings", label: t("appui.tab.settings"), icon: ico("sliders"), chev: true, onClick: () => go("app") };
 
   if (!user) {
     return (
@@ -92,9 +83,7 @@ export default function ProfileHome() {
             <AppIcon name="chevR" size={18} />
           </button>
         )}
-        {/* a guest has no «Настройки приложения», but the language is not a thing to hide behind a sign-in */}
-        <Sections sections={[{ key: "guestapp", rows: [langRow] }]} />
-        {langSheet && <LanguageSheet to={TERMINAL ? "/terminal" : "/feed"} onClose={() => setLangSheet(false)} />}
+        <Sections sections={[{ key: "guestapp", rows: [settingsRow] }]} />
       </div>
     );
   }
@@ -103,7 +92,6 @@ export default function ProfileHome() {
   const avatar = me?.avatarUrl || user.image || null;
   const handle = me?.fomoId || user.fomoId ? `#${me?.fomoId || user.fomoId}` : user.email || "";
   const line = heroLine([specLabels(me?.specializations, t).join(", "), me?.city, me?.exchangeExperience]);
-  const themeLabel = theme === "dark" ? t("appprof.themeDark") : t("appprof.themeLight");
 
   const sections: SheetSection[] = [];
   // «Уведомления» first: the app has no bell, this list is where every event that rang (or lit a dock tab) can be found (NotifInbox.tsx)
@@ -164,24 +152,13 @@ export default function ProfileHome() {
     });
   sections.push({
     key: "service",
-    title: t("appprof.serviceSettings"),
-    footer: t("appprof.serviceFoot"),
     rows: [
       { key: "edit", label: t("profile.profile"), icon: ico("user"), chev: true, onClick: () => go("edit") },
-      { key: "notif", label: t("profile.notifications"), icon: ico("bell"), chev: true, onClick: () => go("notifications") },
-      { key: "security", label: t("profile.security"), icon: ico("shield"), chev: true, onClick: () => go("security") },
     ],
   });
   sections.push({
     key: "app",
-    title: t("appprof.appSettings"),
-    footer: t("appprof.appFoot"),
-    rows: [
-      { key: "theme", label: t("appprof.theme"), icon: ico(theme === "dark" ? "moon" : "sun"), value: themeLabel, chev: true, onClick: () => setThemeSheet(true) },
-      langRow,
-      ...(native ? [{ key: "native", label: t("app.settings"), icon: ico("sliders"), chev: true, onClick: () => void openNativeSettings() }] : []),
-      { key: "allapp", label: t("appprof.allAppSettings"), icon: ico("phone"), chev: true, onClick: () => go("app") },
-    ],
+    rows: [settingsRow],
   });
   if (isAdmin && !TERMINAL)
     sections.push({
@@ -255,21 +232,6 @@ export default function ProfileHome() {
         </button>
       )}
       <Sections sections={sections} />
-      {themeSheet && (
-        <PickerSheet
-          title={t("appprof.theme")}
-          value={theme}
-          options={[
-            { key: "light", label: t("appprof.themeLight") },
-            { key: "dark", label: t("appprof.themeDark") },
-          ]}
-          onPick={(k) => {
-            if (k !== theme) toggleTheme();
-          }}
-          onClose={() => setThemeSheet(false)}
-        />
-      )}
-      {langSheet && <LanguageSheet onClose={() => setLangSheet(false)} />}
     </div>
   );
 }

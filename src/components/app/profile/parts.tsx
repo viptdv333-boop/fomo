@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import AppIcon from "../AppIcon";
 import AppSheet from "../chat/AppSheet";
 import { useOwnBack } from "../useOwnBack";
+import { usePathname } from "next/navigation";
+import { stripLocale } from "@/lib/i18n/locale-url";
 import { useProf } from "./ProfileCtx";
 
 export interface NavAction {
@@ -15,14 +17,16 @@ export interface NavAction {
 
 /** The design's pushed-screen bar: «‹ Профиль», the title in the middle, up to two text buttons at the right. */
 export function Nav({ title, right }: { title: string; right?: NavAction[] }) {
-  const { t, back } = useProf();
+  const { t, back, screen } = useProf();
+  const inSettings = stripLocale(usePathname() || "").path === "/settings";
+  const settingsRoot = inSettings && screen === "app";
   useOwnBack();
   return (
     <div className="ac-nav">
-      <button type="button" className="ac-back" onClick={back} aria-label={t("common.back")}>
+      {!settingsRoot && <button type="button" className="ac-back" onClick={back} aria-label={t("common.back")}>
         <AppIcon name="chevL" size={22} stroke={1.8} />
-        <span>{t("profile.profile")}</span>
-      </button>
+        <span>{t(inSettings ? "appui.tab.settings" : "profile.profile")}</span>
+      </button>}
       <div className="ac-navtitle">{title}</div>
       <div className="ap-navright">
         {(right ?? []).map((a) => (
