@@ -36,7 +36,7 @@ html.app-ui.app-desktop.app-prof-on { --app-col: min(760px, 92vw); }
 /* an open thread (a chat, a dialog, a channel) */
 html.app-ui.app-desktop.app-thread-on { --app-col: min(900px, 92vw); }
 /* the chat list and the thread side by side */
-html.app-ui.app-desktop.app-split-on { --app-col: min(1400px, 96vw); --app-dock-w: min(1400px, 96vw); }
+html.app-ui.app-desktop.app-split-on { --app-col: min(1400px, 96vw); }
 /* the terminal takes the whole window */
 html.app-ui.app-desktop.app-term-on { --app-col: 100vw; --app-gutter: 0px; }
 
@@ -114,6 +114,31 @@ html.app-ui.app-desktop .app-tabbar {
 }
 html.app-ui.app-desktop .app-tabbar[data-drag="1"] { cursor: grabbing; }
 html.app-ui.app-desktop .app-tabbar[data-drag="1"] .app-tab { pointer-events: none; }
+/* One dock geometry on every screen, matching Channels. Page layout and icon
+   content (a flag, profile photo or glyph) must not move neighbouring tabs. */
+html.app-ui.app-desktop [data-app-tabbar] .app-tab {
+  gap: 3px;
+  align-items: center;
+  justify-content: center;
+}
+html.app-ui.app-desktop [data-app-tabbar] .app-tab-ico {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  align-items: center;
+  justify-content: center;
+}
+html.app-ui.app-desktop [data-app-tabbar] .app-tab-ico > svg {
+  display: block;
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+html.app-ui.app-desktop [data-app-tabbar] .app-tab-label {
+  font-size: 11px;
+  line-height: 13px;
+}
+html.app-ui.app-desktop [data-app-tabbar] .app-tab[data-tab="calculator"] .app-tab-label { font-size: 10px; }
 html.app-ui.app-desktop .app-dock-track {
   left: 0;
   right: 0;
