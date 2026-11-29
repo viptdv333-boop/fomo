@@ -5,6 +5,7 @@ import type { DrawingsControllerLike } from "@/lib/chart/contracts";
 import { getPropSchema, schemaFromUi } from "@/lib/chart/drawings/props";
 import { getToolDef } from "@/lib/chart/drawings/tools";
 import { useT } from "@/lib/i18n/client";
+import { appDisplayScale } from "@/lib/app-display-scale";
 import { ALERT_LINE_TOOLS } from "@/lib/alerts/evaluate";
 import { DrawIcon } from "./DrawingToolbar";
 import ColorPicker, { composeColor, parseColor } from "./ColorPicker";
@@ -78,9 +79,13 @@ export default function DrawingStyleBar({ controller, onCreateAlert }: { control
     if (!bar || !par) return null;
     const pr = par.getBoundingClientRect();
     const br = bar.getBoundingClientRect();
-    const bl = br.left - cur.x;
-    const bt = br.top - cur.y;
-    return { minX: pr.left - bl, maxX: pr.right - bl - br.width, minY: pr.top - bt, maxY: pr.bottom - bt - br.height };
+    const scale = appDisplayScale();
+    return {
+      minX: cur.x + (pr.left - br.left) / scale,
+      maxX: cur.x + (pr.right - br.right) / scale,
+      minY: cur.y + (pr.top - br.top) / scale,
+      maxY: cur.y + (pr.bottom - br.bottom) / scale,
+    };
   }, []);
   const clampTo = (v: { x: number; y: number }, b: { minX: number; maxX: number; minY: number; maxY: number } | null) =>
     b ? { x: Math.min(Math.max(b.minX, b.maxX), Math.max(b.minX, v.x)), y: Math.min(Math.max(b.minY, b.maxY), Math.max(b.minY, v.y)) } : v;
@@ -109,7 +114,8 @@ export default function DrawingStyleBar({ controller, onCreateAlert }: { control
     const sy = e.clientY;
     const o0 = offRef.current;
     const b = boundsFor(o0);
-    const move = (ev: PointerEvent) => setOff(clampTo({ x: o0.x + ev.clientX - sx, y: o0.y + ev.clientY - sy }, b));
+    const scale = appDisplayScale();
+    const move = (ev: PointerEvent) => setOff(clampTo({ x: o0.x + (ev.clientX - sx) / scale, y: o0.y + (ev.clientY - sy) / scale }, b));
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);

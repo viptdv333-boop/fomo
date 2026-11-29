@@ -46,6 +46,15 @@ import { PopupPortal } from "./ModalPortal";
 
 export type PanelTab = "watchlist" | "info" | "ideas" | "news" | "calendar" | "objects" | "alerts" | "orderbook" | "algo";
 
+export function WatchlistDelayClock({ source, label }: { source: TerminalInstrument["source"]; label: string }) {
+  if (source !== "forex" && source !== "instaforex" && source !== "yahoo") return null;
+  return (
+    <span role="img" title={label} aria-label={label} className="inline-flex shrink-0 align-middle text-amber-500">
+      {ui(<><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>, 15, 1.8)}
+    </span>
+  );
+}
+
 export interface Quote {
   price: number;
   change: number;
@@ -306,18 +315,7 @@ const WatchRow = memo(function WatchRow({
             ) : badge.text ? (
               <span className="shrink-0 truncate text-[11px] font-normal text-[var(--tv3-muted)] opacity-60">{badge.text}</span>
             ) : null}
-            {(inst.source === "forex" || inst.source === "instaforex" || inst.source === "yahoo") && (
-              <span title={tr("wl.delayed.tip")} aria-label={tr("wl.delayed.tip")} className="shrink-0 text-amber-500">
-                {ui(
-                  <>
-                    <circle cx="12" cy="12" r="9" />
-                    <path d="M12 7v5l3 2" />
-                  </>,
-                  15,
-                  1.8,
-                )}
-              </span>
-            )}
+            <WatchlistDelayClock source={inst.source} label={tr("wl.delayed.tip")} />
           </span>
           <span className="flex items-center gap-1 text-[12px] leading-tight text-[var(--tv3-muted)]">
             {contract && <ContractBadge c={contract} />}

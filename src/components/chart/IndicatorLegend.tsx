@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { CSSProperties, ReactNode, RefObject } from "react";
 import { useT } from "@/lib/i18n/client";
+import { appDisplayScale } from "@/lib/app-display-scale";
 import type { ChartEngine } from "@/lib/chart/engine";
 import type { IndicatorsController } from "@/lib/chart/indicators/controller";
 import MacGlyph from "./MacGlyph";
@@ -37,6 +38,14 @@ interface Props {
 /** Pane id of the controller -> pane id inside the engine that draws it (the panes of a window live in the pane WIN_PANE of its own engine). */
 const enginePane = (pid: string) => (pid.endsWith(":p") ? "main" : pid.startsWith(WIN_PREFIX) ? WIN_PANE : pid);
 
+type LegendOffset = { x: number; y: number };
+
+function clampLegendOffset(offset: LegendOffset, host: HTMLElement, pill: HTMLElement, top: number): LegendOffset {
+  const maxX = Math.max(0, host.clientWidth - pill.offsetWidth - 12);
+  const maxY = Math.max(0, host.clientHeight - top - pill.offsetHeight - 44);
+  return { x: Math.min(maxX, Math.max(0, offset.x)), y: Math.min(maxY, Math.max(-top, offset.y)) };
+}
+
 export default function IndicatorLegend({ controller, getEngine, hostRef, mainTop = 6, winId, ready = true, trailing, onAlert }: Props) {
   const { t } = useT();
   const [, tick] = useReducer((n: number) => n + 1, 0);
@@ -50,46 +59,43 @@ export default function IndicatorLegend({ controller, getEngine, hostRef, mainTo
   /* the menu of a row in an extra window (a small tile would clip it): fixed, in page coordinates */
   const [fixedPos, setFixedPos] = useState<{ left: number; top?: number; bottom?: number; maxH: number } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  const mainRef = useRef<HTMLDivElement>(null);
+  const pillRef = useRef<HTMLButtonElement>(null);
   /* the user can drag the «Indicators» pill (and the list under it) off the price: the shift is kept on this device */
-  const [off, setOff] = useState<{ x: number; y: number }>(() => {
+  const [off, setOff] = useState<LegendOffset>(() => {
     try {
       const j = JSON.parse(localStorage.getItem("fomo-ind-legend-off") || "null");
       if (j && Number.isFinite(j.x) && Number.isFinite(j.y)) return { x: j.x, y: j.y };
     } catch {}
     return { x: 0, y: 0 };
   });
-  const dragRef = useRef<{ px: number; py: number; ox: number; oy: number; moved: boolean } | null>(null);
+  const dragRef = useRef<{ pointerId: number; startX: number; startY: number; origin: LegendOffset; position: LegendOffset | null } | null>(null);
   const justDragged = useRef(false);
-  const onPillDown = (e: React.PointerEvent) => {
-    if (e.button !== 0) return;
-    dragRef.current = { px: e.clientX, py: e.clientY, ox: off.x, oy: off.y, moved: false };
-    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+  const onPillDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0 || dragRef.current) return;
+    justDragged.current = false;
+    dragRef.current = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, origin: off, position: null };
+    e.currentTarget.setPointerCapture(e.pointerId);
   };
-  const onPillMove = (e: React.PointerEvent) => {
+  const onPillMove = (e: React.PointerEvent<HTMLButtonElement>) => {
     const d = dragRef.current;
-    if (!d) return;
-    const dx = e.clientX - d.px;
-    const dy = e.clientY - d.py;
-    if (!d.moved && Math.hypot(dx, dy) < 5) return;
-    d.moved = true;
-    const host = hostRef.current?.getBoundingClientRect();
-    const maxX = host ? Math.max(0, host.width - 140) : 600;
-    const maxY = host ? Math.max(0, host.height - 120) : 400;
-    setOff({ x: Math.min(maxX, Math.max(0, d.ox + dx)), y: Math.min(maxY, Math.max(-mainTop, d.oy + dy)) });
+    const host = hostRef.current;
+    if (!d || d.pointerId !== e.pointerId || !host) return;
+    const dx = e.clientX - d.startX;
+    const dy = e.clientY - d.startY;
+    if (!d.position && Math.hypot(dx, dy) < 5) return;
+    const scale = appDisplayScale();
+    d.position = clampLegendOffset({ x: d.origin.x + dx / scale, y: d.origin.y + dy / scale }, host, e.currentTarget, mainTop);
+    setOff(d.position);
   };
-  const onPillUp = () => {
+  const onPillUp = (e: React.PointerEvent<HTMLButtonElement>) => {
     const d = dragRef.current;
+    if (!d || d.pointerId !== e.pointerId) return;
     dragRef.current = null;
-    if (!d?.moved) return;
+    if (!d.position) return;
     justDragged.current = true;
-    setTimeout(() => (justDragged.current = false), 0);
-    setOff((o) => {
-      try {
-        localStorage.setItem("fomo-ind-legend-off", JSON.stringify(o));
-      } catch {}
-      return o;
-    });
+    try {
+      localStorage.setItem("fomo-ind-legend-off", JSON.stringify(d.position));
+    } catch {}
   };
   const raf = useRef(0);
 
@@ -170,8 +176,9 @@ export default function IndicatorLegend({ controller, getEngine, hostRef, mainTo
       const eng = getEngine();
       if (!eng) return null;
       const r = host.getBoundingClientRect();
-      const x = e.clientX - r.left - eng.getPlotOffsetX();
-      const y = e.clientY - r.top;
+      const scale = appDisplayScale();
+      const x = (e.clientX - r.left) / scale - eng.getPlotOffsetX();
+      const y = (e.clientY - r.top) / scale;
       const { width, height } = eng.getPlotSize();
       if (x < 0 || y < 0 || x > width || y > height) return null;
       const n = eng.getCandles().length;
@@ -455,23 +462,43 @@ export default function IndicatorLegend({ controller, getEngine, hostRef, mainTo
   const subTops = Object.values(tops);
   const subTop = subTops.length > 0 ? Math.min(...subTops) : undefined;
   const others = Array.from(groups.entries()).filter(([pid]) => pid !== "main");
+  const showPill = !winId && mainUids.length > 0;
+
+  useEffect(() => {
+    const host = hostRef.current;
+    const pill = pillRef.current;
+    if (!showPill || !host || !pill) return;
+    const observer = new ResizeObserver(() => {
+      if (!host.clientWidth || !host.clientHeight || dragRef.current) return;
+      setOff((current) => {
+        const next = clampLegendOffset(current, host, pill, mainTop);
+        return next.x === current.x && next.y === current.y ? current : next;
+      });
+    });
+    observer.observe(host);
+    observer.observe(pill);
+    return () => observer.disconnect();
+  }, [showPill, hostRef, mainTop]);
 
   return (
     <>
       <div ref={rootRef} className="pointer-events-none absolute inset-0 z-20 select-none overflow-hidden text-[var(--tv3-text2)]">
-        {!winId && mainUids.length > 0 && (
-          <div ref={mainRef} data-lg-main className="absolute left-1 flex max-w-[calc(100%-80px)] flex-col items-start gap-[3px]" style={{ top: mainTop, bottom: 44, transform: off.x || off.y ? `translate(${off.x}px, ${off.y}px)` : undefined }}>
+        {showPill && (
+          <div data-lg-main className="absolute left-1 flex max-w-[calc(100%-80px)] flex-col items-start gap-[3px]" style={{ top: mainTop, bottom: 44, transform: off.x || off.y ? `translate(${off.x}px, ${off.y}px)` : undefined }}>
             {/* design v3: a collapsible "Indicators ( N )" pill, the list opens under it */}
             <div className="pointer-events-auto flex items-center">
               <button
+                ref={pillRef}
                 type="button"
-                onClick={() => {
-                  if (!justDragged.current) toggleCollapsed();
+                style={{ touchAction: "none", WebkitTouchCallout: "none" }}
+                onClick={(e) => {
+                  if (e.detail === 0 || !justDragged.current) toggleCollapsed();
                 }}
                 onPointerDown={onPillDown}
                 onPointerMove={onPillMove}
                 onPointerUp={onPillUp}
                 onPointerCancel={onPillUp}
+                onLostPointerCapture={onPillUp}
                 onDoubleClick={() => {
                   setOff({ x: 0, y: 0 });
                   try {

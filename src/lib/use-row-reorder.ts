@@ -5,6 +5,7 @@
    short press (so the list still scrolls with a finger). The rows move with CSS transforms while dragging (no re-render per move); `onReorder(from, to)`
    is called once on drop. Elements with `data-no-drag` (buttons inside a row) never start a drag. */
 import { useEffect, useRef, type RefObject } from "react";
+import { appDisplayScale } from "@/lib/app-display-scale";
 
 const MOUSE_SLOP = 5;
 const TOUCH_SLOP = 9;
@@ -45,7 +46,7 @@ export function useRowReorder(ref: RefObject<HTMLElement | null>, enabled: boole
 
     const place = () => {
       if (!d || !d.active) return;
-      const dy = d.y - d.startY + (box.scrollTop - d.startScroll);
+      const dy = (d.y - d.startY) / appDisplayScale() + (box.scrollTop - d.startScroll);
       const dragged = d.rows[d.from];
       dragged.style.transform = `translateY(${dy}px)`;
       // the slot under the middle of the dragged row

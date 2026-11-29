@@ -1,3 +1,4 @@
+import { appDisplayScale } from "@/lib/app-display-scale";
 import {
   type Candle,
   type EngineOptions,
@@ -1359,9 +1360,10 @@ export class ChartEngine {
 
   private resize() {
     const rect = this.container.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
-    const W = Math.max(1, Math.floor(rect.width));
-    const H = Math.max(1, Math.floor(rect.height));
+    const scale = appDisplayScale();
+    const dpr = (window.devicePixelRatio || 1) * scale;
+    const W = Math.max(1, Math.floor(rect.width / scale));
+    const H = Math.max(1, Math.floor(rect.height / scale));
     if (W === this.W && H === this.H && dpr === this.dpr) return;
     this.W = W;
     this.H = H;
@@ -3161,8 +3163,9 @@ export class ChartEngine {
 
   private local(e: PointerEvent | WheelEvent | MouseEvent) {
     const r = this.over.getBoundingClientRect();
+    const scale = appDisplayScale();
     // plot coordinates: with the price scale on the left the plot starts to the right of it
-    return { x: e.clientX - r.left - this.plotX(), y: e.clientY - r.top };
+    return { x: (e.clientX - r.left) / scale - this.plotX(), y: (e.clientY - r.top) / scale };
   }
 
   private regionAt(x: number, y: number): { region: Region; pane: Pane | null } {

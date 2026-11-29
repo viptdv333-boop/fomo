@@ -61,14 +61,14 @@ html.app-ui.app-mac-on body { background: var(--m-bg); }
 html.app-ui.app-mac-on.app-term-fs .app-mac .app-mac-bar { visibility: hidden; }
 /* the phone look: the full-screen chart stops above the app's dock, which stays on screen (TradingView keeps its bottom navigation under the chart);
    the dock is z 45, the list z 43, so the layer sits between */
-html.app-ui.app-mac-on .app-term-chart.app-term-fs { z-index: 44; bottom: auto; height: calc(100dvh - var(--app-bottom-inset)); padding-bottom: 0; }
+html.app-ui.app-mac-on .app-term-chart.app-term-fs { z-index: 44; bottom: auto; height: calc(calc(100dvh / var(--app-display-scale, 1)) - var(--app-bottom-inset)); padding-bottom: 0; }
 /* the window's own title bar (name, collapse, fill, close) is noise on a phone: the chart's legend already names the symbol */
 html.app-ui:not(.app-desktop) .app-term-chart [data-chart-window="main"] > [data-win-head] { display: none; }
 
 /* ---------- the screen ---------- */
 html.app-ui .app-mac { background: var(--m-bg); color: var(--m-tx); font-family: var(--m-font); letter-spacing: -0.003em; font-feature-settings: "tnum" 0; }
 html.app-ui .app-mac button { font-family: inherit; }
-html.app-ui .app-mac-first { display: flex; flex-direction: column; height: calc(100dvh - var(--app-bottom-inset)); min-height: 440px; box-sizing: border-box; padding-top: env(safe-area-inset-top, 0px); }
+html.app-ui .app-mac-first { display: flex; flex-direction: column; height: calc(calc(100dvh / var(--app-display-scale, 1)) - var(--app-bottom-inset)); min-height: 440px; box-sizing: border-box; padding-top: calc(env(safe-area-inset-top, 0px) / var(--app-display-scale, 1)); }
 
 /* header: round icon, name, sub line, the big price with its change pill */
 html.app-ui .app-mac .app-mac-head { display: flex; align-items: center; gap: 12px; padding: 8px 18px 8px; flex: none; }
@@ -93,7 +93,7 @@ html.app-ui .app-mac .app-term-chip[data-on="1"] { background: var(--m-seg-on); 
 html.app-ui .app-mac .app-term-tfmore { flex: 0 0 auto; min-width: 30px; padding: 0; color: var(--m-tx2); }
 html.app-ui .app-mac .app-mac-menu { position: relative; flex: none; }
 html.app-ui .app-mac .app-mac-more { width: 40px; height: 40px; border-radius: 11px; background: var(--m-seg); color: var(--m-tx2); display: flex; align-items: center; justify-content: center; }
-html.app-ui .app-mac .app-mac-pop { position: absolute; right: 0; top: calc(100% + 6px); min-width: 220px; max-height: 70dvh; overflow-y: auto; padding: 6px; border-radius: 16px; background: var(--m-card); box-shadow: 0 10px 40px rgba(30, 30, 60, 0.25), var(--m-ring); z-index: 60; }
+html.app-ui .app-mac .app-mac-pop { position: absolute; right: 0; top: calc(100% + 6px); min-width: 220px; max-height: calc(70dvh / var(--app-display-scale, 1)); overflow-y: auto; padding: 6px; border-radius: 16px; background: var(--m-card); box-shadow: 0 10px 40px rgba(30, 30, 60, 0.25), var(--m-ring); z-index: 60; }
 html.app-ui .app-mac .app-mac-mi { display: block; width: 100%; padding: 11px 12px; border-radius: 10px; font-size: 15px; font-weight: 500; color: var(--m-tx); text-align: left; text-decoration: none; box-sizing: border-box; }
 html.app-ui .app-mac .app-mac-mi:active { background: var(--m-seg); }
 html.app-ui .app-mac .app-mac-sep { height: 0.5px; margin: 4px 6px; background: var(--m-line); }
@@ -126,7 +126,7 @@ html.app-ui .app-mac .app-mac-q span { font-size: 11.5px; font-weight: 600; whit
 html.app-ui .app-mac .app-mac-q i { position: absolute; top: -2px; left: calc(50% + 8px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--m-tx); color: var(--m-card); font: 700 10px/16px var(--m-font); font-style: normal; text-align: center; }
 
 /* bottom bar: five coloured tabs, the chosen one on a tinted pill */
-html.app-ui .app-mac .app-mac-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; box-sizing: border-box; height: var(--app-bottom-inset); padding: 8px 8px env(safe-area-inset-bottom, 0px); display: flex; justify-content: space-around; align-items: flex-start; background: var(--m-bar); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); border-top: 0.5px solid var(--m-line); font-family: var(--m-font); }
+html.app-ui .app-mac .app-mac-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; box-sizing: border-box; height: var(--app-bottom-inset); padding: 8px 8px calc(env(safe-area-inset-bottom, 0px) / var(--app-display-scale, 1)); display: flex; justify-content: space-around; align-items: flex-start; background: var(--m-bar); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); border-top: 0.5px solid var(--m-line); font-family: var(--m-font); }
 html.app-ui.app-kbd .app-mac .app-mac-bar { display: none; }
 html.app-ui .app-mac .app-mac-bar-t { width: 66px; display: flex; flex-direction: column; align-items: center; gap: 3px; color: var(--m-tx2); text-decoration: none; background: none; border: 0; padding: 0; cursor: pointer; font: inherit; -webkit-tap-highlight-color: transparent; }
 html.app-ui .app-mac .app-mac-bar-p { width: 56px; height: 38px; border-radius: 19px; display: flex; align-items: center; justify-content: center; transition: background 0.15s; }
@@ -134,7 +134,7 @@ html.app-ui .app-mac .app-mac-bar-l { font-size: 10.5px; font-weight: 500; line-
 html.app-ui .app-mac .app-mac-bar-l[data-on="1"] { font-weight: 700; color: var(--m-tx); }
 
 /* ---------- «Список» ---------- */
-html.app-ui .app-mac .app-mac-list { position: fixed; left: 0; right: 0; top: 0; bottom: var(--app-bottom-inset); z-index: 43; overflow-y: auto; overscroll-behavior: contain; background: var(--m-bg); color: var(--m-tx); font-family: var(--m-font); padding-top: env(safe-area-inset-top, 0px); -webkit-overflow-scrolling: touch; }
+html.app-ui .app-mac .app-mac-list { position: fixed; left: 0; right: 0; top: 0; bottom: var(--app-bottom-inset); z-index: 43; overflow-y: auto; overscroll-behavior: contain; background: var(--m-bg); color: var(--m-tx); font-family: var(--m-font); padding-top: calc(env(safe-area-inset-top, 0px) / var(--app-display-scale, 1)); -webkit-overflow-scrolling: touch; }
 html.app-ui .app-mac .app-mac-list-content { min-height: 100%; display: flex; flex-direction: column; }
 html.app-ui .app-mac .app-mac-list-banner { flex-shrink: 0; margin: auto 12px 12px; padding: 12px 16px; background: linear-gradient(110deg, #fff 58%, #eaf7ef 100%); color: #202a24; border: 1px solid #d8e9dd; box-shadow: 0 4px 16px rgba(31, 100, 56, .08); }
 html.app-ui .app-mac .app-mac-list-banner .fomo-wordmark-product { display: none; }
@@ -159,13 +159,13 @@ html.app-ui .app-mac .app-mac-row { display: flex; align-items: center; gap: 12p
 html.app-ui .app-mac .app-mac-rows > :last-child { border-bottom: 0; }
 html.app-ui .app-mac .app-mac-row[data-sel="1"] { background: rgba(85, 119, 184, 0.1); }
 html.app-ui .app-mac .app-mac-row-n { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
-html.app-ui .app-mac .app-mac-row-n b { font-size: 16px; font-weight: 700; }
-html.app-ui .app-mac .app-mac-row-n small { font-size: 12px; color: var(--m-tx2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.app-ui .app-mac .app-mac-row-n b { font-size: calc(16px * var(--app-watchlist-font, 1)); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.app-ui .app-mac .app-mac-row-n small { font-size: calc(12px * var(--app-watchlist-font, 1)); color: var(--m-tx2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html.app-ui .app-mac .app-mac-spark { flex: none; }
-html.app-ui .app-mac .app-mac-chg { font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: pre; }
+html.app-ui .app-mac .app-mac-chg { font-size: calc(13px * var(--app-watchlist-font, 1)); font-weight: 500; font-variant-numeric: tabular-nums; white-space: pre; }
 html.app-ui .app-mac .app-mac-ico { box-shadow: none !important; }
 html.app-ui .app-mac .app-mac-row-p { min-width: 96px; flex: none; text-align: right; line-height: 1.25; display: flex; flex-direction: column; align-items: flex-end; }
-html.app-ui .app-mac .app-mac-row-p b { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+html.app-ui .app-mac .app-mac-row-p b { font-size: calc(15px * var(--app-watchlist-font, 1)); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 html.app-ui .app-mac .app-mac-list .app-mac-pill { font-size: 11.5px; padding: 0 7px; margin-top: 0; font-weight: 700; display: inline-block; border-radius: 999px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 html.app-ui .app-mac .app-mac-list .app-term-ideas { margin: 10px 12px 0; border-radius: 16px; background: var(--m-card); border: 0; box-shadow: var(--m-ring); color: var(--m-tx); }
 html.app-ui .app-mac .app-mac-list .app-term-ideas-n,
@@ -188,13 +188,13 @@ html.app-ui .app-mac .app-mac-promo small { font-size: 12px; }
 html.app-ui .app-mac-sheet-wrap { position: fixed; inset: 0; z-index: 65; font-family: var(--m-font); color: var(--m-tx); -webkit-font-smoothing: antialiased; line-height: normal; letter-spacing: -0.003em; }
 html.app-ui .app-mac-sheet-wrap :where(button) { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: inherit; -webkit-tap-highlight-color: transparent; }
 html.app-ui .app-mac-back { position: absolute; inset: 0; background: var(--m-veil); animation: appMacFade 0.2s; }
-html.app-ui .app-mac-sheet { position: absolute; left: 0; right: 0; bottom: 0; top: calc(env(safe-area-inset-top, 0px) + 96px); display: flex; flex-direction: column; background: var(--m-sheet); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); border-radius: 30px 30px 0 0; box-shadow: 0 -10px 40px rgba(30, 30, 60, 0.25); padding-top: 8px; animation: appMacUp 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+html.app-ui .app-mac-sheet { position: absolute; left: 0; right: 0; bottom: 0; top: calc(calc(env(safe-area-inset-top, 0px) / var(--app-display-scale, 1)) + 96px); display: flex; flex-direction: column; background: var(--m-sheet); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); border-radius: 30px 30px 0 0; box-shadow: 0 -10px 40px rgba(30, 30, 60, 0.25); padding-top: 8px; animation: appMacUp 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
 html.app-ui .app-mac-grip { flex: none; display: flex; justify-content: center; padding: 0 0 10px; touch-action: none; cursor: grab; }
 html.app-ui .app-mac-grip i { width: 40px; height: 5px; border-radius: 3px; background: rgba(128, 128, 136, 0.45); }
 html.app-ui .app-mac-segc { display: flex; padding: 3px; margin: 0 18px 12px; border-radius: 11px; background: var(--m-seg); flex: none; }
 html.app-ui .app-mac-segc button { flex: 1; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; color: var(--m-tx); }
 html.app-ui .app-mac-segc button[data-on="1"] { background: var(--m-seg-on); box-shadow: var(--m-seg-sh); }
-html.app-ui .app-mac-sbody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 20px); }
+html.app-ui .app-mac-sbody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(calc(env(safe-area-inset-bottom, 0px) / var(--app-display-scale, 1)) + 20px); }
 html.app-ui .app-mac-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 0; padding: 0 14px; }
 html.app-ui .app-mac-tool { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
 html.app-ui .app-mac-tool-b { position: relative; width: 64px; height: 64px; border-radius: 18px; display: flex; align-items: center; justify-content: center; }

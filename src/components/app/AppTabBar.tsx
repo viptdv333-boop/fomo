@@ -16,6 +16,7 @@ import { useTabBadges } from "./useTabBadges";
 import { LanguageSheet } from "./LanguagePicker";
 import { FlagIcon } from "@/components/layout/FlagIcon";
 import { applyFontStep, readFontStep } from "./fontStep";
+import { useApplyAppDisplay } from "./appDisplay";
 import { hostNavigate, useAppPathname } from "./tabhost/store";
 import { useTermCal } from "./termCal";
 
@@ -461,6 +462,7 @@ function TabBar() {
 
 /** Bottom tab bar of the app UI: five tabs, position:fixed to the viewport, never part of the scrolling content. Renders nothing outside the app UI. */
 export default function AppTabBar() {
+  useApplyAppDisplay();
   const on = useAppUi();
   return on ? <TabBar /> : null;
 }

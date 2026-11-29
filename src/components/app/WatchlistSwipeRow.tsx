@@ -2,6 +2,7 @@
 
 import { useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { useT } from "@/lib/i18n/client";
+import { appDisplayScale } from "@/lib/app-display-scale";
 import AppIcon from "./AppIcon";
 
 /** Horizontal touch gestures reveal row actions; vertical hold-and-drag is handled by the parent list reordering hook. */
@@ -55,7 +56,7 @@ export default function WatchlistSwipeRow({ rowKey, open, pinned, onOpen, onPin,
         if (g.axis !== "x") return;
         e.preventDefault();
         const width = actions.current?.offsetWidth ?? 234;
-        g.offset = Math.max(-width, Math.min(0, g.start + dx));
+        g.offset = Math.max(-width, Math.min(0, g.start + dx / appDisplayScale()));
         setOffset(g.offset);
         suppressClick.current = Date.now() + 700;
       }}

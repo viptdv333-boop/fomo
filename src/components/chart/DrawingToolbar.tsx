@@ -2,6 +2,8 @@
 
 import MacGlyph from "./MacGlyph";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
+import { appDisplayScale } from "@/lib/app-display-scale";
 import type { DrawingsControllerLike } from "@/lib/chart/contracts";
 import { DRAWING_GROUPS, getToolDef, isCursorTool } from "@/lib/chart/drawings/tools";
 import { DRAW_TEXT_DEFAULTS, setDrawTexts } from "@/lib/chart/drawings/tools-kit";
@@ -60,8 +62,8 @@ function getFavChannel(): Channel {
       isEmpty: (json) => {
         if (!json) return true;
         try {
-          const value = JSON.parse(json) as { ids?: unknown };
-          return !Array.isArray(value?.ids) || value.ids.length === 0;
+          const value = JSON.parse(json) as { ids?: unknown; on?: unknown };
+          return value?.on === false || !Array.isArray(value?.ids) || value.ids.length === 0;
         } catch { return true; }
       },
       emptyJson: "",
@@ -69,8 +71,23 @@ function getFavChannel(): Channel {
   }
   return favChannel;
 }
-/** Only ONE toolbar of the page draws the favourites bar (a multi-chart layout has a toolbar in every pane). */
-let favOwner: HTMLElement | null = null;
+interface Point {
+  x: number;
+  y: number;
+}
+
+function placeFavorites(bar: HTMLElement, host: HTMLElement, position: Point | null): Point {
+  const bounds = host.getBoundingClientRect();
+  const scale = appDisplayScale();
+  // The stored position is in viewport coordinates, including preferences from older versions.
+  const maxX = host.clientWidth - bar.offsetWidth;
+  const maxY = host.clientHeight - bar.offsetHeight;
+  const x = Math.max(0, Math.min(maxX, position ? (position.x - bounds.left) / scale : 12));
+  const y = Math.max(0, Math.min(maxY, position ? (position.y - bounds.top) / scale : 64));
+  bar.style.left = x + "px";
+  bar.style.top = y + "px";
+  return { x: bounds.left + x * scale, y: bounds.top + y * scale };
+}
 
 const starIcon = (on: boolean) => (
   <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
@@ -123,7 +140,7 @@ interface FlyoutState {
   top: number;
 }
 
-export default function DrawingToolbar({ controller, className }: { controller: DrawingsControllerLike; className?: string }) {
+export default function DrawingToolbar({ controller, className, favoritesHost }: { controller: DrawingsControllerLike; className?: string; favoritesHost?: HTMLElement | null }) {
   const { t } = useT();
   useController(controller);
   const ctl = controller as WithExtras;
@@ -135,27 +152,17 @@ export default function DrawingToolbar({ controller, className }: { controller: 
   });
   const [flyout, setFlyout] = useState<FlyoutState | null>(null);
   const flyRef = useRef<HTMLDivElement | null>(null);
-  const rootRef = useRef<HTMLDivElement | null>(null);
 
-  // favourite tools: a floating bar the user drags anywhere over the chart (like TradingView's favourites toolbar)
   const [favs, setFavs] = useState<string[]>([]);
-  const [favOn, setFavOn] = useState(true);
-  const [favPos, setFavPos] = useState<{ x: number; y: number } | null>(null);
-  const [anchor, setAnchor] = useState<{ x: number; y: number }>({ x: 80, y: 60 });
-  // the terminal skin zooms the rail (CSS `zoom`): left / top of a fixed child are multiplied by it, while the pointer and getBoundingClientRect are not
-  const [zoom, setZoom] = useState(1);
-  // a rail with a filter / backdrop-filter / transform becomes the containing block of its `fixed` children: the bar is then offset by the rail's own position;
-  // the offset is measured after each paint and cancelled, so the bar stands exactly under the pointer wherever it is dragged
-  const [fixOff, setFixOff] = useState({ x: 0, y: 0 });
+  const [favPos, setFavPos] = useState<Point | null>(null);
   const favRef = useRef<HTMLDivElement | null>(null);
-  const favsRef = useRef<string[]>([]);
-  favsRef.current = favs;
-  const saveFav = (ids: string[], on: boolean, pos: { x: number; y: number } | null) => {
+  const favDrag = useRef<{ pointerId: number; grab: Point; position: Point | null } | null>(null);
+  const saveFav = (ids: string[], pos: Point | null) => {
+    setFavs(ids);
+    setFavPos(pos);
     try {
-      const json = JSON.stringify({ ids, on, pos });
-      localStorage.setItem(FAV_KEY, json);
+      const json = JSON.stringify({ ids, pos });
       getFavChannel().changed(json);
-      // the other panes of a multi-chart layout have a toolbar each: they re-read it
       window.dispatchEvent(new Event(FAV_EVENT));
     } catch {
       /* storage unavailable */
@@ -163,82 +170,48 @@ export default function DrawingToolbar({ controller, className }: { controller: 
   };
   const toggleFav = (id: string) => {
     const next = favs.includes(id) ? favs.filter((x) => x !== id) : [...favs, id];
-    setFavs(next);
-    saveFav(next, favOn || !favs.includes(id), favPos);
-    if (!favs.includes(id)) setFavOn(true);
-  };
-  const setFavVisible = (on: boolean) => {
-    setFavOn(on);
-    saveFav(favs, on, favPos);
+    saveFav(next, next.length ? favPos : null);
   };
   const startFavDrag = (e: React.PointerEvent<HTMLElement>) => {
-    const bar = e.currentTarget.parentElement;
-    if (!bar) return;
+    const bar = favRef.current;
+    if (!bar || e.button !== 0 || favDrag.current) return;
     e.preventDefault();
     const r = bar.getBoundingClientRect();
-    const dx = e.clientX - r.left;
-    const dy = e.clientY - r.top;
-    let cur = { x: r.left, y: r.top };
-    const move = (ev: PointerEvent) => {
-      cur = {
-        x: Math.max(0, Math.min(window.innerWidth - r.width, ev.clientX - dx)),
-        y: Math.max(0, Math.min(window.innerHeight - r.height, ev.clientY - dy)),
-      };
-      setFavPos(cur);
+    favDrag.current = {
+      pointerId: e.pointerId,
+      grab: { x: e.clientX - r.left, y: e.clientY - r.top },
+      position: null,
     };
-    const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
-      saveFav(favsRef.current, true, cur);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const moveFavDrag = (e: React.PointerEvent<HTMLElement>) => {
+    const drag = favDrag.current;
+    const bar = favRef.current;
+    if (!drag || drag.pointerId !== e.pointerId || !bar || !favoritesHost) return;
+    drag.position = placeFavorites(bar, favoritesHost, { x: e.clientX - drag.grab.x, y: e.clientY - drag.grab.y });
+  };
+  const endFavDrag = (e: React.PointerEvent<HTMLElement>) => {
+    const drag = favDrag.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    favDrag.current = null;
+    if (drag.position) saveFav(favs, drag.position);
   };
 
-  // default place of the bar: right of the rail, near its top
   useLayoutEffect(() => {
+    const bar = favRef.current;
+    if (!favoritesHost || !bar) return;
     const place = () => {
-      const root = rootRef.current;
-      const r = root?.getBoundingClientRect();
-      if (r) setAnchor({ x: r.right + 12, y: r.top + 8 });
-      const z = root ? parseFloat(getComputedStyle(root).zoom) : 1;
-      setZoom(Number.isFinite(z) && z > 0 ? z : 1);
+      if (!favDrag.current) placeFavorites(bar, favoritesHost, favPos);
     };
     place();
-    window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
-  }, []);
-
-  // at most a few corrections per position: a bar that cannot be placed exactly (a hidden / transformed host) must never loop the render
-  const fixTries = useRef({ key: "", n: 0 });
-  useLayoutEffect(() => {
-    const r = favRef.current?.getBoundingClientRect();
-    if (!r) return;
-    const want = favPos ?? anchor;
-    const key = `${want.x}|${want.y}|${zoom}`;
-    if (fixTries.current.key !== key) fixTries.current = { key, n: 0 };
-    const ex = r.left - want.x;
-    const ey = r.top - want.y;
-    if (!Number.isFinite(ex) || !Number.isFinite(ey)) return;
-    if ((Math.abs(ex) > 0.5 || Math.abs(ey) > 0.5) && fixTries.current.n < 3) {
-      fixTries.current.n++;
-      setFixOff((o) => ({ x: o.x + ex, y: o.y + ey }));
-    }
-  });
-
-  const [favMine, setFavMine] = useState(false);
-  useEffect(() => {
-    const me = rootRef.current;
-    if (!favOwner || !favOwner.isConnected) {
-      favOwner = me;
-      setFavMine(true);
-    }
+    const observer = new ResizeObserver(place);
+    observer.observe(favoritesHost);
+    observer.observe(bar);
     return () => {
-      if (favOwner === me) favOwner = null;
+      observer.disconnect();
+      favDrag.current = null;
     };
-  }, []);
+  }, [favoritesHost, favPos, favs.length]);
 
   // stored preferences are read after mount so server and client markup match (and again when another pane's toolbar changes them)
   useEffect(() => {
@@ -246,12 +219,13 @@ export default function DrawingToolbar({ controller, className }: { controller: 
     const readFav = () => {
       try {
         const raw = localStorage.getItem(FAV_KEY);
-        if (raw) {
-          const p = JSON.parse(raw) as { ids?: unknown; on?: unknown; pos?: { x?: unknown; y?: unknown } | null };
-          if (Array.isArray(p.ids)) setFavs(p.ids.filter((x): x is string => typeof x === "string" && (!!getToolDef(x) || isCursorTool(x))));
-          setFavOn(p.on !== false);
-          if (p.pos && typeof p.pos.x === "number" && typeof p.pos.y === "number") setFavPos({ x: p.pos.x, y: p.pos.y });
-        }
+        const p = JSON.parse(raw || "null") as { ids?: unknown; on?: unknown; pos?: Point | null } | null;
+        // A bar closed in an older release may still have its old stars attached.
+        const ids = p?.on !== false && Array.isArray(p?.ids)
+          ? p.ids.filter((x): x is string => typeof x === "string" && (!!getToolDef(x) || isCursorTool(x)))
+          : [];
+        setFavs(ids);
+        setFavPos(ids.length && p?.pos && Number.isFinite(p.pos.x) && Number.isFinite(p.pos.y) ? p.pos : null);
       } catch {
         /* storage unavailable */
       }
@@ -323,7 +297,7 @@ export default function DrawingToolbar({ controller, className }: { controller: 
     if (!flyout || !el) return;
     const r = el.getBoundingClientRect();
     const maxTop = window.innerHeight - r.height - 8;
-    if (r.top > maxTop && maxTop > 0) el.style.top = `${maxTop}px`;
+    if (r.top > maxTop && maxTop > 0) el.style.top = `${maxTop / appDisplayScale()}px`;
   }, [flyout]);
 
   const rememberTool = (groupId: string, toolId: string) => {
@@ -385,11 +359,8 @@ export default function DrawingToolbar({ controller, className }: { controller: 
   const groupOf = (id: string) => DRAWING_GROUPS.find((g) => g.id === id);
 
   const favTools = favs.map((id) => ({ id, groupId: DRAWING_GROUPS.find((g) => g.tools.some((x) => x.id === id))?.id ?? "", labelKey: getToolDef(id)?.labelKey ?? `draw.tool.${id}` }));
-  const favPlace = favPos ?? anchor;
-
   return (
     <div
-      ref={rootRef}
       role="toolbar"
       aria-orientation="vertical"
       aria-label={t("draw.toolbar")}
@@ -533,27 +504,31 @@ export default function DrawingToolbar({ controller, className }: { controller: 
       </button>
       {GAP}
 
-      {favTools.length > 0 && favOn && favMine && (
+      {favoritesHost && favTools.length > 0 && createPortal(
         <div
           role="toolbar"
           aria-label={t("draw.fav.panel")}
           data-tv="fav-tools"
           data-fav-bar
           ref={favRef}
-          style={{ position: "fixed", left: (favPlace.x - fixOff.x) / zoom, top: (favPlace.y - fixOff.y) / zoom, cursor: "default" }}
-          className="z-[60] flex select-none items-center gap-0.5 rounded-xl bg-[var(--tv3-fill)]/95 p-1 shadow-[0_4px_18px_rgba(0,0,0,.12)] dark:shadow-[0_4px_18px_rgba(0,0,0,.5)]"
+          className="pointer-events-auto absolute left-0 top-0 flex max-w-[calc(100%-16px)] select-none items-center gap-0.5 rounded-xl bg-[var(--tv3-fill)]/95 p-1 shadow-[0_4px_18px_rgba(0,0,0,.12)] dark:shadow-[0_4px_18px_rgba(0,0,0,.5)]"
         >
           <span
             title={t("draw.fav.drag")}
             aria-label={t("draw.fav.drag")}
             onPointerDown={startFavDrag}
-            style={{ cursor: "grab" }}
-            className="fav-grip flex h-8 w-4 shrink-0 touch-none items-center justify-center text-[var(--tv3-muted)]"
+            onPointerMove={moveFavDrag}
+            onPointerUp={endFavDrag}
+            onPointerCancel={endFavDrag}
+            onLostPointerCapture={endFavDrag}
+            style={{ touchAction: "none" }}
+            className="fav-grip flex h-8 w-4 shrink-0 cursor-grab items-center justify-center text-[var(--tv3-muted)] max-md:h-11 max-md:w-9"
           >
             <svg viewBox="0 0 8 14" width="7" height="12" aria-hidden="true" fill="currentColor">
               <circle cx="2" cy="2" r="1.1" /><circle cx="6" cy="2" r="1.1" /><circle cx="2" cy="7" r="1.1" /><circle cx="6" cy="7" r="1.1" /><circle cx="2" cy="12" r="1.1" /><circle cx="6" cy="12" r="1.1" />
             </svg>
           </span>
+          <div className="flex min-w-0 items-center gap-0.5 overflow-x-auto overscroll-x-contain p-0.5 [scrollbar-width:none]">
           {favTools.map((f, fi) => {
             const on = activeTool === f.id || (f.groupId === "cursors" && activeTool === null && ctl.getCursorStyle?.() === f.id);
             return (
@@ -587,17 +562,19 @@ export default function DrawingToolbar({ controller, className }: { controller: 
               </button>
             );
           })}
+          </div>
           <button
             type="button"
-            title={t("draw.fav.hide")}
-            aria-label={t("draw.fav.hide")}
-            onClick={() => setFavVisible(false)}
+            title={t("draw.fav.clear")}
+            aria-label={t("draw.fav.clear")}
+            onClick={() => saveFav([], null)}
             style={{ cursor: "pointer" }}
-            className="fav-x tv3-press tv3-hov flex h-8 w-5 shrink-0 items-center justify-center rounded-lg text-[var(--tv3-muted)]"
+            className="fav-x tv3-press tv3-hov flex h-8 w-5 shrink-0 items-center justify-center rounded-lg text-[var(--tv3-muted)] max-md:h-11 max-md:w-9"
           >
             <svg viewBox="0 0 10 10" width="8" height="8" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>
           </button>
-        </div>
+        </div>,
+        favoritesHost,
       )}
 
       {flyout && flyGroup && (
@@ -613,11 +590,6 @@ export default function DrawingToolbar({ controller, className }: { controller: 
         >
           <div data-fly-title className="flex items-center justify-between px-3.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-[0.3px] text-[var(--tv3-muted)]">
             <span>{t(flyGroup.labelKey)}</span>
-            {favs.length > 0 && !favOn && (
-              <button type="button" onClick={() => setFavVisible(true)} className="cursor-pointer normal-case tracking-normal text-[var(--tv3-accent)] hover:underline">
-                {t("draw.fav.show")}
-              </button>
-            )}
           </div>
           {(flyGroup.sections ?? [{ id: "all", labelKey: flyGroup.labelKey, tools: flyGroup.tools }]).map((sec, si, all) => (
             <div key={sec.id} role="group" aria-label={t(sec.labelKey)}>

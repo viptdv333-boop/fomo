@@ -16,7 +16,7 @@ import { setTermCal } from "./termCal";
 import OrderBookPanel from "@/components/chart/OrderBookPanel";
 import AlgoPanel from "@/components/chart/AlgoPanel";
 import { useAlgopackAllowed } from "@/lib/chart/algopack/useAlgopackAllowed";
-import { ListSwitch, useBatchQuotes, useWatchlist, type Quote } from "@/components/chart/RightPanel";
+import { ListSwitch, useBatchQuotes, useWatchlist, WatchlistDelayClock, type Quote } from "@/components/chart/RightPanel";
 import { useRowReorder } from "@/lib/use-row-reorder";
 import WatchlistSwipeRow from "./WatchlistSwipeRow";
 import InstrumentSearchDialog from "@/components/chart/InstrumentSearchDialog";
@@ -568,7 +568,7 @@ export default function AppTerminal({ selected, onSelectSymbol }: { selected: Te
                         >
                           <MacInstIcon inst={i} size={40} />
                           <span className="app-mac-row-n">
-                            <b>{i.ticker}{watchlist.pinned(i) && <span className="app-wl-ticker-pin" aria-label={t("wl.pin")}><AppIcon name="pin" size={17} stroke={2.2} /></span>}</b>
+                            <b>{i.ticker}{watchlist.pinned(i) && <span className="app-wl-ticker-pin" aria-label={t("wl.pin")}><AppIcon name="pin" size={17} stroke={2.2} /></span>}{" "}<WatchlistDelayClock source={i.source} label={t("wl.delayed.tip")} /></b>
                             <small>{instName(i, t)}</small>
                           </span>
                           <span className="app-mac-row-p">
@@ -771,7 +771,7 @@ export default function AppTerminal({ selected, onSelectSymbol }: { selected: Te
                     document.querySelector("main")?.scrollTo({ top: 0, behavior: "smooth" });
                   }}>
                   <span className="app-term-wl">
-                    <span className="app-term-wt">{i.ticker}{watchlist.pinned(i) && <span className="app-wl-ticker-pin" aria-label={t("wl.pin")}><AppIcon name="pin" size={17} stroke={2.2} /></span>}</span>
+                    <span className="app-term-wt">{i.ticker}{watchlist.pinned(i) && <span className="app-wl-ticker-pin" aria-label={t("wl.pin")}><AppIcon name="pin" size={17} stroke={2.2} /></span>}{" "}<WatchlistDelayClock source={i.source} label={t("wl.delayed.tip")} /></span>
                     <span className="app-term-wn">{instName(i, t)}</span>
                   </span>
                   <span className="app-term-wr">

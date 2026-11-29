@@ -140,7 +140,7 @@ html.app-ui .ac-meta { display: flex; justify-content: flex-end; gap: 8px; align
 html.app-ui .ac-meta > * { opacity: 0.7; }
 html.app-ui .ac-react { padding: 1px 6px; border-radius: 999px; background: rgba(0, 0, 0, 0.18); font-size: 11px; line-height: 1.4; opacity: 1; color: inherit; }
 html.app-ui .ac-react[data-mine="1"] { box-shadow: inset 0 0 0 1px currentColor; }
-html.app-ui .ac-composer { flex: none; background: var(--app-nav); border-top: 0.5px solid var(--app-line); padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 6px; }
+html.app-ui .ac-composer { flex: none; background: var(--app-nav); border-top: 0.5px solid var(--app-line); padding: 8px 10px calc(10px + calc(env(safe-area-inset-bottom, 0px) / var(--app-display-scale, 1))); display: flex; flex-direction: column; gap: 6px; }
 html.app-ui .ac-draft { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 10px; background: var(--app-card2); font-size: 13px; }
 html.app-ui .ac-draft > span:first-child { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html.app-ui .ac-draft > button { color: var(--app-tx2); display: flex; }
@@ -163,10 +163,10 @@ html.app-ui .ac-inwrap[data-emoji="1"] .ac-input { padding-right: 38px; }
 html.app-ui .ac-emobtn { position: absolute; right: 6px; bottom: 7px; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; color: var(--app-tx3); }
 html.app-ui .ac-send { width: 40px; height: 40px; border-radius: 50%; background: var(--app-green); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; flex: none; }
 html.app-ui .ac-send:disabled { opacity: 0.55; }
-html.app-ui .ac-closed { flex: none; background: var(--app-nav); border-top: 0.5px solid var(--app-line); padding: 14px 16px calc(14px + env(safe-area-inset-bottom, 0px)); text-align: center; font-size: 14px; color: var(--app-tx2); }
+html.app-ui .ac-closed { flex: none; background: var(--app-nav); border-top: 0.5px solid var(--app-line); padding: 14px 16px calc(14px + calc(env(safe-area-inset-bottom, 0px) / var(--app-display-scale, 1))); text-align: center; font-size: 14px; color: var(--app-tx2); }
 /* editing an own message: the text is in the main composer (it grows with the text), the bubble keeps the original highlighted */
 html.app-ui .ac-composer[data-editing="1"] .ac-crow { align-items: flex-end; }
-html.app-ui .ac-composer[data-editing="1"] .ac-input { max-height: min(40vh, 280px); }
+html.app-ui .ac-composer[data-editing="1"] .ac-input { max-height: min(calc(40vh / var(--app-display-scale, 1)), 280px); }
 html.app-ui .ac-composer[data-editing="1"] .ac-send { margin-bottom: 1px; }
 html.app-ui .ac-quote[data-edit="1"] { border-left-color: var(--app-tx2); }
 html.app-ui .ac-quote[data-edit="1"] > svg { flex: none; color: var(--app-green-tx); }
@@ -194,7 +194,7 @@ html.app-ui .ac-sintro { padding: 0 32px 14px; font-size: 14px; color: var(--app
 html.app-ui .ac-sbtn { margin: 0 16px; height: 50px; border-radius: 14px; background: var(--app-green); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 17px; font-weight: 700; cursor: pointer; flex: none; width: calc(100% - 32px); box-sizing: border-box; }
 html.app-ui .ac-sbtn:disabled { background: var(--app-card2); color: var(--app-tx3); }
 html.app-ui .ac-sfield { display: block; width: 100%; box-sizing: border-box; border: none; background: transparent; padding: 2px 0 0; font-size: 15px; color: var(--app-tx); }
-html.app-ui .ac-sheet-wrap[data-wide="1"] .ac-sheet { padding-bottom: env(safe-area-inset-bottom, 0px); }
+html.app-ui .ac-sheet-wrap[data-wide="1"] .ac-sheet { padding-bottom: calc(env(safe-area-inset-bottom, 0px) / var(--app-display-scale, 1)); }
 /* reactions row of the message sheet */
 html.app-ui .ac-reacts { display: flex; justify-content: space-between; gap: 4px; margin: 0 16px 14px; padding: 6px; border-radius: 12px; background: var(--app-card); border: var(--app-gb); }
 html.app-ui .ac-reacts button { flex: 1; height: 40px; border-radius: 10px; font-size: 22px; display: flex; align-items: center; justify-content: center; }
@@ -204,7 +204,7 @@ html.app-ui .ac-emogrid { display: grid; grid-template-columns: repeat(8, 1fr); 
 html.app-ui .ac-emogrid button { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; font-size: 22px; border-radius: 8px; }
 html.app-ui .ac-emogrid button:active { background: var(--app-press); }
 html.app-ui .ac-emogrid img { width: 28px; height: 28px; border-radius: 50%; }
-html.app-ui .ac-toast { position: fixed; left: 50%; bottom: calc(var(--app-bottom-inset) + 44px); transform: translateX(-50%); z-index: 90; padding: 10px 16px; border-radius: 12px; background: var(--app-inv); color: var(--app-inv-tx); font-size: 14px; font-weight: 500; white-space: nowrap; max-width: 90vw; overflow: hidden; text-overflow: ellipsis; animation: acFade 0.2s; }
+html.app-ui .ac-toast { position: fixed; left: 50%; bottom: calc(var(--app-bottom-inset) + 44px); transform: translateX(-50%); z-index: 90; padding: 10px 16px; border-radius: 12px; background: var(--app-inv); color: var(--app-inv-tx); font-size: 14px; font-weight: 500; white-space: nowrap; max-width: calc(90vw / var(--app-display-scale, 1)); overflow: hidden; text-overflow: ellipsis; animation: acFade 0.2s; }
 
 /* the design's switch */
 html.app-ui .ac-tg { width: 51px; height: 31px; border-radius: 16px; background: var(--app-off); position: relative; transition: background 0.2s; flex: none; }

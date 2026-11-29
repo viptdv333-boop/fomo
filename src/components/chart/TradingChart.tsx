@@ -35,6 +35,7 @@ import { composeWindows } from "@/lib/chart/windows-shot";
 import AlertsDialog, { type AlertDraft } from "@/components/chart/AlertsDialog";
 import { useAlerts } from "@/components/chart/useAlerts";
 import DrawingToolbar from "@/components/chart/DrawingToolbar";
+import { appDisplayScale } from "@/lib/app-display-scale";
 import DrawingStyleBar from "@/components/chart/DrawingStyleBar";
 import DrawingSettingsDialog from "@/components/chart/DrawingSettingsDialog";
 import TopToolbar, { CHART_TYPES, type ToggleKey } from "@/components/chart/TopToolbar";
@@ -252,6 +253,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
   const hostRef = useRef<HTMLDivElement>(null);
   /** The chart area (between the toolbar and the bottom bar): the price chart and the extra windows are tiles in it. */
   const areaRef = useRef<HTMLDivElement>(null);
+  const [favoritesHost, setFavoritesHost] = useState<HTMLDivElement | null>(null);
   const engineRef = useRef<ChartEngine | null>(null);
   const shiftRef = useRef({ tzMs: 0, displayShiftMs: 0, offsetMs: 0 });
   const genRef = useRef(0);
@@ -1650,8 +1652,9 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
       const engine = engineRef.current;
       if (!engine) return;
       const r = host.getBoundingClientRect();
-      const x = clientX - r.left - engine.getPlotOffsetX();
-      const y = clientY - r.top;
+      const scale = appDisplayScale();
+      const x = (clientX - r.left) / scale - engine.getPlotOffsetX();
+      const y = (clientY - r.top) / scale;
       const inMain = engine.getPaneAtY(y) === "main" && x >= 0 && x <= engine.getPlotSize().width && y <= engine.getPlotSize().height;
       let id: string | null = null;
       if (forcedId !== undefined) id = forcedId;
@@ -1679,7 +1682,8 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
     host.addEventListener("contextmenu", onCtx);
     drawings.setContextMenuHandler(({ x, y, id }) => {
       const r = host.getBoundingClientRect();
-      open(r.left + (engineRef.current?.getPlotOffsetX() ?? 0) + x, r.top + y, id);
+      const scale = appDisplayScale();
+      open(r.left + ((engineRef.current?.getPlotOffsetX() ?? 0) + x) * scale, r.top + y * scale, id);
     });
     return () => {
       host.removeEventListener("contextmenu", onCtx);
@@ -2232,7 +2236,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
           data-tv="rail"
           className={`${embedded || zen ? "!hidden " : ""}${toolsOpen ? "flex" : "hidden"} md:flex absolute md:static left-0 ${appPage ? "top-0" : "top-[46px]"} md:top-auto bottom-0 z-30 md:z-auto shrink-0 min-h-0 bg-[var(--tv3-card)] md:bg-transparent border-r border-[var(--tv3-hair)] md:border-0`}
         >
-          <DrawingToolbar controller={drawings} />
+          <DrawingToolbar controller={drawings} favoritesHost={favoritesHost} />
         </div>
 
         {/* chart card */}
@@ -2297,6 +2301,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
 
           {/* chart area: with extra windows the price chart is a floating window too (header to move, edges to resize); with none nothing changes */}
           <div ref={areaRef} data-tv="area" className="relative isolate flex flex-col flex-1 min-h-0">
+          {!embedded && !zen && <div ref={setFavoritesHost} className="pointer-events-none absolute inset-0 z-[60]" />}
           <WindowFrame
             id="main"
             controller={indicators}
@@ -2374,7 +2379,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
                 {t("ap.delayed")}
               </div>
             )}
-            {fxInfo && !loading && !empty && (
+            {fxInfo && (fxInfo.provider !== "instaforex" || fxInfo.volumeKind === "tick") && !loading && !empty && (
               <div
                 className="absolute top-1.5 left-1/2 -translate-x-1/2 z-10 rounded bg-[var(--tv3-fill2)] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-[var(--tv3-muted)]"
                 title={`${t(fxInfo.provider === "instaforex" ? "insta.tip" : "fx.tip", { provider: fxInfo.provider, volume: t(`fx.vol.${fxInfo.volumeKind === "tick" ? "tick" : fxInfo.volumeKind === "futures" ? "fut" : "none"}`) })}${fxInfo.proxy ? ` ${t("fx.proxy", { proxy: fxInfo.proxy })}` : ""}`}

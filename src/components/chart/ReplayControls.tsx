@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import type { ChartEngine } from "@/lib/chart/engine";
 import type { Candle } from "@/lib/chart/types";
 import { useT } from "@/lib/i18n/client";
+import { appDisplayScale } from "@/lib/app-display-scale";
 
 /* Bar replay ("market simulator"): the engine is given a truncated copy of the loaded candles and the rest is
    fed back one bar at a time. Self-contained: nothing outside the shell knows how it works. */
@@ -153,7 +154,7 @@ export default function ReplayControls({ api, hostRef, getEngine }: { api: Repla
     if (!e || !host) return null;
     const rect = host.getBoundingClientRect();
     const n = e.getCandles().length;
-    const idx = Math.max(1, Math.min(n - 2, Math.round(e.xToIndex(clientX - rect.left - e.getPlotOffsetX()))));
+    const idx = Math.max(1, Math.min(n - 2, Math.round(e.xToIndex((clientX - rect.left) / appDisplayScale() - e.getPlotOffsetX()))));
     return { idx, x: e.indexToX(idx) + e.getPlotOffsetX() };
   };
 

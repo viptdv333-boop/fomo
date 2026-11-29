@@ -129,7 +129,7 @@ html.app-ui.app-term-fs.app-term-fs:not(.app-desktop) .tv3 [role="dialog"] {
 html.app-ui.app-term-fs.app-term-fs:not(.app-desktop) .tv3 [role="dialog"] button:not([role="switch"]):not([class*="h-8"]):not([class*="h-7"]) { min-height: 40px; }
 
 /* the dimming layer under a menu / dialog stops above the icon row and the dock: the lit button of the open window stays in front, not in the shade */
-html.app-ui.app-term-fs.app-term-fs:not(.app-desktop) .tv3 div.fixed[class*="inset-0"] { bottom: calc(var(--app-bar-h, 56px) + env(safe-area-inset-bottom, 0px) + 66px) !important; }
+html.app-ui.app-term-fs.app-term-fs:not(.app-desktop) .tv3 div.fixed[class*="inset-0"] { bottom: calc(var(--app-bar-h, 56px) + calc(env(safe-area-inset-bottom, 0px) / var(--app-display-scale, 1)) + 66px) !important; }
 html.app-ui.app-term-fs.app-term-fs:not(.app-desktop) .ph-btn[aria-expanded="true"],
 html.app-ui.app-term-fs.app-term-fs:not(.app-desktop) .ph-btn.ph-on,
 html.app-ui.app-term-fs.app-term-fs:not(.app-desktop) .ph-sym.ph-on { background: var(--tv3-fill, rgba(128, 128, 128, 0.2)); color: var(--tv3-text, inherit); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ios-blue) 55%, transparent); }

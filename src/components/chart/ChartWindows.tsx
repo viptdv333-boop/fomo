@@ -3,6 +3,7 @@
 import { Component, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from "react";
 import { useT } from "@/lib/i18n/client";
+import { appDisplayScale } from "@/lib/app-display-scale";
 import { ChartEngine } from "@/lib/chart/engine";
 import type { IndicatorsController } from "@/lib/chart/indicators/controller";
 import { DESIGN_PATHS } from "./icons";
@@ -48,8 +49,9 @@ export function useWindowsGeometry(controller: IndicatorsController, areaRef: Re
     if (!el) return;
     const read = () => {
       const r = el.getBoundingClientRect();
-      const w = Math.round(r.width);
-      const h = Math.round(r.height);
+      const scale = appDisplayScale();
+      const w = Math.round(r.width / scale);
+      const h = Math.round(r.height / scale);
       setSize((p) => (p.w === w && p.h === h ? p : { w, h }));
     };
     read();
@@ -176,6 +178,7 @@ export function WindowFrame({ id, controller, rect, size, z, maximized = false, 
     const start = rect;
     const sx = e.clientX;
     const sy = e.clientY;
+    const scale = appDisplayScale();
     // the whole chart lays out on every change: at most once per frame
     let raf = 0;
     let last: Rect | null = null;
@@ -184,7 +187,7 @@ export function WindowFrame({ id, controller, rect, size, z, maximized = false, 
       if (last) controller.setRect(id, rectFromPx(last, W, H), false);
     };
     const move = (ev: PointerEvent) => {
-      last = dragRect(start, mode, ev.clientX - sx, ev.clientY - sy, W, H);
+      last = dragRect(start, mode, (ev.clientX - sx) / scale, (ev.clientY - sy) / scale, W, H);
       if (!raf) raf = requestAnimationFrame(flush);
     };
     const done = () => {

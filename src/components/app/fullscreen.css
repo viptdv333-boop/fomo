@@ -6,7 +6,7 @@
  */
 
 /* the slot keeps the page's height while the chart block is a fixed layer */
-html.app-ui .app-term-first { display: flex; flex-direction: column; height: calc(100dvh - var(--app-bottom-inset) - 50px); min-height: 480px; /* 50px = the sticky symbol bar */ }
+html.app-ui .app-term-first { display: flex; flex-direction: column; height: calc(calc(100dvh / var(--app-display-scale, 1)) - var(--app-bottom-inset) - 50px); min-height: 480px; /* 50px = the sticky symbol bar */ }
 html.app-ui .app-term-first > .app-term-tools { margin-bottom: 12px; flex: none; }
 html.app-ui .app-term-slot { flex: 1 1 0; min-height: 240px; position: relative; border-top: 0.5px solid var(--app-line); }
 html.app-ui .app-term-slot > .app-term-chart { height: 100%; border-top: 0; }
@@ -52,7 +52,7 @@ html.app-ui .app-term-chart.app-term-fs {
   overscroll-behavior: contain;
 }
 @supports (height: 100dvh) {
-  html.app-ui .app-term-chart.app-term-fs { bottom: auto; height: 100dvh; }
+  html.app-ui .app-term-chart.app-term-fs { bottom: auto; height: calc(100dvh / var(--app-display-scale, 1)); }
 }
 html.app-ui .app-term-chart.app-term-fs .app-term-chartbody { min-height: 0; flex: 1; }
 
@@ -60,7 +60,7 @@ html.app-ui .app-term-chart.app-term-fs .app-term-chartbody { min-height: 0; fle
 html.app-ui.app-term-fs main { overflow: hidden; }
 html.app-ui.app-term-fs [data-app-header] { visibility: hidden; }
 /* the navigation bar (the app's dock) never hides: the full-screen chart stops above it (the dock is z 45) */
-html.app-ui .app-term-chart.app-term-fs { z-index: 44; bottom: auto; height: calc(100dvh - var(--app-bottom-inset)); padding-bottom: 0; }
+html.app-ui .app-term-chart.app-term-fs { z-index: 44; bottom: auto; height: calc(calc(100dvh / var(--app-display-scale, 1)) - var(--app-bottom-inset)); padding-bottom: 0; }
 
 /* the full-screen chart's toolbar: ONE asset button, as on the PC: icon, the exact contract ticker, the exchange (no second contract button, no search glyph) */
 html.app-ui .app-term-chart.app-term-fs [data-tv="toolbar"] .tb-sym-classic,
@@ -104,8 +104,8 @@ html.app-ui .app-term-fsclose:active { filter: brightness(0.92); }
 @media (orientation: landscape) and (max-height: 520px) {
   /* symbol search: no 24px frame, full height; the head (search, chips, filters) scrolls inside 40% so the list keeps room */
   html.app-ui .app-sd-wrap { padding: 0; align-items: stretch; }
-  html.app-ui .app-sd-card { height: 100dvh; max-height: 100dvh; width: 100%; border-radius: 0; }
-  html.app-ui .app-sd-head { max-height: 40dvh; overflow-y: auto; }
+  html.app-ui .app-sd-card { height: calc(100dvh / var(--app-display-scale, 1)); max-height: calc(100dvh / var(--app-display-scale, 1)); width: 100%; border-radius: 0; }
+  html.app-ui .app-sd-head { max-height: calc(40dvh / var(--app-display-scale, 1)); overflow-y: auto; }
 }
 
 /* ---------- the phone's full-screen chart: one row of icons at the bottom, in the PC look (coloured glyphs with a caption) ---------- */

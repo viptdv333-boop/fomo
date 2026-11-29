@@ -14,8 +14,7 @@ const dict: SectionDict = {
     "draw.fav.add": "Добавить в избранное",
     "draw.fav.remove": "Убрать из избранного",
     "draw.fav.panel": "Избранные инструменты",
-    "draw.fav.show": "Показать панель избранного",
-    "draw.fav.hide": "Скрыть панель",
+    "draw.fav.clear": "Очистить избранные инструменты",
     "draw.fav.drag": "Перетащить панель",
 
     "draw.tool.cursor_cross": "Перекрестие",
@@ -119,8 +118,7 @@ const dict: SectionDict = {
     "draw.fav.add": "Add to favorites",
     "draw.fav.remove": "Remove from favorites",
     "draw.fav.panel": "Favorite tools",
-    "draw.fav.show": "Show favorites bar",
-    "draw.fav.hide": "Hide bar",
+    "draw.fav.clear": "Clear favorite tools",
     "draw.fav.drag": "Drag the bar",
 
     "draw.tool.cursor_cross": "Cross",
@@ -224,8 +222,7 @@ const dict: SectionDict = {
     "draw.fav.add": "添加到收藏",
     "draw.fav.remove": "取消收藏",
     "draw.fav.panel": "收藏的工具",
-    "draw.fav.show": "显示收藏栏",
-    "draw.fav.hide": "隐藏栏",
+    "draw.fav.clear": "清空收藏工具",
     "draw.fav.drag": "拖动栏",
 
     "draw.tool.cursor_cross": "十字光标",

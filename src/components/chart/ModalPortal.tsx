@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { Children, cloneElement, isValidElement, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { appDisplayScale } from "@/lib/app-display-scale";
 import "./terminal-v3.css";
 
 /**
@@ -12,9 +13,20 @@ import "./terminal-v3.css";
  */
 export function PopupPortal({ children }: { children: ReactNode }) {
   if (typeof document === "undefined") return null;
+  const scale = appDisplayScale();
+  // Popup anchors come from pointer events and bounding rects, both measured in viewport pixels.
+  const anchored = scale === 1 ? children : Children.map(children, (child) => {
+    if (!isValidElement<{ style?: CSSProperties }>(child) || !child.props.style) return child;
+    const style = { ...child.props.style };
+    for (const side of ["left", "top", "right", "bottom"] as const) {
+      const value = style[side];
+      if (typeof value === "number") style[side] = value / scale;
+    }
+    return cloneElement(child, { style });
+  });
   return createPortal(
     <div className="tv3" style={{ display: "contents" }}>
-      {children}
+      {anchored}
     </div>,
     document.fullscreenElement ?? document.body,
   );
