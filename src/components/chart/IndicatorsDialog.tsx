@@ -432,6 +432,7 @@ function DialogBody({ controller, onClose, onEditScript, windowId, onAlertFor }:
                 ) : (
                   <ul className="divide-y divide-[var(--tv3-hair2)]">
                     {shown.map(({ def, name, desc }) => {
+                      const locked = !controller.canOpen(def.id);
                       const n = countById.get(def.id) ?? 0;
                       const swatch = def.params.find((p) => p.type === "color");
                       const fav = favs.includes(def.id);
@@ -444,23 +445,24 @@ function DialogBody({ controller, onClose, onEditScript, windowId, onAlertFor }:
                           <button
                             type="button"
                             data-nav
+                            disabled={locked}
                             onClick={() => {
                               // on the chart: one instance of an indicator, already there -> nothing to add; in a window: a new one every time
                               if (canHere && !taken) addIndicator(def.id);
                             }}
-                            aria-disabled={taken || !canHere}
+                            aria-disabled={locked || taken || !canHere}
                             title={!canHere ? t("win.catOnlyMain") : taken ? t("ind.added") : windowId ? t("win.catAddNew") : undefined}
                             className={`flex min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left focus:bg-[var(--tv3-fill3)] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--tv3-accent)] ${taken || !canHere ? "cursor-default" : ""} ${!canHere ? "opacity-50" : ""}`}
                           >
                             <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: swatch && swatch.type === "color" ? swatch.default : "#9ca3af" }} />
                             <span className="min-w-0 flex-1">
                               <span className="flex items-center gap-2">
-                                <span className="truncate text-xs font-semibold text-[var(--tv3-text)]">{name}</span>
+                                <span className="truncate text-xs font-semibold text-[var(--tv3-text)]">{name}{locked ? ' 🔒' : ''}</span>
                                 <span className="shrink-0 rounded border border-[var(--tv3-hair)] px-1 text-[9px] uppercase leading-4 tracking-wide text-[var(--tv3-muted)]">
                                   {def.pane === "own" ? t("ind.pane.own") : t("ind.pane.overlay")}
                                 </span>
                               </span>
-                              <span className="mt-0.5 block truncate text-[11px] text-[var(--tv3-muted)]">{canHere ? desc : t("win.catOnlyMain")}</span>
+                              <span className="mt-0.5 block truncate text-[11px] text-[var(--tv3-muted)]">{locked ? 'Доступ только ADMIN и OWNER' : canHere ? desc : t("win.catOnlyMain")}</span>
                             </span>
                             {n > 0 && (
                               <span className="shrink-0 rounded-full bg-[var(--tv3-fill)] px-1.5 text-[10px] font-semibold leading-4 text-[var(--tv3-text2)]">×{n}</span>
@@ -470,8 +472,8 @@ function DialogBody({ controller, onClose, onEditScript, windowId, onAlertFor }:
                                 just || taken ? "text-[#26a69a]" : "text-[var(--tv3-muted)] group-hover:text-[var(--tv3-accent)]"
                               }`}
                             >
-                              {just || taken ? IND_ICONS.check(14) : IND_ICONS.plus(14)}
-                              <span className="hidden sm:inline">{just || taken ? t("ind.added") : t("ind.add")}</span>
+                              {locked ? '🔒' : just || taken ? IND_ICONS.check(14) : IND_ICONS.plus(14)}
+                              <span className="hidden sm:inline">{locked ? 'Закрыто' : just || taken ? t("ind.added") : t("ind.add")}</span>
                             </span>
                           </button>
                           <button

@@ -7,9 +7,11 @@ import type { IndEnv, IndicatorDef, IndResult, LevelSpec, LineStyleName, NumFmt,
 import { applyStyle, solidColor, tfGroupOf } from "./style";
 import type { OrderFlowStore } from "../orderflow/store";
 import type { AlgoStore } from "../algopack/store";
+import type { BotView } from '../algobots';
 
 /** What a series needs from the engine, without importing the engine class. */
 export interface SeriesHost {
+  getBotView?(): BotView;
   getCandles(): Candle[];
   getPrecision(): number;
   getIntervalMs?(): number;
@@ -129,6 +131,7 @@ export class IndicatorSeries implements Series {
 
   private env(): IndEnv {
     return {
+      bot: this.host.getBotView?.(),
       flow: this.host.getFlow ? this.host.getFlow() : null,
       intervalMs: this.host.getIntervalMs ? this.host.getIntervalMs() : 0,
       algo: this.def.algo && this.host.getAlgo ? this.host.getAlgo() : null,
@@ -560,7 +563,7 @@ export class IndicatorSeries implements Series {
       ctx.textAlign = "right";
       ctx.textBaseline = "bottom";
       ctx.fillStyle = l.color;
-      ctx.fillText(l.label, sc.paneWidth - 6, y - 2);
+      ctx.fillText(l.label, sc.paneWidth - 6, y - 2 + (l.labelOffset ?? 0));
     }
   }
 

@@ -7,6 +7,7 @@ import { DARK_THEME, LIGHT_THEME, type Candle, type ChartType } from "@/lib/char
 import { formatPrice, intervalToMs } from "@/lib/chart/format";
 import { useT } from "@/lib/i18n/client";
 import { IndicatorsController } from "@/lib/chart/indicators/controller";
+import AlgoBotMonitor from './AlgoBotMonitor';
 import { DrawingsController } from "@/lib/chart/drawings/controller";
 import { setDrawingUserStyle } from "@/lib/chart/drawings/tools";
 import { AlertsLayer } from "@/lib/chart/alerts-layer";
@@ -2610,6 +2611,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
         ) : null;
       })()}
       <IndicatorAlertToasts fired={indAlerts.fired} onDismiss={indAlerts.dismiss} />
+      <AlgoBotMonitor controller={indicators} user={sessionUserId||''} role={(authSession?.user as {role?:string}|undefined)?.role} active={engineReady&&!replayActive} />
       <IndicatorAlertDialog open={!!indAlertUi} onClose={() => setIndAlertUi(null)} controller={indicators} source={source} dataTicker={ticker} ticker={instrument.ticker} presetUid={indAlertUi?.uid} editId={indAlertUi?.editId} />
       <IndicatorsDialog onAlertFor={(uid) => { setIndOpen(false); setIndAlertUi({ uid, editId: null }); }} controller={indicators} open={indOpen} onClose={() => setIndOpen(false)} windowId={indTarget} />
       {appMac && appPage && (

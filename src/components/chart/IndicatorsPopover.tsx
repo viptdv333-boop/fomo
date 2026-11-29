@@ -97,6 +97,7 @@ export default function IndicatorsPopover({ controller, onClose, onOpenCatalog, 
         {windowId && <div className="px-3.5 pb-1.5 text-[11.5px] leading-snug text-[var(--tv3-muted)]">{t("win.catAddNew")}</div>}
         <div className="min-h-0 flex-1 overflow-y-auto">
           {rows.map((id, i) => {
+            const locked=!controller.canOpen(id);
             const n = countOf(id);
             const on = n > 0;
             const canHere = !windowId || windowableId(id);
@@ -115,11 +116,13 @@ export default function IndicatorsPopover({ controller, onClose, onOpenCatalog, 
               <div
                 key={id}
                 role="button"
+                aria-disabled={locked}
                 tabIndex={0}
-                onClick={() => (windowId ? canHere && controller.add(id) : toggle(id, !on))}
+                onClick={() => !locked && (windowId ? canHere && controller.add(id) : toggle(id, !on))}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
+                    if(locked)return;
                     if (windowId) canHere && controller.add(id);
                     else toggle(id, !on);
                   }
@@ -129,12 +132,12 @@ export default function IndicatorsPopover({ controller, onClose, onOpenCatalog, 
                 <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: colorOf(id) }} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium text-[var(--tv3-text)]">
-                    {title}
+                    {title}{locked?' 🔒':''}
                     {n > 1 && <span className="ml-1.5 text-xs font-semibold text-[var(--tv3-muted)]">×{n}</span>}
                   </span>
                   <span className="block truncate text-xs text-[var(--tv3-muted)]">{desc}</span>
                 </span>
-                {windowId ? (
+                {locked ? <span className="text-xs text-[var(--tv3-muted)]">ADMIN / OWNER</span> : windowId ? (
                   <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--tv3-fill)] text-[var(--tv3-text2)] ${canHere ? "" : "opacity-40"}`} title={canHere ? t("win.catAddNew") : t("win.catOnlyMain")} aria-label={`${t("ind.add")}: ${name}`}>
                     {IND_ICONS.plus(15)}
                   </span>

@@ -15,6 +15,8 @@ import { formatPrice, inferPrecision } from "../format";
 import type { OrderFlowStore } from "../orderflow/store";
 import type { AlgoNeed, AlgoStore } from "../algopack/store";
 import { ALGOBOT_DEFS } from "./algobots-defs";
+import { QUANT_BOT_DEFS } from './quant-bots-defs';
+import type { BotView } from '../algobots';
 
 /* Indicator definitions: parameter schema + compute(). Names and descriptions live in the i18n dictionary
    under `ind.<id>.name` / `ind.<id>.desc`; parameter labels under `ind.p.<key>`. */
@@ -73,6 +75,8 @@ export interface PlotSpec {
 }
 
 export interface LevelSpec {
+  /** Separate labels when several signal indicators share a price. */
+  labelOffset?: number;
   value: number;
   color: string;
   dashed?: boolean;
@@ -120,6 +124,7 @@ export interface IndResult {
 
 /** What an order-flow-aware indicator may read besides the candles. */
 export interface IndEnv {
+  bot?: BotView;
   /** Trades / estimates of the chart (see lib/chart/orderflow). */
   flow: OrderFlowStore | null;
   /** Nominal bar length of the chart, ms. */
@@ -1324,6 +1329,7 @@ defs.push(...CANDLE_DEFS);
 defs.push(...LIQUIDITY_DEFS);
 defs.push(...ALGOPACK_DEFS);
 defs.push(...ALGOBOT_DEFS);
+defs.push(...QUANT_BOT_DEFS);
 export const INDICATOR_DEFS: readonly IndicatorDef[] = defs;
 
 const byId = new Map<string, IndicatorDef>();

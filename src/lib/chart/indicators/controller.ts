@@ -11,6 +11,8 @@ import type { Rect, Workspace } from "../windows-layout";
 import { onScriptResult } from "../scripts/compute";
 import { subscribeScripts } from "../scripts/store";
 import type { ScriptEvent } from "../scripts/store";
+import { canUseTestBots, isTestBot } from '../../algobots-policy';
+import { botInput, type BotInput, type BotResponse, type BotView } from '../algobots';
 
 interface Item {
   inst: IndicatorInstance;
@@ -77,6 +79,56 @@ export interface IndicatorLegendInfo extends LegendParts {
 }
 
 export class IndicatorsController implements IndicatorsControllerLike {
+  private botAllowed = false;
+  private botUser = '';
+  private botResults = new Map<string, {response?:BotResponse;error?:string}>();
+  canOpen(id:string):boolean { return !isTestBot(id) || this.botAllowed; }
+  setBotAccess(user:string,role:unknown):void {
+    const allowed=canUseTestBots(role);
+    if(this.botAllowed===allowed && this.botUser===user)return;
+    this.botAllowed=allowed;this.botUser=user;this.botResults.clear();
+    for(const it of this.items)if(isTestBot(it.inst.id))it.series.invalidate();
+    this.emit(false);this.refresh();
+  }
+  private botIdentity(it:Item|undefined) {
+    const e=this.dataOf(it);if(!e||!it)return null;
+    const seconds=e.getIntervalMs()/1000;
+    const moex=e.flow.sourceName==='moex';
+    const offsetMs=moex?10800000-e.flow.wallShiftMs:0;
+    const tick=Number(it.inst.params.tickSize)||e.flow.nativeTick||Math.pow(10,-e.getPrecision());
+    const horizon=(it.inst.params.botHorizon==='auto'?(seconds>=3600?'swing':'intraday'):it.inst.params.botHorizon) as 'intraday'|'swing';
+    const candles=e.getCandles();
+    let last=candles.length-1;
+    while(last>=0 && candles[last].t-offsetMs+seconds*1000>Date.now())last--;
+    const key=JSON.stringify([this.botUser,e.flow.sourceName,e.opts.scaleSymbol,seconds,horizon,tick,last>=0?candles[last].t:0]);
+    return {e,seconds,offsetMs,tick,horizon,moex,key};
+  }
+  botInputs():BotInput[] {
+    if(!this.botAllowed)return [];
+    const groups=new Map<string,BotInput>();
+    for(const it of this.items){
+      if(!isTestBot(it.inst.id)||!it.inst.visible)continue;
+      const c=this.botIdentity(it);if(!c||c.seconds<60||c.seconds>86400||c.e.isTransformed())continue;
+      if(it.inst.style?.tf?.[tfGroupOf(c.e.getIntervalMs())]===false)continue;
+      let input=groups.get(c.key);
+      if(!input){input=botInput(c.e.getCandles(),c.seconds,c.offsetMs,c.tick,c.horizon,c.moex,c.key);input.label=`${c.e.opts.scaleSymbol} · ${c.e.opts.intervalLabel}`;groups.set(c.key,input);}
+      if(!input.ids.includes(it.inst.id))input.ids.push(it.inst.id);
+    }
+    return [...groups.values()];
+  }
+  setBotResult(key:string,value:{response?:BotResponse;error?:string}):void {
+    if(!this.botAllowed)return;
+    if(this.botResults.size>20)this.botResults.clear();
+    this.botResults.set(key,value);
+    for(const it of this.items)if(isTestBot(it.inst.id))it.series.invalidate();
+    this.refresh();
+  }
+  private botView(it:Item|undefined):BotView {
+    const c=this.botIdentity(it);
+    return {allowed:this.botAllowed,offsetMs:c?.offsetMs??0,
+      ...(c?this.botResults.get(c.key):{}),
+      ...(!c||c.seconds<60||c.seconds>86400?{error:'Выберите временной ТФ от 1м до 1Д'}:{})};
+  }
   private engine: ChartEngine | null = null;
   private items: Item[] = [];
   private listeners = new Set<() => void>();
@@ -436,6 +488,7 @@ export class IndicatorsController implements IndicatorsControllerLike {
         getIntervalMs: () => this.dataOf(self.it)?.getIntervalMs() ?? 0,
         getFlow: () => this.dataOf(self.it)?.flow ?? null,
         getAlgo: () => this.dataOf(self.it)?.algo ?? null,
+        getBotView: () => isTestBot(id) ? this.botView(self.it) : {allowed:false,offsetMs:0},
       },
       st,
     );
@@ -452,6 +505,7 @@ export class IndicatorsController implements IndicatorsControllerLike {
   }
 
   add(id: string, params?: Record<string, ParamValue>): string {
+    if(!this.canOpen(id))return '';
     const target = this.addTarget && hasIndWindow(this.ws, this.addTarget) ? this.addTarget : undefined;
     const item = this.create(id, params, true, undefined, undefined, target);
     if (!item) return "";
