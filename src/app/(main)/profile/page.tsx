@@ -3,9 +3,9 @@
 import { useChannelsChanged } from "@/lib/channels-invalidate";
 import { useSession } from "next-auth/react";
 import { useEffect, useRef, useState, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { localizedPath } from "@/lib/i18n/locale-url";
 import TariffManager from "@/components/profile/TariffManager";
-import { isPushSupported, getExistingPushSubscription, subscribeToPush, unsubscribeFromPush } from "@/lib/push-client";
 import FinanceTab from "@/components/profile/FinanceTab";
 import RoomsTab from "@/components/profile/RoomsTab";
 import ShareButtons from "@/components/shared/ShareButtons";
@@ -60,7 +60,9 @@ export default function MyProfilePage() {
 }
 
 function ProfileContent() {
-  const { t } = useT();
+  const { t, locale } = useT();
+  const settingsLocale = locale === "en" || locale === "cn" ? locale : "ru";
+  const router = useRouter();
   const { data: session, update: updateSession } = useSession();
   const searchParams = useSearchParams();
   // the optional "macOS" look (same per-device switch as the terminal: wide window only); the old look is this page with `mac` off
@@ -85,10 +87,6 @@ function ProfileContent() {
   const [specializations, setSpecializations] = useState<string[]>([]);
   const [education, setEducation] = useState<EducationRecord[]>([]);
   const [dmEnabled, setDmEnabled] = useState(true);
-  const [pushSupported, setPushSupported] = useState(false);
-  const [pushEnabled, setPushEnabled] = useState(false);
-  const [pushBusy, setPushBusy] = useState(false);
-  const [pushError, setPushError] = useState("");
   const [paymentCard, setPaymentCard] = useState("");
   const [donationCard, setDonationCard] = useState("");
   const [sbpQrUrl, setSbpQrUrl] = useState<string | null>(null);
@@ -125,6 +123,11 @@ function ProfileContent() {
     tabParam === "rooms" ? "rooms" :
     tabParam === "notifications" ? "notifications" : "profile";
   const [activeTab, setActiveTab] = useState<"profile" | "finance" | "security" | "ideas" | "rooms" | "notifications">(initialTab);
+  useEffect(() => {
+    if (tabParam === "notifications" || tabParam === "security" || tabParam === "app") {
+      router.replace(localizedPath(settingsLocale, "/settings") + (tabParam === "app" ? "" : "?tab=" + tabParam));
+    }
+  }, [tabParam, settingsLocale, router]);
   const [myIdeas, setMyIdeas] = useState<any[]>([]);
   const [myIdeasLoading, setMyIdeasLoading] = useState(true);
 
@@ -258,40 +261,6 @@ function ProfileContent() {
   useEffect(() => {
     loadMyIdeas();
   }, [session?.user?.id]);
-
-  useEffect(() => {
-    if (!isPushSupported()) return;
-    setPushSupported(true);
-    getExistingPushSubscription().then((sub) => setPushEnabled(Boolean(sub)));
-  }, []);
-
-  async function handleTogglePush() {
-    setPushError("");
-    setPushBusy(true);
-    try {
-      if (pushEnabled) {
-        await unsubscribeFromPush();
-        setPushEnabled(false);
-      } else {
-        const result = await subscribeToPush();
-        if (result.ok) {
-          setPushEnabled(true);
-        } else if (result.error === "denied") {
-          setPushError(t("profile2.pushBlocked"));
-        } else {
-          // Surface the real cause instead of a generic message — this is
-          // the one place a failed browser-side push registration (e.g. the
-          // push service being unreachable) previously vanished with zero
-          // feedback and left the toggle's state ambiguous.
-          setPushError(t("profile2.pushFailed", { error: result.error || t("profile2.errorUnknown") }));
-        }
-      }
-    } catch (err) {
-      setPushError(t("profile2.pushFailed", { error: err instanceof Error ? err.message : String(err) }));
-    } finally {
-      setPushBusy(false);
-    }
-  }
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
@@ -510,28 +479,6 @@ function ProfileContent() {
           {t("profile2.tabRooms")}
         </button>
         )}
-        <button
-          onClick={() => setActiveTab("notifications")}
-          role="tab"
-          aria-selected={activeTab === "notifications"}
-          className={`flex-1 px-4 py-2 rounded-md text-sm font-medium transition whitespace-nowrap ${
-            activeTab === "notifications"
-              ? "bg-white dark:bg-gray-900 shadow text-gray-900 dark:text-gray-100"
-              : "text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300"
-          }`}
-        >
-          {t("ns.tab")}
-        </button>
-        <button
-          onClick={() => setActiveTab("security")}
-          className={`flex-1 px-4 py-2 rounded-md text-sm font-medium transition ${
-            activeTab === "security"
-              ? "bg-white dark:bg-gray-900 shadow text-gray-900 dark:text-gray-100"
-              : "text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300"
-          }`}
-        >
-          {t("profile.security")}
-        </button>
       </div>
 
       {activeTab === "notifications" && session?.user?.id && <NotificationSettings />}
@@ -674,7 +621,7 @@ function ProfileContent() {
             />
             <button
               type="button"
-              onClick={() => setActiveTab("security")}
+              onClick={() => router.push(localizedPath(settingsLocale, "/settings?tab=security"))}
               className="pfm-pill pfm-pill-q text-xs text-green-600 hover:text-green-700 whitespace-nowrap shrink-0"
             >
               {t("profile.change")}
@@ -1042,29 +989,6 @@ function ProfileContent() {
         </div>
         </>
         )}
-
-        {/* Push notifications toggle */}
-        {pushSupported && (
-          <div className="border-t dark:border-gray-700 pt-4">
-            <label className="pfm-row flex items-center gap-3 cursor-pointer">
-              <span className="pfm-ico" data-g="bell" aria-hidden="true" />
-              <input
-                type="checkbox"
-                checked={pushEnabled}
-                disabled={pushBusy}
-                onChange={handleTogglePush}
-                className="w-4 h-4 text-green-600 rounded focus:ring-green-500 disabled:opacity-50"
-              />
-              <div>
-                <span className="text-sm font-medium text-gray-700 dark:text-gray-300">{t("profile.pushNotifications")}</span>
-                <p className="text-xs text-gray-500 dark:text-gray-400">{t("profile.pushNotificationsDesc")}</p>
-                {pushError && <p className="text-xs text-red-500 mt-1">{pushError}</p>}
-              </div>
-            </label>
-          </div>
-        )}
-
-        {/* Telegram bot settings moved to the «Уведомления» tab (Telegram card → "my own bot"). */}
 
         <div className="flex items-center gap-4 pt-2">
           <button

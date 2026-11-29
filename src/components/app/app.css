@@ -23,7 +23,7 @@ html.app-ui:not(.app-desktop)[data-watchlist-font="xl"] { --app-watchlist-font: 
 /* This promotional card keeps its own size at every app scale. */
 html.app-ui [data-fomospot-banner] { zoom: calc(1 / var(--app-display-scale, 1)); }
 
-html.app-ui {
+html.app-ui, html.web-settings {
   --app-bg: #f4f4f5;
   --app-card: #ffffff;
   --app-card2: #efeff1;
@@ -49,7 +49,7 @@ html.app-ui {
   /* space the tab bar takes at the bottom: full-screen layers (terminal, calendar) and the page padding stop above it */
   --app-bottom-inset: calc(var(--app-bar-h) + env(safe-area-inset-bottom, 0px) / var(--app-display-scale, 1));
 }
-html.app-ui.dark {
+html.app-ui.dark, html.web-settings.dark {
   --app-bg: #0a0a0a;
   --app-card: #131313;
   --app-card2: #1c1c1c;

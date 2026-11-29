@@ -84,6 +84,7 @@ export default function Header({ initialHiddenPages = [] }: { initialHiddenPages
             { href: "/calendar", label: t("nav.calendar") },
             { href: "/calculator", label: t("nav.calculator") },
             { href: "/help", label: t("nav.help") },
+            { href: "/settings", label: t("appui.tab.settings") },
             // { href: "/messages", label: "Сообщения" },
           ].filter((link) => !hiddenPages.includes(link.href.slice(1))).map((link) => (
             <Link

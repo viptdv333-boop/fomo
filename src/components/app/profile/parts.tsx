@@ -23,7 +23,7 @@ export function Nav({ title, right }: { title: string; right?: NavAction[] }) {
   useOwnBack();
   return (
     <div className="ac-nav">
-      {!settingsRoot && <button type="button" className="ac-back" onClick={back} aria-label={t("common.back")}>
+      {settingsRoot ? <span /> : <button type="button" className="ac-back" onClick={back} aria-label={t("common.back")}>
         <AppIcon name="chevL" size={22} stroke={1.8} />
         <span>{t(inSettings ? "appui.tab.settings" : "profile.profile")}</span>
       </button>}

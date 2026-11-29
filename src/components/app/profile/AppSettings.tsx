@@ -15,7 +15,7 @@ import { Sections, type SheetSection } from "../chat/AppSheet";
 import { applyFontStep, readFontStep } from "../fontStep";
 import { APP_SCALES, setAppScale, setWatchlistFont, useAppDisplay } from "../appDisplay";
 import { LanguageSheet, useLanguageName } from "../LanguagePicker";
-import { useAppDesktop } from "../useAppUi";
+import { useAppDesktop, useAppUi } from "../useAppUi";
 import { useProf } from "./ProfileCtx";
 import { PickerSheet, ScreenFrame } from "./parts";
 
@@ -29,6 +29,7 @@ export default function AppSettings() {
   const [fz, setFz] = useState<AppFontStep>("m");
   const [sheet, setSheet] = useState<"theme" | "fz" | "appScale" | "watchFont" | "lang" | null>(null);
   const { scale, watchlistFont } = useAppDisplay();
+  const appUi = useAppUi();
   const desktop = useAppDesktop();
   const [native, setNative] = useState(false);
   const [version, setVersion] = useState("");
@@ -112,7 +113,7 @@ export default function AppSettings() {
       rows: [
         { key: "theme", label: t("appprof.theme"), icon: ico(theme === "dark" ? "moon" : "sun"), value: themeLabel, chev: true, onClick: () => setSheet("theme") },
         { key: "fz", label: t("appui.fontSize"), icon: ico("type"), value: fzLabel[fz], chev: true, onClick: () => setSheet("fz") },
-        ...(!desktop ? [
+        ...(appUi && !desktop ? [
           { key: "appScale", label: t("appui.displayScale"), icon: ico("sliders"), value: scale + "%", chev: true, onClick: () => setSheet("appScale") },
           { key: "watchFont", label: t("appui.term.watchFont"), icon: ico("type"), value: fzLabel[watchlistFont], chev: true, onClick: () => setSheet("watchFont") },
         ] : []),
@@ -131,6 +132,7 @@ export default function AppSettings() {
         ...(pushOk ? [{ key: "push", label: t("profile.pushNotifications"), sub: t("profile.pushNotificationsDesc"), icon: ico("bell"), toggle: push, disabled: pushBusy, onClick: () => void togglePush() }] : []),
         { key: "notif", label: t("profile.notifications"), icon: ico("bell"), chev: true, onClick: () => go("notifications") },
         ...(user ? [{ key: "security", label: t("profile.security"), icon: ico("shield"), chev: true, onClick: () => go("security") }] : []),
+        { key: "providers", label: t("nav.dataProviders"), icon: ico("terminal"), chev: true, onClick: () => open("/data-providers") },
       ],
     },
     {

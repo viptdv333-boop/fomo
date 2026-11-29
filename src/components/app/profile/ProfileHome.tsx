@@ -64,7 +64,6 @@ export default function ProfileHome() {
   };
   const isAdmin = user?.role === "ADMIN" || user?.role === "OWNER";
 
-  const settingsRow: SheetRow = { key: "settings", label: t("appui.tab.settings"), icon: ico("sliders"), chev: true, onClick: () => go("app") };
 
   if (!user) {
     return (
@@ -83,7 +82,6 @@ export default function ProfileHome() {
             <AppIcon name="chevR" size={18} />
           </button>
         )}
-        <Sections sections={[{ key: "guestapp", rows: [settingsRow] }]} />
       </div>
     );
   }
@@ -155,10 +153,6 @@ export default function ProfileHome() {
     rows: [
       { key: "edit", label: t("profile.profile"), icon: ico("user"), chev: true, onClick: () => go("edit") },
     ],
-  });
-  sections.push({
-    key: "app",
-    rows: [settingsRow],
   });
   if (isAdmin && !TERMINAL)
     sections.push({

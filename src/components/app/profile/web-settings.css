@@ -1,0 +1,12 @@
+/* The shared settings controls also fit the ordinary website's page layout. */
+html.web-settings {
+  --app-bottom-inset: 0px;
+  --app-gb: 1px solid var(--app-line);
+  --app-off: #e4e4e7;
+}
+html.web-settings.dark { --app-off: #2c2c2e; }
+html.web-settings.app-prof-on main { max-width: 960px; width: 100%; margin-inline: auto; padding: 20px 12px; }
+html.web-settings .ac-nav { border-radius: 14px; position: relative; margin-bottom: 20px; }
+html.web-settings .ac-navtitle { max-width: none; font-size: 22px; }
+html.web-settings .ac-sheet-wrap { align-items: center; justify-content: center; }
+html.web-settings .ac-sheet { width: min(560px, calc(100% - 32px)); border-radius: 18px; }
