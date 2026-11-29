@@ -185,9 +185,6 @@ export default function AppProfile() {
     case "inbox":
       body = <NotifInbox />;
       break;
-    case "app":
-      body = <AppSettings />;
-      break;
     default:
       body = <ProfileHome />;
   }
