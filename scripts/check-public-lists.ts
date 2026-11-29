@@ -29,12 +29,13 @@ function load(path: string, mocks: Record<string, unknown> = {}) {
   return module.exports;
 }
 const cache = load("src/lib/public-list-cache.ts");
-function hook(cacheModule = cache) {
+function hook(cacheModule = cache, hydration = { ready: true }) {
   let cursor = 0;
   const slots: any[] = [];
   let effects: Array<() => unknown> = [];
   let refresh: () => Promise<unknown>;
   const react = {
+    useSyncExternalStore: (_subscribe: unknown, client: () => unknown, server: () => unknown) => hydration.ready ? client() : server(),
     useState: (init: any) => { const i = cursor++; if (!(i in slots)) slots[i] = typeof init === "function" ? init() : init; return [slots[i], (v: any) => slots[i] = typeof v === "function" ? v(slots[i]) : v]; },
     useRef: (current: unknown) => { const i = cursor++; return slots[i] ??= { current }; },
     useCallback: (fn: unknown, deps: unknown[]) => { const i = cursor++; if (!slots[i] || deps.some((d, j) => !Object.is(d, slots[i].deps[j]))) slots[i] = { fn, deps }; return slots[i].fn; },
@@ -59,6 +60,11 @@ async function main() {
   assert.equal(remount.render().items[0].id, "channel-a", "LRU eviction/event cannot erase the next screen's first paint");
   const concurrent = hook(); concurrent.render();
   assert.equal(requests, 2, "simultaneously mounted views share one network read");
+  const hydration = { ready: false };
+  const hydrating = hook(cache, hydration);
+  assert.equal(hydrating.render().loaded, false, "first hydration render must match server markup");
+  hydration.ready = true;
+  assert.equal(hydrating.render().items[0].id, "channel-a", "hydration reveals stored data without a network response");
   // A brand new JS runtime must still paint the disk snapshot before network I/O.
   const restarted = hook(load("src/lib/public-list-cache.ts"));
   assert.equal(restarted.render().items[0].id, "channel-a", "restart paints persistent catalogue immediately");

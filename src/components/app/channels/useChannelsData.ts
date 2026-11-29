@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSession } from "next-auth/react";
 import { buildSubIndex, pendingChannelIds, type AuthorItem, type ChannelItem, type SubIndex } from "@/lib/app-channels";
 import { useChannelsChanged } from "@/lib/channels-invalidate";
@@ -8,6 +8,9 @@ import { fetchPublicList, readPublicList, type PublicListUrl } from "@/lib/publi
 
 /** How long after an answer that came from the service worker's copy the list is read once more (the worker refreshes its copy meanwhile). */
 const FROM_COPY_RECHECK_MS = 1500;
+const subscribeHydration = () => () => {};
+const clientReady = () => true;
+const serverReady = () => false;
 
 /**
  * A list read from `url` that stays in step with the server:
@@ -18,6 +21,9 @@ const FROM_COPY_RECHECK_MS = 1500;
  *  * answers are applied in the order the requests were MADE (a late older answer never overwrites a newer one).
  */
 export function usePublicList<T>(url: PublicListUrl, enabled = true) {
+  // Match the server's initial loading markup during hydration, then expose
+  // the synchronous browser snapshot without waiting for a network request.
+  const hydrated = useSyncExternalStore(subscribeHydration, clientReady, serverReady);
   const [items, setItems] = useState<T[] | null>(() => readPublicList<T>(url));
   const [failed, setFailed] = useState(false);
   const shown = useRef(items !== null);
@@ -60,7 +66,7 @@ export function usePublicList<T>(url: PublicListUrl, enabled = true) {
     };
   }, [reload, enabled]);
   useChannelsChanged(() => void load(true), enabled);
-  return { items, loaded: items !== null, failed, reload };
+  return { items: hydrated ? items : null, loaded: hydrated && items !== null, failed, reload };
 }
 
 export function useChannelList(enabled = true) {
