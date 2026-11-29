@@ -151,8 +151,11 @@ export default function AppProfile() {
   );
 
   let body;
-  // only the very first session read shows the spinner: a refresh after an edit (update()) must not unmount the open screen
-  if (status === "loading" && !user) {
+  // app settings are local/static: render them instantly, never block on the session / user fetch
+  if (screen === "app") {
+    body = <AppSettings />;
+  } else if (status === "loading" && !user) {
+    // only the very first session read shows the spinner: a refresh after an edit (update()) must not unmount the open screen
     body = <Loading label={t("common.loading")} />;
   } else if (!user) {
     body = <ProfileHome />; // a guest: the sign-in card of the home list
