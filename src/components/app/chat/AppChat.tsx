@@ -22,6 +22,7 @@ import { DESKTOP_WIDE_PX, useAppDesktop, useMinWidth } from "../useAppUi";
 import { holdHtmlClass } from "@/lib/html-class";
 import { showToast } from "@/lib/offline/toast";
 import "./app-chat.css";
+import { readRoomMessageCache } from "@/lib/chat-room-cache";
 
 const CATS_KEY = "fomo-app-chat-cats";
 /** the list scroll position survives a visit to a thread (the list unmounts while a thread is open) */
@@ -92,6 +93,9 @@ function useRoomMeta(roomId: string | null, listed: RoomInfo, listLoaded: boolea
  */
 function useRoomReadMarker(roomId: string | null): { ready: boolean; at: string | null } {
   const [got, setGot] = useState<{ id: string; at: string | null } | null>(null);
+  // The public General room can paint its saved history before the read-marker
+  // request completes. Other rooms retain the access/marker loading gate.
+  const [cachedGeneral] = useState(() => readRoomMessageCache("general").length > 0);
   useEffect(() => {
     if (!roomId) return;
     let alive = true;
@@ -109,10 +113,9 @@ function useRoomReadMarker(roomId: string | null): { ready: boolean; at: string 
     return () => {
       alive = false;
       clearTimeout(give);
-      setGot(null); // a later visit asks again: the marker of the previous visit is stale
     };
   }, [roomId]);
-  return got && got.id === roomId ? { ready: true, at: got.at } : { ready: false, at: null };
+  return got && got.id === roomId ? { ready: true, at: got.at } : { ready: roomId === "general" && cachedGeneral, at: null };
 }
 
 /**
@@ -125,8 +128,6 @@ export default function AppChat() {
   const { data: session } = useSession();
   const myId = session?.user?.id;
   const pathname = usePathname() || "/chat";
-  const chatPath = stripLocale(pathname).path;
-  const isChatPage = chatPath === "/chat" || chatPath === "/messages" || /^\/rooms\/[^/]+\/?$/.test(chatPath);
   const params = useSearchParams();
   const route = useMemo(() => parseChatRoute(pathname, params), [pathname, params]);
   const inThread = !!(route.room || route.dm || route.with);
@@ -139,7 +140,6 @@ export default function AppChat() {
   const [openCats, setOpenCats] = useState<Set<string>>(() => new Set());
   const [newChat, setNewChat] = useState(false);
   const [dialogMenu, setDialogMenu] = useState<Conversation | null>(null);
-  const defaultGeneralOpened = useRef(false);
   const marks = useDmMarks();
   const [toast, setToast] = useState("");
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -181,13 +181,6 @@ export default function AppChat() {
     },
     [urlFor, inThread],
   );
-  // Entering the chat tab opens the general room immediately. Keep the list reachable with Back;
-  // only apply on a chat URL: AppTabHost keeps this component mounted while other tabs are active.
-  useEffect(() => {
-    if (!isChatPage || defaultGeneralOpened.current || !rooms.loaded || route.seg !== "rooms" || route.room || route.dm || route.with || route.groups) return;
-    defaultGeneralOpened.current = true;
-    go({ room: rooms.generalRoomId || "general" }, true);
-  }, [go, isChatPage, rooms.generalRoomId, rooms.loaded, route.dm, route.groups, route.room, route.seg, route.with]);
   /** «Назад»: one step back when this screen was opened from the list, otherwise straight to the list */
   const back = useCallback(() => {
     if (window.history.state?.appChat) window.history.back();
@@ -208,7 +201,7 @@ export default function AppChat() {
     }
   }, [dms.reload, flash, go, route.dm, route.seg, t]);
 
-  const setSeg = (s: ChatSeg) => go({ seg: s }, true);
+  const setSeg = (s: ChatSeg) => go(s === "rooms" ? { room: "general" } : { seg: s }, true);
   const toggleCat = (slug: string) =>
     setOpenCats((prev) => {
       const next = new Set(prev);

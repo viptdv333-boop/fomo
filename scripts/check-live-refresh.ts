@@ -6,6 +6,7 @@ import ts from "typescript";
 async function main() {
   let now = 10_000;
   let terminal = false;
+  let warming = false;
   let cleanup: (() => void) | undefined;
   const timers = new Map<number, () => void>();
   let id = 0;
@@ -24,6 +25,7 @@ async function main() {
     Date: { now: () => now },
     require: (name: string) => {
       if (name === "./site-mode") return { isTerminalSite: () => terminal };
+      if (name === "@/components/app/tabhost/warm") return { useScreenWarm: () => warming };
       if (name === "react") return { useRef: (current: unknown) => ({ current }), useEffect: (run: () => (() => void) | undefined) => { cleanup = run(); } };
       throw new Error(name);
     },
@@ -64,6 +66,10 @@ async function main() {
   useLiveRefresh(() => { reads++; });
   assert.equal(timers.size, 0, "terminal.fomo.spot must remain unchanged");
   terminal = false;
+  warming = true;
+  useLiveRefresh(() => { reads++; });
+  assert.equal(timers.size, 0, "pre-mounted invisible screens must not start refresh polling");
+  warming = false;
   useLiveRefresh(() => { reads++; }, false);
   assert.equal(timers.size, 0, "dirty or inactive forms can disable refresh");
   useLiveRefresh(() => { reads++; });

@@ -281,7 +281,11 @@ async function swr(event, req, key, pol, st, kind) {
   // API data is build-independent: a stored copy answers instantly even right after a deploy (only the page shell
   // must go network-first on a release change). This keeps every list/section instant instead of re-fetching after each release.
   const base = hit ? R.storedAction(hit.age, hit.writtenBeforeWrite ? 0 : pol.fresh, kind === "api" ? false : hit.mismatch) : "network";
-  const action = wantsFresh && kind !== "api" && base === "stale" ? "network-first" : base;
+  // Safe, identity-scoped API snapshots paint immediately at any age allowed
+  // by lookup(). Revalidate in the background; never turn an expired snapshot
+  // or an unrelated write into a three-second blank on a kept screen.
+  // Explicit invalidation removes affected entries, auth/money/admin are denied.
+  const action = kind === "api" && hit ? "stale" : wantsFresh && base === "stale" ? "network-first" : base;
   // a live read answered from the copy: when the network's answer turns out to be different, every open window is told (see notifyIfChanged)
   const served = pol.live && hit && action !== "network" ? hit.res.clone() : null;
   const notifyIfChanged = async (r) => {

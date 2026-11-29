@@ -456,9 +456,12 @@ export function parseChatRoute(pathname: string, params: { get(name: string): st
   const room = params.get("room") || (groupId && groupId !== "join" ? decodeURIComponent(groupId) : null);
   const dm = params.get("dm") || params.get("conversation");
   const withUser = params.get("with") || params.get("startWith");
+  // A dock entry into Boltalka always opens General, in the very first render.
+  // seg=rooms is the explicit mobile Back/list screen, not the default entry.
+  const defaultGeneral = /^\/chat\/?$/.test(path) && !params.get("seg") && !room && !dm && !withUser && params.get("groups") !== "1";
   return {
     seg: room ? "rooms" : dm || withUser ? "dms" : seg,
-    room: room || null,
+    room: room || (defaultGeneral ? "general" : null),
     dm: dm || null,
     with: withUser || null,
     groups: params.get("groups") === "1",
@@ -473,6 +476,7 @@ export function chatQuery(r: Partial<ChatRoute>): string {
   else if (r.with) q.push(`seg=dms`, `with=${encodeURIComponent(r.with)}`);
   else if (r.groups) q.push("groups=1");
   else if (r.seg === "dms") q.push("seg=dms");
+  else if (r.seg === "rooms") q.push("seg=rooms");
   return q.join("&");
 }
 

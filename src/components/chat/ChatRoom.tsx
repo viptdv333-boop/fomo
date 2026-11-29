@@ -283,11 +283,14 @@ export default function ChatRoom({ roomId, roomName, isClosed, isArchived, onOpe
   const { data: session } = useSession();
   const router = useRouter();
   const isAdmin = (session?.user as any)?.role === "ADMIN";
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [cacheReadyRoom, setCacheReadyRoom] = useState<string | null>(null);
+  const [messages, setMessages] = useState<Message[]>(() => readRoomMessageCache<Message>(roomId));
+  const [cacheReadyRoom, setCacheReadyRoom] = useState<string | null>(roomId);
   const history = useRef(new RoomMessageHistory(roomId));
   history.current.select(roomId);
   useEffect(() => {
+    // Activity wakes effects on a kept screen: do not erase its in-memory
+    // history (topic/private rooms deliberately have no persistent cache).
+    if (cacheReadyRoom === roomId) return;
     setMessages(readRoomMessageCache<Message>(roomId));
     setCacheReadyRoom(roomId);
   }, [roomId]);

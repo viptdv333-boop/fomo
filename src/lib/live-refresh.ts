@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { isTerminalSite } from "./site-mode";
+import { useScreenWarm } from "@/components/app/tabhost/warm";
 
 export const LIVE_REFRESH_EVENT = "fomo:live-refresh";
 
@@ -40,10 +41,11 @@ export function subscribeLiveRefresh(load: () => unknown, intervalMs = 15_000): 
 
 /** Main FOMO only: the terminal site's refresh behaviour is deliberately unchanged. */
 export function useLiveRefresh(load: () => unknown, enabled = true, intervalMs = 15_000): void {
+  const warming = useScreenWarm();
   const latest = useRef(load);
   latest.current = load;
   useEffect(() => {
-    if (!enabled || isTerminalSite()) return;
+    if (!enabled || warming || isTerminalSite()) return;
     return subscribeLiveRefresh(() => latest.current(), intervalMs);
-  }, [enabled, intervalMs]);
+  }, [enabled, intervalMs, warming]);
 }

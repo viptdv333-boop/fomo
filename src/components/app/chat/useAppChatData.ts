@@ -8,11 +8,15 @@ import { groupAssets, type AssetItem, type CategoryGroup, type FavoriteRoom, typ
 const POLL_MS = 20_000;
 
 async function getJson<T>(url: string): Promise<T | null> {
+  const ctl = new AbortController();
+  const timeout = setTimeout(() => ctl.abort(), 10_000);
   try {
-    const r = await fetch(url, { cache: "no-store" });
+    const r = await fetch(url, { cache: "no-store", signal: ctl.signal });
     return r.ok ? ((await r.json()) as T) : null;
   } catch {
     return null;
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
@@ -81,6 +85,9 @@ export function useAppRooms(otherName: string): RoomsData {
     const a = await getJson<AssetItem[]>("/api/assets");
     if (Array.isArray(a)) setCategories(groupAssets(a, other.current));
     else setFailed(true);
+    // Unread counts/previews are optional live data. A slow request for one
+    // of them must never leave the already loaded room list in "Loading".
+    setLoaded(true);
   }, []);
 
   const reload = useCallback(() => {
@@ -89,8 +96,7 @@ export function useAppRooms(otherName: string): RoomsData {
 
   useEffect(() => {
     if (!uid) return;
-    let alive = true;
-    void Promise.all([loadAssets(), loadLive(), loadPrivate(), loadFavNotify()]).then(() => alive && setLoaded(true));
+    void Promise.all([loadAssets(), loadLive(), loadPrivate(), loadFavNotify()]);
     const iv = setInterval(() => {
       if (!document.hidden) void loadLive();
     }, POLL_MS);
@@ -117,7 +123,6 @@ export function useAppRooms(otherName: string): RoomsData {
       /* realtime is optional: the timer still refreshes the counts */
     }
     return () => {
-      alive = false;
       clearInterval(iv);
       if (soon) clearTimeout(soon);
       document.removeEventListener("visibilitychange", onVis);

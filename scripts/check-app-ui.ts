@@ -461,7 +461,10 @@ eq("room members: unique, newest speaker first", roomMembers([{ user: { id: "a",
 
 // --- chat route <-> URL
 const P = (qs: string) => new URLSearchParams(qs);
-eq("route: /chat is the rooms list", parseChatRoute("/chat", P("")), { seg: "rooms", room: null, dm: null, with: null, groups: false });
+eq("route: /chat opens General synchronously", parseChatRoute("/chat", P("")), { seg: "rooms", room: "general", dm: null, with: null, groups: false });
+eq("route: repeated dock entry opens General", parseChatRoute("/chat", P("appui=1")).room, "general");
+eq("route: localized entry opens General", parseChatRoute("/en/chat", P("")).room, "general");
+eq("route: Back can explicitly open the room list", parseChatRoute("/chat", P("seg=rooms")).room, null);
 eq("route: ?room=", parseChatRoute("/chat", P("room=abc")), { seg: "rooms", room: "abc", dm: null, with: null, groups: false });
 eq("route: /messages is the personal list", parseChatRoute("/messages", P("")).seg, "dms");
 eq("route: /en/messages too", parseChatRoute("/en/messages", P("")).seg, "dms");
@@ -472,7 +475,7 @@ eq("route: /rooms/<id> is a private group", parseChatRoute("/rooms/xyz", P("")).
 eq("route: /zh/rooms/<id> too", parseChatRoute("/zh/rooms/xyz", P("")).room, "xyz");
 eq("route: the invitation page is not a group", parseChatRoute("/rooms/join", P("")).room, null);
 eq("route: ?groups=1", parseChatRoute("/chat", P("groups=1")).groups, true);
-eq("query: list", chatQuery({ seg: "rooms" }), "");
+eq("query: list", chatQuery({ seg: "rooms" }), "seg=rooms");
 eq("query: dms list", chatQuery({ seg: "dms" }), "seg=dms");
 eq("query: room", chatQuery({ room: "a b" }), "room=a%20b");
 eq("query: dm", chatQuery({ dm: "c1" }), "seg=dms&dm=c1");
