@@ -184,8 +184,7 @@ html.app-ui.app-desktop .app-dock-tools {
   display: flex;
   align-items: stretch;
   gap: 4px;
-  border-left: 1px solid var(--app-line);
-  padding-left: 16px;
+  padding-left: 0;
 }
 html.app-ui.app-desktop .app-dock-tools .app-tab { flex: 0 0 68px; }
 html.app-ui.app-desktop .app-dock-bell { display: flex; position: relative; }
@@ -194,11 +193,11 @@ html.app-ui.app-desktop .app-dock-tools .app-development-link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
   min-height: 40px;
-  max-width: 160px;
-  margin-right: 12px;
-  padding: 8px 12px;
+  max-width: 128px;
+  margin-right: 8px;
+  padding: 6px 8px;
   border: 1px solid var(--app-green-tx);
   border-radius: 10px;
   color: #15803d;
@@ -221,7 +220,7 @@ html.app-ui.app-desktop .app-dock-shell .app-dock-more[data-side="r"] { right: 0
 html.app-ui.app-desktop.app-term-fs .app-dock-shell { visibility: hidden; }
 @media (max-width: 1100px) {
   html.app-ui.app-desktop .app-dock-shell { gap: 8px; padding-inline: 8px; }
-  html.app-ui.app-desktop .app-dock-tools { padding-left: 8px; gap: 0; }
+  html.app-ui.app-desktop .app-dock-tools { gap: 0; }
   html.app-ui.app-desktop .app-dock-tools .app-tab { flex-basis: 56px; min-width: 56px; }
   html.app-ui.app-desktop .app-dock-tools .app-development-link { max-width: 115px; margin-right: 4px; padding-inline: 8px; }
 }
