@@ -271,7 +271,23 @@ function FeedPage() {
 
     const key = params.toString();
     // the same query as the list on screen: refresh in place, no skeleton
-    const silent = shownRef.current.key === key && shownRef.current.ids.length > 0;
+    let silent = shownRef.current.key === key && shownRef.current.ids.length > 0;
+    // instant first paint from the previous visit's list (stale-while-revalidate), fresh data loads in background
+    if (!silent) {
+      try {
+        const raw = localStorage.getItem("fomo-feed-cache:" + key);
+        if (raw) {
+          const c = JSON.parse(raw) as { at: number; list: IdeaData[] };
+          if (Array.isArray(c.list) && c.list.length && Date.now() - c.at < 30 * 60 * 1000) {
+            shownRef.current = { key, ids: c.list.map((i) => i.id), json: JSON.stringify(c.list) };
+            setIdeas(c.list);
+            setHasMore(c.list.length >= 50);
+            setLoading(false);
+            silent = true;
+          }
+        }
+      } catch {}
+    }
     if (!silent) {
       setLoading(true);
       setShownCount(FIRST_CARDS);
@@ -286,6 +302,9 @@ function FeedPage() {
       throw e;
     }
     const json = JSON.stringify(list);
+    if (page === 1 && json.length < 1_500_000) {
+      try { localStorage.setItem("fomo-feed-cache:" + key, JSON.stringify({ at: Date.now(), list })); } catch {}
+    }
     if (silent && json === shownRef.current.json) {
       setHeld(null); // nothing changed: the cards on screen stay exactly as they are (no re-render of 50 cards)
       setLoading(false);
