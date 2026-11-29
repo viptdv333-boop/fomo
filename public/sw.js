@@ -278,8 +278,10 @@ async function swr(event, req, key, pol, st, kind) {
   // a LIVE read (channels, plans, subscriptions ...) whose request says cache:"no-store" / "reload" asks for the freshest answer: network first, the copy
   // is only the fallback (no network / slower than the timeout). Before, the page's own `cache: "no-store"` was ignored here and a copy up to 2 minutes old answered.
   const wantsFresh = !!pol.live && R.wantsFresh(req.cache, req.headers.get("cache-control"), req.headers.get("pragma"));
-  const base = hit ? R.storedAction(hit.age, hit.writtenBeforeWrite ? 0 : pol.fresh, hit.mismatch) : "network";
-  const action = wantsFresh && base === "stale" ? "network-first" : base;
+  // API data is build-independent: a stored copy answers instantly even right after a deploy (only the page shell
+  // must go network-first on a release change). This keeps every list/section instant instead of re-fetching after each release.
+  const base = hit ? R.storedAction(hit.age, hit.writtenBeforeWrite ? 0 : pol.fresh, kind === "api" ? false : hit.mismatch) : "network";
+  const action = wantsFresh && kind !== "api" && base === "stale" ? "network-first" : base;
   // a live read answered from the copy: when the network's answer turns out to be different, every open window is told (see notifyIfChanged)
   const served = pol.live && hit && action !== "network" ? hit.res.clone() : null;
   const notifyIfChanged = async (r) => {
