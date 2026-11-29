@@ -3,20 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import { buildSubIndex, pendingChannelIds, type AuthorItem, type ChannelItem, type SubIndex } from "@/lib/app-channels";
-import { CHANNELS_CHANGED_EVENT, useChannelsChanged } from "@/lib/channels-invalidate";
-
-/* The lists are kept between screens: opening a channel and coming back shows the list at once, then refreshes it. */
-let channelsCache: ChannelItem[] | null = null;
-let authorsCache: AuthorItem[] | null = null;
-
-/* Something changed (a write by this user, or the service worker found its copy differs from the server): what is kept in memory is no longer
-   trustworthy. Mounted screens keep showing it until their own re-read lands (no flicker); a screen mounted LATER starts from the network. */
-if (typeof window !== "undefined") {
-  window.addEventListener(CHANNELS_CHANGED_EVENT, () => {
-    channelsCache = null;
-    authorsCache = null;
-  });
-}
+import { useChannelsChanged } from "@/lib/channels-invalidate";
+import { fetchPublicList, readPublicList, type PublicListUrl } from "@/lib/public-list-cache";
 
 /** How long after an answer that came from the service worker's copy the list is read once more (the worker refreshes its copy meanwhile). */
 const FROM_COPY_RECHECK_MS = 1500;
@@ -29,8 +17,8 @@ const FROM_COPY_RECHECK_MS = 1500;
  *  * an answer that still came from the worker's copy is checked once more a moment later;
  *  * answers are applied in the order the requests were MADE (a late older answer never overwrites a newer one).
  */
-function useRevalidatingList<T>(url: string, enabled: boolean, read: () => T[] | null, keep: (v: T[]) => void) {
-  const [items, setItems] = useState<T[] | null>(read);
+export function usePublicList<T>(url: PublicListUrl, enabled = true) {
+  const [items, setItems] = useState<T[] | null>(() => readPublicList<T>(url));
   const [failed, setFailed] = useState(false);
   const shown = useRef(items !== null);
   shown.current = items !== null;
@@ -42,15 +30,13 @@ function useRevalidatingList<T>(url: string, enabled: boolean, read: () => T[] |
     async (fresh: boolean, again = true) => {
       const mine = ++seq.current;
       try {
-        const r = await fetch(url, fresh ? { cache: "no-store" } : undefined);
-        const j = await r.json();
+        const { items: j, fromCopy } = await fetchPublicList<T>(url, fresh);
         if (mine < applied.current) return; // an answer to a newer request is already on screen
         if (Array.isArray(j)) {
           applied.current = mine;
-          keep(j as T[]);
           setItems((cur) => (cur && JSON.stringify(cur) === JSON.stringify(j) ? cur : (j as T[])));
           setFailed(false);
-          if (again && r.headers.get("x-fomo-from-cache")) {
+          if (again && fromCopy) {
             if (recheck.current) clearTimeout(recheck.current);
             recheck.current = setTimeout(() => void load(true, false), FROM_COPY_RECHECK_MS);
           }
@@ -78,11 +64,11 @@ function useRevalidatingList<T>(url: string, enabled: boolean, read: () => T[] |
 }
 
 export function useChannelList(enabled = true) {
-  return useRevalidatingList<ChannelItem>("/api/channels", enabled, () => channelsCache, (v) => (channelsCache = v));
+  return usePublicList<ChannelItem>("/api/channels", enabled);
 }
 
 export function useAuthorList(enabled = true) {
-  return useRevalidatingList<AuthorItem>("/api/authors", enabled, () => authorsCache, (v) => (authorsCache = v));
+  return usePublicList<AuthorItem>("/api/authors", enabled);
 }
 
 const EMPTY: SubIndex = { paidByChannel: new Map(), paidByAuthor: new Map(), paidAuthorIds: new Set(), follows: new Set(), subByChannel: new Map() };

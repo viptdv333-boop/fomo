@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useState, useMemo } from "react";
 import Link from "next/link";
 import { useT } from "@/lib/i18n/client";
 import { useAppUi } from "@/components/app/useAppUi";
 import AppChannelsHome from "@/components/app/channels/AppChannelsHome";
-import { useChannelsTick } from "@/lib/channels-invalidate";
+import { usePublicList } from "@/components/app/channels/useChannelsData";
 import AuthorActions from "@/components/shared/AuthorActions";
 
 interface Author {
@@ -51,8 +51,9 @@ function AuthorAvatar({ author }: { author: Author }) {
 
 function AuthorsSite() {
   const { t } = useT();
-  const [authors, setAuthors] = useState<Author[]>([]);
-  const [loading, setLoading] = useState(true);
+  const catalogue = usePublicList<Author>("/api/authors");
+  const authors = catalogue.items ?? [];
+  const loading = !catalogue.loaded;
 
   const [sortField, setSortField] = useState<SortField>("rating");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
@@ -60,14 +61,6 @@ function AuthorsSite() {
   const [ideasFilter, setIdeasFilter] = useState<string>("all");
   const [viewMode, setViewMode] = useState<"list" | "paragraph" | "cards">("list");
 
-  const tick = useChannelsTick();
-  useEffect(() => {
-    fetch("/api/authors", tick ? { cache: "no-store" } : undefined)
-      .then((r) => r.json())
-      .then((data) => { if (Array.isArray(data)) setAuthors((cur) => (JSON.stringify(cur) === JSON.stringify(data) ? cur : data)); })
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, [tick]);
 
   function handleSort(field: SortField) {
     if (sortField === field) setSortDir(sortDir === "desc" ? "asc" : "desc");

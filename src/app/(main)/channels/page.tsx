@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
 import { useT } from "@/lib/i18n/client";
@@ -9,7 +9,7 @@ import ShareButtons from "@/components/shared/ShareButtons";
 import { useAppUi } from "@/components/app/useAppUi";
 import AppChannelsHome from "@/components/app/channels/AppChannelsHome";
 import PlanLine, { type PlanLineItem } from "@/components/channels/PlanLine";
-import { useChannelsTick } from "@/lib/channels-invalidate";
+import { usePublicList } from "@/components/app/channels/useChannelsData";
 
 interface Channel {
   id: string;
@@ -90,8 +90,9 @@ function ChannelAvatar({ ch }: { ch: Channel }) {
 function ChannelsSite() {
   const { data: session } = useSession();
   const { t } = useT();
-  const [channels, setChannels] = useState<Channel[]>([]);
-  const [loading, setLoading] = useState(true);
+  const catalogue = usePublicList<Channel>("/api/channels");
+  const channels = catalogue.items ?? [];
+  const loading = !catalogue.loaded;
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState("all");
   const [subscribedIds, setSubscribedIds] = useState<Set<string>>(new Set());
@@ -106,18 +107,6 @@ function ChannelsSite() {
   const [viewMode, setViewMode] = useState<"list" | "paragraph" | "cards">("list");
   const [instrumentFilter, setInstrumentFilter] = useState("");
   const [showInstrumentDropdown, setShowInstrumentDropdown] = useState(false);
-
-  // a change (own write, another window, the worker's copy differed from the server) or the app coming back re-reads the list: tick > 0 asks the network first
-  const tick = useChannelsTick();
-  useEffect(() => {
-    fetch("/api/channels", tick ? { cache: "no-store" } : undefined)
-      .then((r) => r.json())
-      .then((data) => {
-        if (Array.isArray(data)) setChannels((cur) => (JSON.stringify(cur) === JSON.stringify(data) ? cur : data));
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, [tick]);
 
   function handleSort(field: typeof sortField) {
     if (sortField === field) setSortDir(sortDir === "desc" ? "asc" : "desc");

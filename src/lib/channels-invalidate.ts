@@ -45,6 +45,9 @@ export type ChannelsChangedDetail = { reason: "write" | "sw" | "invalidate" | "m
 /** Tells the mounted screens (this window only) to read their channel data again. */
 export function dispatchChannelsChanged(detail: ChannelsChangedDetail): void {
   if (typeof window === "undefined") return;
+  // Quote/orderbook changes are not changes to channels. Re-reading every
+  // social list for every market tick caused repeated unnecessary requests.
+  if (detail.reason === "sw" && detail.path && !/^\/api\/(channels|authors|subscriptions|users|ideas)(\/|$)/.test(detail.path)) return;
   window.dispatchEvent(new CustomEvent<ChannelsChangedDetail>(CHANNELS_CHANGED_EVENT, { detail }));
 }
 

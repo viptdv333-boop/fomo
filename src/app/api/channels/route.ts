@@ -76,7 +76,7 @@ export async function GET() {
       { headers: { "Cache-Control": "no-cache, must-revalidate" } }
     );
   } catch {
-    // SubscriptionTariff table might not exist yet
-    return NextResponse.json([]);
+    // A transient database failure must not replace a valid saved catalogue with an empty list.
+    return NextResponse.json({ error: "Catalogue unavailable" }, { status: 503 });
   }
 }

@@ -21,6 +21,14 @@ function eq(name: string, got: unknown, want: unknown) {
 async function main() {
   const L = await import("../src/lib/channels-invalidate");
   const O = "https://fomo.test";
+  const unrelated: string[] = [];
+  const stopMarket = L.subscribeChannelsChanged((why) => unrelated.push(why));
+  L.dispatchChannelsChanged({ reason: "sw", path: "/api/quotes" });
+  L.dispatchChannelsChanged({ reason: "sw", path: "/api/orderbook" });
+  eq("market updates must not invalidate social lists", unrelated, []);
+  L.dispatchChannelsChanged({ reason: "sw", path: "/api/channels" });
+  eq("a real channel change still refreshes the lists", unrelated, ["event"]);
+  stopMarket();
 
   // --- which writes count
   const yes: [string, string][] = [

@@ -285,7 +285,7 @@ async function swr(event, req, key, pol, st, kind) {
   // by lookup(). Revalidate in the background; never turn an expired snapshot
   // or an unrelated write into a three-second blank on a kept screen.
   // Explicit invalidation removes affected entries, auth/money/admin are denied.
-  const action = kind === "api" && hit ? "stale" : wantsFresh && base === "stale" ? "network-first" : base;
+  const action = kind === "api" && hit && hit.age <= R.MAX_AGE ? "stale" : wantsFresh && base === "stale" ? "network-first" : base;
   // a live read answered from the copy: when the network's answer turns out to be different, every open window is told (see notifyIfChanged)
   const served = pol.live && hit && action !== "network" ? hit.res.clone() : null;
   const notifyIfChanged = async (r) => {
