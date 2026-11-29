@@ -76,17 +76,44 @@ export function FomoSpotBanner({ className = "", promotional = false }: { classN
   );
 }
 
-/** The small «FOMO — сообщество трейдеров» card under the watchlist of the desktop right panel. `strip`: the copy built into the service strip under the chart (new look). */
-export function FomoCommunityCard({ strip = false }: { strip?: boolean } = {}) {
+/** The promotional «FOMO — сообщество трейдеров» row: the last row of the desktop watchlist (terminal site). Brand wordmark on a white chip + CTA. */
+export function FomoPromoRow() {
+  const { t } = useT();
+  return (
+    <a
+      {...ext}
+      href={FOMO_COMMUNITY_URL}
+      data-fomo-promo-row
+      title={`${t("termsite.community")} — ${t("termsite.community.sub")}`}
+      className="fomo-promo-row tv3-press"
+    >
+      <span className="fomo-promo-row-brand" aria-hidden="true">
+        <FomoLogo product="spot" />
+      </span>
+      <span className="fomo-promo-row-copy">
+        <span className="fomo-promo-row-title">{t("termsite.community.short")}</span>
+        <span className="fomo-promo-row-sub">{t("termsite.community.sub")}</span>
+      </span>
+      <span className="fomo-promo-row-cta">
+        {t("termsite.community.cta")}
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M5 12h14M13 6l6 6-6 6" />
+        </svg>
+      </span>
+    </a>
+  );
+}
+
+/** The small «FOMO — сообщество трейдеров» card at the bottom of the «Идеи FOMO» tab (hidden in the mac look; the watchlist's promo row is `FomoPromoRow`). */
+export function FomoCommunityCard() {
   const { t } = useT();
   return (
     <a
       {...ext}
       href={FOMO_COMMUNITY_URL}
       data-fomo-community
-      data-fomo-strip-card={strip ? "" : undefined}
       title={`${t("termsite.community")} — ${t("termsite.community.sub")}`}
-      className={`tv3-press ${strip ? "" : "mt-2 "}flex items-center gap-2.5 rounded-[14px] bg-[var(--tv3-fill3)] px-3 py-2.5 text-[var(--tv3-text)] hover:bg-[var(--tv3-fill)]`}
+      className="tv3-press mt-2 flex items-center gap-2.5 rounded-[14px] bg-[var(--tv3-fill3)] px-3 py-2.5 text-[var(--tv3-text)] hover:bg-[var(--tv3-fill)]"
     >
       <span className="h-8 w-8 shrink-0 rounded-full bg-[var(--tv3-accent-soft)] text-[var(--tv3-accent)] flex items-center justify-center" aria-hidden="true">
         <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">

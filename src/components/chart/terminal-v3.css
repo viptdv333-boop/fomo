@@ -173,3 +173,109 @@
     transform: none;
   }
 }
+
+/* ───────── «FOMO — сообщество трейдеров»: the promotional last row of the watchlist (terminal site, FomoPromoRow) ─────────
+   Brand wordmark on a white chip, headline + subline, a white CTA pill; a slow moving shine gives the "ad" feel (off for reduced motion). */
+.fomo-promo-row {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0 2px;
+  padding: 7px 7px 7px 7px;
+  border-radius: 14px;
+  color: #fff;
+  text-decoration: none;
+  background: linear-gradient(118deg, #c33cb4 0%, #8e4ad4 52%, #5a5be6 100%);
+  box-shadow: 0 6px 18px rgba(140, 70, 200, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  overflow: hidden;
+  cursor: pointer;
+  transition: box-shadow 0.18s ease;
+}
+.fomo-promo-row::before {
+  content: "";
+  position: absolute;
+  inset: -40% -60%;
+  z-index: -1;
+  background: linear-gradient(115deg, transparent 42%, rgba(255, 255, 255, 0.22) 50%, transparent 58%);
+  transform: translateX(-60%);
+  animation: fomo-promo-shine 4.6s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes fomo-promo-shine {
+  0%, 55% { transform: translateX(-60%); }
+  100% { transform: translateX(60%); }
+}
+.fomo-promo-row:hover {
+  box-shadow: 0 9px 24px rgba(140, 70, 200, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.fomo-promo-row-brand {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 38px;
+  padding: 0 10px 0 8px;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(40, 20, 70, 0.28);
+}
+.fomo-promo-row-brand .fomo-wordmark {
+  padding: 0;
+  font-size: 15px;
+  color: #202c38;
+}
+.fomo-promo-row-copy {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.2;
+}
+.fomo-promo-row-title {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.18);
+}
+.fomo-promo-row-sub {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.86);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fomo-promo-row-cta {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 11px 0 13px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #6c2fb5;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(30, 10, 60, 0.32);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.fomo-promo-row-cta svg {
+  width: 14px;
+  height: 14px;
+}
+.fomo-promo-row:hover .fomo-promo-row-cta {
+  transform: translateX(2px);
+  box-shadow: 0 3px 12px rgba(30, 10, 60, 0.42);
+}
+@media (prefers-reduced-motion: reduce) {
+  .fomo-promo-row::before,
+  .fomo-promo-row-cta {
+    animation: none;
+    transition: none;
+  }
+}
