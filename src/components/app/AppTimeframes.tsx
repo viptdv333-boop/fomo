@@ -8,6 +8,7 @@ import { formatInterval, intervalOrder, isSecondsInterval, pickerIntervals, seco
 import { parseTypedInterval, timeframeById, type TfGroup } from "@/lib/chart/timeframes";
 import AppIcon from "./AppIcon";
 import { useBackLayer } from "./useBackLayer";
+import MobileTimeframePicker from "@/components/chart/MobileTimeframePicker";
 
 const GROUPS: { id: TfGroup; key: string }[] = [
   { id: "s", key: "cs.iv.seconds" },
@@ -104,9 +105,9 @@ function TfPicker({
   onFavs: (list: string[]) => void;
 }) {
   const { t } = useT();
-  useBackLayer(true, onClose);
   const [typed, setTyped] = useState("");
   const [wide, setWide] = useState(false);
+  useBackLayer(wide, onClose);
   const [pos, setPos] = useState<{ top: number; left: number; maxHeight: number } | null>(null);
 
   // a wide window gets a popover under the «▾» button, a phone a bottom sheet
@@ -131,6 +132,8 @@ function TfPicker({
   const ids = [...new Set([...pickerIntervals(source), ...pinned.filter((id) => secondsSupported(source) || !isSecondsInterval(id))])].sort((a, b) => intervalOrder(a) - intervalOrder(b));
   const toggle = (id: string) => onFavs(pinned.includes(id) ? pinned.filter((x) => x !== id) : [...pinned, id]);
   const typedId = typed ? parseTypedInterval(typed, source) : null;
+  if (!wide) return <MobileTimeframePicker interval={interval} favorites={pinned} source={source}
+    onPick={onPick} onFavorites={onFavs} onClose={onClose} />;
 
   const node = (
     <div className="app-tf-wrap" data-wide={wide ? "1" : undefined} role="dialog" aria-modal="true" aria-label={t("appui.tf.title")} data-tf-picker>

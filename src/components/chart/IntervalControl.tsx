@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import MenuPopover from "./MenuPopover";
+import MobileTimeframePicker from "./MobileTimeframePicker";
 import { CS_ICONS } from "./icons-cs";
 import { useMoexSeconds } from "@/lib/chart/moex-seconds-client";
 import { formatInterval, intervalOrder, isSecondsInterval, isValidInterval, pickerIntervals, tfRowIds } from "@/lib/chart/intervals";
@@ -32,6 +33,7 @@ export default function IntervalControl({ interval: intervalProp, onInterval, fa
   useMoexSeconds(source); // MOEX: the «Секунды» group appears when the server says the feed is there
   const [num, setNum] = useState("");
   const [unit, setUnit] = useState<"m" | "h">("m");
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   // every pinned interval (also the seconds pinned on another symbol), and the ones this symbol can show; junk / nothing pinned -> the defaults, the
   // current timeframe is always on the row (tfRowIds)
@@ -59,6 +61,21 @@ export default function IntervalControl({ interval: intervalProp, onInterval, fa
     { id: "h", key: "cs.iv.hours" },
     { id: "d", key: "cs.iv.days" },
   ];
+
+  if (single) return (
+    <>
+      <button type="button" data-ph="tf" className="tv3-press rounded-[11px] bg-[var(--tv3-fill)] px-3 text-[14px] font-semibold text-[var(--tv3-text)]"
+        title={t("cs.iv.all")} aria-label={t("cs.iv.all")} aria-haspopup="dialog" aria-expanded={mobileOpen}
+        onClick={() => setMobileOpen(true)}>
+        <span className="inline-flex items-center gap-1.5">
+          {formatInterval(interval, t)}
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M6 9l6 6 6-6" /></svg>
+        </span>
+      </button>
+      {mobileOpen && <MobileTimeframePicker interval={interval} favorites={pinned} source={source}
+        onPick={onInterval} onFavorites={onFavorites} onClose={() => setMobileOpen(false)} />}
+    </>
+  );
 
   return (
     <div className={`flex items-center shrink-0 ${single ? "" : "rounded-[11px] bg-[var(--tv3-fill2)] p-0.5"}`}>

@@ -158,3 +158,44 @@ html.app-ui.app-term-fs.app-term-fs:not(.app-desktop) .tv3 [role="dialog"] > div
 html.app-ui.app-term-fs.app-term-fs:not(.app-desktop) .tv3 [role="dialog"] > div:first-child button:not([aria-label*="акр"]) { padding-left: 10px !important; padding-right: 10px !important; font-size: 13px !important; white-space: nowrap; }
 /* the legend pill sits under the asset / OHLC strip that the phone chart overlays on its top (the PC chart has that strip above the canvas) */
 html.app-ui:not(.app-desktop) [data-lg-main] { top: 51px !important; left: 10px !important; }
+
+/* Mobile favorites use the same palette and glyphs as the desktop toolbar. */
+html.app-ui:not(.app-desktop) .tv3 [data-fav-bar] {
+  /* the same tint as the Indicators pill (a white card hid the cursor) */
+  background: rgba(138, 109, 176, 0.14) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(1.8);
+  backdrop-filter: blur(30px) saturate(1.8);
+  border-radius: 16px !important;
+  box-shadow: 0 4px 18px rgba(0,0,0,.16) !important;
+  border-color: transparent !important;
+  padding: 5px !important;
+  gap: 3px !important;
+  --rc: #4f9a74;
+}
+html.app-ui:not(.app-desktop) .tv3 [data-fav-bar] .fav-b { width: 44px; height: 44px; border-radius: 12px; color: var(--rc); cursor: pointer; }
+html.app-ui:not(.app-desktop) .tv3 [data-fav-bar] .fav-b svg { width: 28px; height: 28px; filter: drop-shadow(0 2px 3px color-mix(in srgb, var(--rc) 35%, transparent)); }
+html.app-ui:not(.app-desktop) .tv3 [data-fav-bar] .fav-b[data-c="0"] { --rc: #4f9a74; }
+html.app-ui:not(.app-desktop) .tv3 [data-fav-bar] .fav-b[data-c="1"] { --rc: #5577b8; }
+html.app-ui:not(.app-desktop) .tv3 [data-fav-bar] .fav-b[data-c="2"] { --rc: #cc9446; }
+html.app-ui:not(.app-desktop) .tv3 [data-fav-bar] .fav-b[data-c="3"] { --rc: #8a6db0; }
+html.app-ui:not(.app-desktop) .tv3 [data-fav-bar] .fav-b[data-c="4"] { --rc: #4f9aa0; }
+html.app-ui:not(.app-desktop) .tv3 [data-fav-bar] .fav-b[data-c="5"] { --rc: #c46a78; }
+html.app-ui.dark:not(.app-desktop) .tv3 [data-fav-bar] .fav-b[data-c="0"] { --rc: #7cc29b; }
+html.app-ui.dark:not(.app-desktop) .tv3 [data-fav-bar] .fav-b[data-c="1"] { --rc: #8fa8dc; }
+html.app-ui.dark:not(.app-desktop) .tv3 [data-fav-bar] .fav-b[data-c="2"] { --rc: #e6b877; }
+html.app-ui.dark:not(.app-desktop) .tv3 [data-fav-bar] .fav-b[data-c="3"] { --rc: #a78bc9; }
+html.app-ui.dark:not(.app-desktop) .tv3 [data-fav-bar] .fav-b[data-c="4"] { --rc: #6bb3b8; }
+html.app-ui.dark:not(.app-desktop) .tv3 [data-fav-bar] .fav-b[data-c="5"] { --rc: #de96a0; }
+html.app-ui:not(.app-desktop) .tv3 [data-fav-bar] .fav-b[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--rc) 15%, transparent) !important;
+  color: var(--rc) !important;
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--rc) 40%, transparent);
+}
+html.app-ui:not(.app-desktop) .tv3 [data-fav-bar] .fav-b:hover:not([aria-pressed="true"]) { background: color-mix(in srgb, var(--rc) 10%, transparent); }
+html.app-ui:not(.app-desktop) .tv3 [data-fav-bar] .fav-x { border-radius: 10px; }
+html.app-ui:not(.app-desktop) .tv3 [data-fav-bar] .fav-grip, html.app-ui:not(.app-desktop) .tv3 [data-fav-bar] .fav-x { cursor: pointer; }
+html.app-ui:not(.app-desktop) .tv3 [data-fav-bar] .fav-grip { cursor: grab; }
+html.app-ui:not(.app-desktop) .tv3 [data-fav-bar] .fav-b:has(> .mg) > svg:not(.mg) { display: none !important; }
+html.app-ui:not(.app-desktop) .tv3 [data-fav-bar] .fav-b .mg { display: block; width: 28px; height: 28px; }
+
+html.app-ui:not(.app-desktop) .tv3 [data-fav-bar] .fav-grip, html.app-ui:not(.app-desktop) .tv3 [data-fav-bar] .fav-x { height: 44px; }
