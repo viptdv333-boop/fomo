@@ -1,5 +1,14 @@
 #!/bin/bash
 set -euo pipefail
+# Run builds under a cgroup cap even when invoked directly from a shell.
+if [ "${FOMO_DEPLOY_MANAGED:-}" != 1 ]; then
+  exec systemd-run --unit="fomo-deploy-$(date -u +%Y%m%dT%H%M%SZ)" --collect --wait --pipe \
+    --property=MemoryMax=10G --property=MemorySwapMax=0 \
+    /usr/bin/env FOMO_DEPLOY_MANAGED=1 /bin/bash "$(readlink -f "${BASH_SOURCE[0]}")"
+fi
+# Parse before git updates this script so an upgrade cannot replace a live
+# shell's next unread lines with a different deployment implementation.
+main() {
 umask 077
 export PM2_HOME=/root/.pm2
 exec 9>/var/lock/fomo-deploy.lock
@@ -28,6 +37,7 @@ prepare() {
   git diff --binary > "$backup/$name.worktree.diff"
   cp -p .env "$backup/$name.env"
   cp -p tsconfig.json "$backup/$name.tsconfig.json"
+  if [ -f package-lock.json ]; then cp -p package-lock.json "$backup/$name.previous-package-lock.json"; fi
   # Only Next-generated include paths were dirty during preflight. Keep their
   # exact backup and stash before rebasing; uploads and account data stay put.
   if ! git diff --quiet -- tsconfig.json; then
@@ -47,7 +57,6 @@ config=json.loads(p.read_text())
 config['include']=[x for x in config.get('include',[]) if not x.startswith('.next')]
 p.write_text(json.dumps(config,indent=2)+'\n')
 PY
-  if [ -f package-lock.json ] && ! git ls-files --error-unmatch package-lock.json >/dev/null 2>&1; then mv -- package-lock.json "$backup/$name.previous-package-lock.json"; fi
   npm install --ignore-scripts --no-audit --no-fund
   echo "PREPARED $name $target"
 }
@@ -130,3 +139,6 @@ for base in ['/opt/fomo','/opt/fomo-terminal']:
 PY
 echo "DEPLOYED $target"
 df -h /opt
+
+}
+main "$@"
