@@ -13,7 +13,7 @@ function eq(name: string, got: unknown, want: unknown) {
 
 // ---- pure logic ----
 eq("whitelist: settings, indicators, drawings are copied", ["chart_settings", "chart_indicators", "chart_drawings"].map(isMirroredKind), [true, true, true]);
-eq("whitelist: extra watchlists are copied, notification devices stay per site", ["terminal_watchlists", "terminal_notify", "nope"].map(isMirroredKind), [true, false, false]);
+eq("whitelist: extra watchlists are copied, notification devices stay per site", ["terminal_watchlists", "terminal_watchlist_pins", "terminal_notify", "nope"].map(isMirroredKind), [true, true, false, false]);
 eq("whitelist has no duplicates", new Set(MIRRORED_KINDS).size, MIRRORED_KINDS.length);
 eq("newer wins: no local row / older local / equal / newer local", [incomingWins(null, 5), incomingWins(4, 5), incomingWins(5, 5), incomingWins(6, 5)], [true, true, false, false]);
 eq("newerSide", [newerSide(null, null), newerSide(1, null), newerSide(null, 1), newerSide(2, 1), newerSide(1, 2), newerSide(3, 3)], ["same", "a", "b", "a", "b", "same"]);

@@ -22,6 +22,7 @@ export const MIRRORED_KINDS: readonly string[] = [
   "indicator_favorites",
   "terminal_last",
   "terminal_prefs",
+  "terminal_watchlist_pins", // pinned instrument keys, one document per watchlist
   "terminal_watchlists", // the EXTRA watchlists (the main list is a table of its own: op "watchlist")
   "calendar_prefs",
   "global_provider_key",

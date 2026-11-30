@@ -5,6 +5,10 @@ import Link from "next/link";
 import { useT } from "@/lib/i18n/client";
 import { openChannel, type Channel } from "@/lib/chart/account-sync";
 import { useRowReorder } from "@/lib/use-row-reorder";
+import { cleanWatchItems } from "@/lib/chart/watchlist-items";
+import { MAIN_WATCHLIST_KEY as WL_KEY, readMainWatchlist, editMainWatchlist, refreshMainWatchlist } from "@/lib/chart/watchlist-main-sync";
+import { WATCHLIST_CHANGED as WL_EVENT, readWatchlistPins as pinsRead, writeWatchlistPins as pinsWrite, startWatchlistPins, refreshWatchlistPins } from "@/lib/chart/watchlist-pins";
+export { cleanWatchItems } from "@/lib/chart/watchlist-items";
 import RuNews from "@/components/instruments/RuNews";
 import CalendarPanel from "./calendar/CalendarPanel";
 import { panelTabIcon, ui } from "./icons";
@@ -275,7 +279,7 @@ const WatchRow = memo(function WatchRow({
   const sparkUp = spark && spark.length > 1 ? spark[spark.length - 1] >= spark[0] : up;
 
   return (
-    <div className="relative group" data-row-key={rowKey}>
+    <div className="relative group" data-row-key={rowKey} data-wl-pinned={pinned ? "true" : undefined}>
       <button
         onClick={() => onSelect(inst)}
         className={`w-full flex items-center gap-2.5 rounded-xl px-2 py-[9px] text-left cursor-pointer ${selected ? "bg-[var(--tv3-fill)]" : "hover:bg-[var(--tv3-fill3)]"}`}
@@ -354,28 +358,7 @@ const WatchRow = memo(function WatchRow({
   );
 });
 
-const WL_KEY = "fomo-terminal-watchlist-v1";
 const wlKey = (i: { source: string; dataTicker: string }) => `${i.source}:${i.dataTicker}`;
-
-const WL_SYNCED_KEY = "fomo-terminal-watchlist-synced";
-const WL_SOURCES = ["moex", "bybit", "binance", "fmp", "forex", "instaforex", "yahoo", "databento", "twelvedata"];
-
-export function cleanWatchItems(raw: unknown): TerminalInstrument[] {
-  if (!Array.isArray(raw)) return [];
-  const seen = new Set<string>();
-  const out: TerminalInstrument[] = [];
-  for (const i of raw) {
-    if (!i || typeof i.ticker !== "string" || typeof i.dataTicker !== "string" || !WL_SOURCES.includes(i.source)) continue;
-    const key = `${i.source}:${i.dataTicker}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const known = findInstrument(i.source, i.dataTicker);
-    const item: TerminalInstrument = { ticker: i.ticker, name: typeof i.name === "string" ? i.name : i.ticker, source: i.source, dataTicker: i.dataTicker, emoji: known?.emoji ?? (typeof i.emoji === "string" ? i.emoji : ""), ...(i.group ? { group: i.group } : {}), ...(i.unit ? { unit: i.unit } : {}) };
-    if (!known) rememberInstrument(item);
-    out.push(item);
-  }
-  return out;
-}
 
 /* ── extra watchlists ──
    The main list (below) keeps its own storage and endpoint, as before. Any number of EXTRA lists live next to it in one account document
@@ -394,24 +377,6 @@ interface WatchLists {
   lists: WatchList[];
 }
 const EMPTY_LISTS: WatchLists = { active: WLS_MAIN, mainName: "", lists: [] };
-
-/** pinned rows per list: { [listId]: ["source:ticker", ...] }, this device only */
-const PINS_KEY = "fomo-terminal-wl-pins-v1";
-function pinsRead(listId: string): Set<string> {
-  try {
-    const j = JSON.parse(localStorage.getItem(PINS_KEY) || "{}");
-    return new Set(Array.isArray(j?.[listId]) ? j[listId].filter((x: unknown) => typeof x === "string") : []);
-  } catch {
-    return new Set();
-  }
-}
-function pinsWrite(listId: string, set: Set<string>) {
-  try {
-    const j = JSON.parse(localStorage.getItem(PINS_KEY) || "{}");
-    j[listId] = [...set];
-    localStorage.setItem(PINS_KEY, JSON.stringify(j));
-  } catch {}
-}
 
 function parseLists(raw: string | null): WatchLists {
   if (!raw) return EMPTY_LISTS;
@@ -483,131 +448,41 @@ function getListsChannel(): Channel {
  * the terminal, whatever they had collected in the browser is merged into the account list.
  */
 /** Fired after one useWatchlist() instance changed the list: the others (the app terminal page and the side panel) re-read it. */
-const WL_EVENT = "fomo-watchlist-changed";
+
 
 export function useWatchlist() {
   const [items, setItems] = useState<TerminalInstrument[]>([]);
   const [ext, setExt] = useState<WatchLists>(EMPTY_LISTS);
-  const [, setPinTick] = useState(0);
-  const mode = useRef<"unknown" | "guest" | "user">("unknown");
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /** until this moment a refresh must not touch the list: our own push has just gone out */
-  const busyUntil = useRef(0);
-
-  const writeLocal = (list: TerminalInstrument[]) => {
-    try {
-      localStorage.setItem(WL_KEY, JSON.stringify(list));
-    } catch {}
-  };
-  const push = (list: TerminalInstrument[]) => {
-    fetch("/api/terminal/watchlist", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ items: list.map((i) => ({ source: i.source, ticker: i.ticker, dataTicker: i.dataTicker, name: i.name })) }),
-    }).catch(() => {});
-  };
-
   useEffect(() => {
-    let local: TerminalInstrument[] = [];
-    try {
-      local = cleanWatchItems(JSON.parse(localStorage.getItem(WL_KEY) || "[]"));
-    } catch {}
-    setItems(local);
-    setExt(readLists());
-    void getListsChannel().start();
-    const onChanged = () => {
-      try {
-        setItems(cleanWatchItems(JSON.parse(localStorage.getItem(WL_KEY) || "[]")));
-      } catch {}
-      setExt(readLists());
-    };
+    const onChanged = () => { setItems(readMainWatchlist()); setExt(readLists()); };
+    onChanged();
     window.addEventListener(WL_EVENT, onChanged);
-
-    let cancelled = false;
-    let first = true;
-    // Reads the account list. The first time it also merges what a guest collected; every later time (focus, return to the tab,
-    // network back, every 30 s while visible) it ADOPTS the account list when another device changed it — unless this device
-    // has a change on its way out, which must not be overwritten by an older server copy.
-    const pull = async () => {
-      try {
-        const r = await fetch("/api/terminal/watchlist", { cache: "no-store" });
-        if (cancelled) return;
-        if (r.status === 401) {
-          mode.current = "guest";
-          try {
-            localStorage.removeItem(WL_SYNCED_KEY); // what a guest collects is merged on the next sign-in
-          } catch {}
-          return;
-        }
-        if (!r.ok) return;
-        const server = cleanWatchItems((await r.json()).items);
-        mode.current = "user";
-        if (!first && (timer.current || Date.now() < busyUntil.current)) return; // our own change is in flight
-        let cur: TerminalInstrument[] = [];
-        try {
-          cur = cleanWatchItems(JSON.parse(localStorage.getItem(WL_KEY) || "[]"));
-        } catch {}
-        let alreadySynced = false;
-        try {
-          alreadySynced = localStorage.getItem(WL_SYNCED_KEY) === "1";
-        } catch {}
-        // after the first sync the account list is the truth (an item removed on another device must not come back)
-        const have = new Set(server.map((i) => `${i.source}:${i.dataTicker}`));
-        const merged = alreadySynced ? server : [...server, ...cur.filter((i) => !have.has(`${i.source}:${i.dataTicker}`))];
-        first = false;
-        try {
-          localStorage.setItem(WL_SYNCED_KEY, "1");
-        } catch {}
-        if (merged.length !== server.length) {
-          busyUntil.current = Date.now() + 3000;
-          push(merged);
-        }
-        if (merged.map(wlKey).join("|") !== cur.map(wlKey).join("|")) {
-          setItems(merged);
-          writeLocal(merged);
-          try {
-            window.dispatchEvent(new Event(WL_EVENT)); // the other hook instances on this page re-read it
-          } catch {}
-        }
-      } catch {
-        /* offline: keep the local copy */
-      }
-    };
-    void pull();
+    void refreshMainWatchlist();
+    void getListsChannel().start();
     const refreshAll = () => {
       if (document.visibilityState === "hidden") return;
-      void pull();
-      getListsChannel().recheck(true); // the extra lists
+      void refreshMainWatchlist();
+      getListsChannel().recheck(true);
     };
-    const iv = setInterval(refreshAll, 30_000);
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === WL_KEY || event.key === WLS_KEY || event.key?.startsWith("fomo-terminal-wl-pins-v1")) onChanged();
+    };
+    const iv = setInterval(refreshAll, 5000);
+    window.addEventListener("storage", onStorage);
     window.addEventListener("focus", refreshAll);
     window.addEventListener("online", refreshAll);
     document.addEventListener("visibilitychange", refreshAll);
     return () => {
-      cancelled = true;
       clearInterval(iv);
       window.removeEventListener(WL_EVENT, onChanged);
+      window.removeEventListener("storage", onStorage);
       window.removeEventListener("focus", refreshAll);
       window.removeEventListener("online", refreshAll);
       document.removeEventListener("visibilitychange", refreshAll);
     };
   }, []);
 
-  const commit = (next: TerminalInstrument[]) => {
-    setItems(next);
-    writeLocal(next);
-    try {
-      window.dispatchEvent(new Event(WL_EVENT));
-    } catch {}
-    if (mode.current === "user") {
-      if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => {
-        timer.current = null;
-        busyUntil.current = Date.now() + 3000;
-        push(next);
-      }, 400);
-    }
-  };
+  const commit = editMainWatchlist;
   const commitExt = (next: WatchLists) => {
     setExt(next);
     getListsChannel().changed(packLists(next));
@@ -617,6 +492,15 @@ export function useWatchlist() {
   };
   const activeExt = ext.active === WLS_MAIN ? null : ext.lists.find((l) => l.id === ext.active) ?? null;
   const shownItems = activeExt ? activeExt.items : items;
+  const pinListId = activeExt?.id ?? WLS_MAIN;
+  useEffect(() => {
+    void startWatchlistPins(pinListId);
+    const refresh = () => { if (document.visibilityState !== "hidden") refreshWatchlistPins(pinListId); };
+    const iv = setInterval(refresh, 5000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => { clearInterval(iv); window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", refresh); };
+  }, [pinListId]);
   /** the items of the open list changed: main list through its own endpoint, an extra list through the lists document */
   const setActiveItems = (next: TerminalInstrument[]) => {
     if (activeExt) commitExt({ ...ext, lists: ext.lists.map((l) => (l.id === activeExt.id ? { ...l, items: next } : l)) });
@@ -632,7 +516,6 @@ export function useWatchlist() {
       const lid = activeExt ? activeExt.id : WLS_MAIN;
       setActiveItems([]);
       pinsWrite(lid, new Set());
-      setPinTick((n) => n + 1);
     },
     /** drag and drop: the row at `from` goes to position `to` (indexes of the whole open list) */
     move: (from: number, to: number) => {
@@ -683,7 +566,7 @@ export function useWatchlist() {
       commitExt({ ...ext, lists: [...ext.lists, { id, name: clean, items: [inst] }] });
       return id;
     },
-    /** pinned rows of the open list (kept on this device); a pinned row stands at the top of the list */
+    /** Account-synced pins of the open list; pinned rows stand at the top. */
     pinned: (inst: TerminalInstrument) => pinsRead(activeExt ? activeExt.id : WLS_MAIN).has(wlKey(inst)),
     togglePin: (inst: TerminalInstrument) => {
       const lid = activeExt ? activeExt.id : WLS_MAIN;
@@ -695,7 +578,6 @@ export function useWatchlist() {
         setActiveItems([inst, ...shownItems.filter((i) => wlKey(i) !== k)]);
       }
       pinsWrite(lid, set);
-      setPinTick((n) => n + 1);
     },
     /** all lists: the main one first, then the user's own */
     lists: [{ id: WLS_MAIN, name: ext.mainName, count: items.length }, ...ext.lists.map((l) => ({ id: l.id, name: l.name, count: l.items.length }))],

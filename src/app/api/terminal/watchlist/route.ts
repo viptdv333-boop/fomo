@@ -24,7 +24,7 @@ export async function GET() {
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
     select: { source: true, ticker: true, dataTicker: true, name: true },
   });
-  return NextResponse.json({ items: rows }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ items: rows, uid: session.user.id }, { headers: { "Cache-Control": "no-store" } });
 }
 
 // PUT — replace the whole list (the terminal sends its current list after every change).
