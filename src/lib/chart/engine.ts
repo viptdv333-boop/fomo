@@ -3280,6 +3280,11 @@ export class ChartEngine {
     const { x, y } = this.local(e);
     this.pointers.set(e.pointerId, { x, y });
     this.inertiaV = 0;
+    if (e.pointerType === "touch") {
+      this.touchCrosshair = false;
+      this.hover = null;
+      this.invalidateOver();
+    }
 
     if (this.pointers.size === 2) {
       const [a, b] = [...this.pointers.values()];
@@ -3321,7 +3326,6 @@ export class ChartEngine {
     if (kind === "separator") this.drag.paneAbove = this.panes[this.panes.indexOf(pane!) - 1];
 
     if (e.pointerType === "touch") {
-      this.touchCrosshair = false;
       if (this.longPress) clearTimeout(this.longPress);
       this.longPress = setTimeout(() => {
         if (this.drag && !this.drag.moved) {
@@ -3330,7 +3334,8 @@ export class ChartEngine {
             this.onPriceAxisMenu?.({ clientX: e.clientX, clientY: e.clientY, paneId: pane?.id ?? "main", touch: true });
           } else if (region === "plot") {
             this.touchCrosshair = true;
-            this.setHover(x, y, pane);
+            const current = this.pointers.get(e.pointerId);
+            this.setHover(current?.x ?? x, current?.y ?? y, pane);
           }
         }
       }, 380);
@@ -3385,6 +3390,8 @@ export class ChartEngine {
       }
     }
     if (!d) {
+      // Touch inspection is entered by the hold timer, never by an idle touch move.
+      if (e.pointerType === "touch") return;
       const { region, pane } = this.regionAt(x, y);
       this.setCursor(region);
       if (region === "plot" && this.nearBaseline(y)) this.over.style.cursor = "ns-resize";
@@ -3398,7 +3405,9 @@ export class ChartEngine {
 
     const dx = x - d.lastX;
     const dy = y - d.lastY;
-    if (!d.moved && Math.hypot(x - d.startX, y - d.startY) > 3) {
+    // A finger naturally jitters during a hold. Measure its slop in screen pixels.
+    const moveThreshold = e.pointerType === "touch" ? 10 / this.displayScale : 3;
+    if (!d.moved && Math.hypot(x - d.startX, y - d.startY) > moveThreshold) {
       d.moved = true;
       if (this.longPress) clearTimeout(this.longPress);
       this.over.style.cursor = d.kind === "pan" ? "grabbing" : this.over.style.cursor;
@@ -3422,7 +3431,8 @@ export class ChartEngine {
       }
       d.samples.push({ t: performance.now(), x });
       if (d.samples.length > 6) d.samples.shift();
-      this.hover = { x, y, index: Math.round(this.xToIndex(x)), pane: d.pane };
+      // Showing an inspection crosshair during a touch pan makes the two gestures indistinguishable.
+      this.hover = e.pointerType === "touch" ? null : { x, y, index: Math.round(this.xToIndex(x)), pane: d.pane };
       this.invalidate();
     } else if (d.kind === "priceAxis") {
       const pane = d.pane ?? this.panes[0];
