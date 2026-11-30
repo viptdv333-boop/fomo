@@ -9,8 +9,8 @@
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.FomoSwRules = api;
 })(typeof self !== "undefined" ? self : this, function () {
-  // v9: drop old terminal pages and responses cached for the retired market-data provider.
-  var VERSION = "v9";
+  // v10: also discard old quote responses stored before live prices became network-only.
+  var VERSION = "v10";
   var CACHES = {
     static: "fomo-static-" + VERSION,
     pages: "fomo-pages-" + VERSION,

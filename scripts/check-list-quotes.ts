@@ -3,7 +3,7 @@ import {readFileSync} from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
 import {parseQuoteRequests,quoteRequestBatches,LIST_QUOTE_POLL_MS} from "../src/lib/quote-requests";
-import {publishLiveQuote,subscribeLiveQuotes,liveQuoteKey,currentLiveQuote,withLiveQuote,sameListQuote,type ListQuote} from "../src/lib/chart/live-quotes";
+import {publishLiveQuote,subscribeLiveQuotes,liveQuoteKey,currentLiveQuote,withLiveQuote,listQuoteTime,newerListQuote,sameListQuote,type ListQuote} from "../src/lib/chart/live-quotes";
 
 assert.deepEqual(parseQuoteRequests("yahoo:NG=F,yahoo:GC=F,moex:PLD1!,moex:PDZ6,forex:EURUSD,yahoo:^GSPC"),[
   {source:"yahoo",ticker:"NG=F"},{source:"yahoo",ticker:"GC=F"},{source:"moex",ticker:"PLD1!"},{source:"moex",ticker:"PDZ6"},{source:"forex",ticker:"EURUSD"},{source:"yahoo",ticker:"^GSPC"},
@@ -38,7 +38,7 @@ async function main(){
   const ctx=vm.createContext({
     useState:()=>[state,(fn:(p:typeof state)=>typeof state)=>{state=fn(state);}],
     useMemo:(fn:()=>unknown)=>fn(),useEffect:(fn:()=>()=>void)=>{cleanup=fn();},
-    quoteRequestBatches,LIST_QUOTE_POLL_MS,subscribeLiveQuotes,liveQuoteKey,currentLiveQuote,withLiveQuote,sameListQuote,
+    quoteRequestBatches,LIST_QUOTE_POLL_MS,subscribeLiveQuotes,liveQuoteKey,currentLiveQuote,withLiveQuote,listQuoteTime,newerListQuote,sameListQuote,
     qKey:(i:{source:string;dataTicker:string})=>`${i.source}:${i.dataTicker}`,
     AbortController,Date,document:{hidden:false,addEventListener:(k:string,f:()=>void)=>listeners.set(k,f),removeEventListener:(k:string)=>listeners.delete(k)},
     setInterval:(f:()=>void,ms:number)=>{assert.equal(ms,2000);poll=f;return 1;},clearInterval:()=>{},
@@ -77,6 +77,17 @@ async function main(){
   await flush();
   assert.equal(state["moex:PDZ6"].price,102,"a slower REST answer cannot roll back the chart's newer price");
   assert.equal(currentLiveQuote("moex:PDZ6",tickAt+7000),undefined,"REST can resume after a stream outage");
+  // The observed production failure: ISS reports today's SYSTIME with a 15-minute-old trade.
+  // Reproduce a quiet stream beyond the six-second freshness window, not only a busy stream.
+  ctx.currentLiveQuote=()=>undefined;
+  poll();
+  reply(3,{"moex:PDZ6":{price:99,change:4,changePercent:0,time:new Date(tickAt+8000).toISOString(),tradeTime:new Date(tickAt-900000).toISOString(),lagSec:908,delayed:true}});
+  await flush();
+  assert.equal(state["moex:PDZ6"].price,102,"a newer response clock cannot overwrite the latest trade, even after stream freshness expires");
+  poll();
+  reply(4,{"moex:PDZ6":{price:103,change:8,changePercent:0,time:new Date(tickAt+9000).toISOString(),delayed:false}});
+  await flush();
+  assert.equal(state["moex:PDZ6"].price,103,"a genuinely newer REST trade heals the quiet stream");
   cleanup();
   assert.ok(requests[1].signal.aborted,"unmount cancels pending requests");
   assert.equal(listeners.size,0);
@@ -84,7 +95,15 @@ async function main(){
   await flush();
   assert.equal(state["instaforex:XAUUSD"],undefined,"late answers cannot update an unmounted list");
   publishLiveQuote({source:"moex",ticker:"PDZ6",price:105,time:tickAt+1000});
-  assert.equal(state["moex:PDZ6"].price,102,"the live listener is removed too");
+  assert.equal(state["moex:PDZ6"].price,103,"the live listener is removed too");
+
+  const fallback={price:99,change:4,changePercent:0,volume:1,time:new Date(tickAt+8000).toISOString(),tradeTime:new Date(tickAt-900000).toISOString(),lagSec:908};
+  const fallbackContext=vm.createContext({getShareTickers:async()=>new Set(),continuousSymbol:()=>false,resolveMoex:async()=>({secid:"PDZ6",classCode:"SPBFUT"}),resolveUid:async()=>"uid",fillFromTinkoff:async()=>{},issQuote:async()=>fallback});
+  vm.runInContext(declaration("src/lib/quotes.ts","fetchMoex")+'\nglobalThis.load=fetchMoex;',fallbackContext);
+  const delayed=(await (fallbackContext.load as Function)(["PDZ6"],true)).get("PDZ6");
+  assert.equal(delayed.delayed,true,"the batch API must mark the ISS fallback as delayed");
+  assert.equal(delayed.tradeTime,fallback.tradeTime,"the last trade's time must survive the batch API");
+  assert.equal(listQuoteTime(delayed),tickAt-900000);
 
   let fetches=0;
   const aliasContext=vm.createContext({

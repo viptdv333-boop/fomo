@@ -1171,6 +1171,10 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
         engine.upsertCandle(bar);
         liveMemoRef.current = remember(liveMemoRef.current, bar, price, now);
         refCloseRef.current = Number.isFinite(Number(q?.change)) ? price - Number(q.change) : -1;
+        if (q?.delayed !== true) {
+          publishLiveQuote({source,ticker,price,time:at});
+          if (typeof q?.ticker === "string" && q.ticker !== ticker) publishLiveQuote({source,ticker:q.ticker,price,time:at});
+        }
         tabQuoteRef.current(price);
         refreshInd();
       } catch {

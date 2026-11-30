@@ -1,7 +1,7 @@
 /** Accepted prices from the chart's existing trade stream, shared with visible lists. */
 export interface ListQuote {
   price:number;change:number;changePercent:number;volume?:number;time?:string;
-  open?:number;high?:number;low?:number;delayed?:boolean;
+  open?:number;high?:number;low?:number;delayed?:boolean;tradeTime?:string;lagSec?:number;
 }
 export interface LiveQuote { source:string; ticker:string; price:number; time:number }
 const FRESH_MS=6000;
@@ -27,8 +27,23 @@ export function currentLiveQuote(key:string,now=Date.now()):LiveQuote|undefined 
 export function withLiveQuote(base:ListQuote|undefined,tick:LiveQuote):ListQuote {
   const previous=base ? base.price-base.change : 0;
   const change=previous>0 ? tick.price-previous : 0;
-  return {...base,price:tick.price,change,changePercent:previous>0 ? change/previous*100 : 0,time:new Date(tick.time).toISOString(),delayed:false};
+  const time=new Date(tick.time).toISOString();
+  return {...base,price:tick.price,change,changePercent:previous>0 ? change/previous*100 : 0,time,tradeTime:time,lagSec:0,delayed:false};
+}
+/** ISS SYSTIME is the response clock, not the time of its last (delayed) trade. */
+export function listQuoteTime(q:ListQuote):number {
+  const trade=Date.parse(q.tradeTime ?? "");
+  if(Number.isFinite(trade)) return trade;
+  const time=Date.parse(q.time ?? "");
+  return q.delayed ? time-(q.lagSec ?? 900)*1000 : time;
+}
+/** A quiet stream does not make an older trade newer after six seconds. */
+export function newerListQuote(previous:ListQuote|undefined,next:ListQuote):ListQuote {
+  if(!previous) return next;
+  const before=listQuoteTime(previous),after=listQuoteTime(next);
+  if(Number.isFinite(before) && (!Number.isFinite(after) || before>after || (before===after && !previous.delayed && next.delayed))) return previous;
+  return next;
 }
 export function sameListQuote(a:ListQuote|undefined,b:ListQuote):boolean {
-  return !!a && (["price","change","changePercent","volume","time","open","high","low","delayed"] as const).every(k=>a[k]===b[k]);
+  return !!a && (["price","change","changePercent","volume","time","open","high","low","delayed","tradeTime","lagSec"] as const).every(k=>a[k]===b[k]);
 }

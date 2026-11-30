@@ -31,6 +31,8 @@ export interface BatchQuote {
   low?: number;
   /** the feed is delayed (public MOEX ISS for guests, yahoo): the row shows a clock marker */
   delayed?: boolean;
+  tradeTime?: string;
+  lagSec?: number;
 }
 
 import type { QuoteRequest } from "./quote-requests";
@@ -222,7 +224,7 @@ async function fetchMoex(tickers: string[], realtime = true): Promise<Map<string
     await Promise.all(
       missing.slice(i, i + 6).map(async ([ticker, sec]) => {
         const q = await issQuote(sec);
-        if (q) out.set(ticker, { price: q.price, change: q.change, changePercent: q.changePercent, volume: q.volume, time: q.time, open: q.open, high: q.high, low: q.low });
+        if (q) out.set(ticker, { ...q, delayed: true });
       })
     );
   }

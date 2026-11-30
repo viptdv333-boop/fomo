@@ -1,7 +1,7 @@
 "use client";
 
 import { quoteRequestBatches, LIST_QUOTE_POLL_MS } from "@/lib/quote-requests";
-import { currentLiveQuote, liveQuoteKey, sameListQuote, subscribeLiveQuotes, withLiveQuote, type ListQuote } from "@/lib/chart/live-quotes";
+import { currentLiveQuote, liveQuoteKey, listQuoteTime, newerListQuote, sameListQuote, subscribeLiveQuotes, withLiveQuote, type ListQuote } from "@/lib/chart/live-quotes";
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useT } from "@/lib/i18n/client";
@@ -107,7 +107,7 @@ export function useBatchQuotes(instruments: TerminalInstrument[], enabled: boole
       const key=liveQuoteKey(tick);
       if(stopped || document.hidden || !wanted.has(key)) return;
       setQuotes(prev=> {
-        const quote=withLiveQuote(prev[key],tick);
+        const quote=newerListQuote(prev[key],withLiveQuote(prev[key],tick));
         return sameListQuote(prev[key],quote) ? prev : {...prev,[key]:quote};
       });
     });
@@ -129,7 +129,8 @@ export function useBatchQuotes(instruments: TerminalInstrument[], enabled: boole
             if(!wanted.has(key) || !base || !Number.isFinite(base.price) || base.price<=0) continue;
             const tick=currentLiveQuote(key);
             // A delayed HTTP response must not move the list back behind the chart.
-            const quote=tick && !(Date.parse(base.time ?? "")>tick.time) ? withLiveQuote(base,tick) : base;
+            const candidate=tick && !(listQuoteTime(base)>tick.time) ? withLiveQuote(base,tick) : base;
+            const quote=newerListQuote(prev[key],candidate);
             if(!sameListQuote(prev[key],quote)) {next[key]=quote;changed=true;}
           }
           return changed ? next : prev;
