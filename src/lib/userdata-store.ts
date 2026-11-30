@@ -1,4 +1,5 @@
 import { prisma } from "./prisma";
+import { emitUserDataChanged } from "./userdata-events";
 
 /**
  * Per-user JSON blobs of the terminal (TerminalUserData): the limits and the write path shared by the user's own API
@@ -33,5 +34,6 @@ export async function upsertUserData(db: UserDataDb, userId: string, kind: strin
     create: { userId, kind, key, data: data as object, ...(at ? { createdAt: at, updatedAt: at } : {}) },
     update: { data: data as object, ...(at ? { updatedAt: at } : {}) },
   });
+  if (kind === "chart_drawings") emitUserDataChanged(userId, kind, key);
   return "ok";
 }

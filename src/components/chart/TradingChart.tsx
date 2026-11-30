@@ -66,6 +66,8 @@ import { fetchSecondsPage } from "@/lib/chart/seconds-history-client";
 import { SecondsAgg, type SecReason } from "@/lib/moex-seconds";
 import { setMoexSeconds } from "@/lib/chart/timeframes";
 import { openChannel, type Channel } from "@/lib/chart/account-sync";
+import { listenDrawingSync } from "@/lib/chart/drawing-sync-events";
+import { getSocket } from "@/lib/socket";
 import { KIND_DRAWINGS, KIND_INDICATORS, KIND_PREFS, drawingsKey as drawingsAccountKey, fitDrawings, isEmptyDrawings, isEmptyIndicators, paneKey } from "@/lib/chart/sync-logic";
 import { cleanCandles } from "@/lib/chart/candles";
 import { gateQuote, isIntraday, keepLive, liveTarget, mergeQuote, onChartGrid, quoteDelayed, quoteMoment, remember, retryDelayMs, secondsBasis, type LiveMemo } from "@/lib/chart/live-bar";
@@ -737,12 +739,13 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
   /* drawings are saved per symbol */
   useEffect(() => {
     const key = drawingsKey(source, ticker);
+    const accountKey = drawingsAccountKey(source, ticker);
     let timer: ReturnType<typeof setTimeout> | undefined;
     let armed = false;
     // the drawings of this symbol follow the account (the newest 200 symbols are kept there)
     const chan = openChannel({
       kind: KIND_DRAWINGS,
-      key: drawingsAccountKey(source, ticker),
+      key: accountKey,
       lsKey: key,
       current: () => drawings.serialize(),
       apply: (json) => drawings.restore(json),
@@ -759,6 +762,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
     const onHide = () => flush(true);
     drawings.restore(lsGet(key));
     void chan.start();
+    const stopLiveSync = sessionUserId && accountKey ? listenDrawingSync(getSocket(sessionUserId), chan, accountKey) : () => {};
     const unsub = drawings.subscribe(() => {
       if (!armed) return;
       clearTimeout(timer);
@@ -772,10 +776,11 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
     return () => {
       window.removeEventListener("pagehide", onHide);
       flush(false);
+      stopLiveSync();
       chan.dispose();
       unsub();
     };
-  }, [source, ticker, drawings]);
+  }, [source, ticker, drawings, sessionUserId]);
 
   /* options that do not need a reload */
   useEffect(() => {

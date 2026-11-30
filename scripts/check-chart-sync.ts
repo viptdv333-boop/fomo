@@ -118,6 +118,16 @@ async function main() {
   eq(L.paneKey("bad key!"), null, "unsafe pane id: not synced");
   eq(L.drawingsKey("moex", "SBER"), "moex:SBER", "drawings key = source:ticker");
   eq(L.drawingsKey("bybit", "BTCUSDT"), "bybit:BTCUSDT", "drawings key (crypto)");
+  const { ALL_INSTRUMENTS } = await import("../src/lib/terminal-data");
+  for (const instrument of ALL_INSTRUMENTS) {
+    eq(L.drawingsKey(instrument.source, instrument.dataTicker), `${instrument.source}:${instrument.dataTicker}`, `catalogue drawing key: ${instrument.source}:${instrument.dataTicker}`);
+  }
+  for (const ticker of ["COCOA1!", "COCOA2!", "NG1!", "NG2!", "PLD1!", "SILV1!", "BR1!", "Si1!", "RTS1!", "NASD1!"]) {
+    eq(L.drawingsKey("moex", ticker), `moex:${ticker}`, `continuous futures retain !: ${ticker}`);
+  }
+  for (const [source, ticker] of [["yahoo", "NG=F"], ["yahoo", "^GSPC"], ["forex", "EUR/USD"]]) {
+    eq(L.drawingsKey(source, ticker), `${source}:${ticker}`, `provider symbol punctuation: ${ticker}`);
+  }
   eq(L.drawingsKey("moex", "A".repeat(200)), null, "a key over 110 chars is not synced");
   eq(L.drawingsKey("moex", "A B"), null, "a ticker with a space is not synced");
   ok(`${"x".repeat(7)}:${"A".repeat(110 - 8)}`.length <= 120, "keys stay within the route's 120 chars");

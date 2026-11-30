@@ -22,6 +22,9 @@ export const RECHECK_MS = 60_000;
 /* ───────────── key mapping (1:1 with the local storage ids) ───────────── */
 
 const ACCOUNT_KEY_RE = /^[A-Za-z0-9_.:-]{1,110}$/;
+// Symbol keys are opaque userdata identifiers, not filesystem paths. Include
+// continuous futures (!), Yahoo futures (=), indices (^) and FX pairs (/).
+const DRAWING_KEY_RE = /^[A-Za-z0-9_.:!^=+/-]{1,110}$/;
 
 /** Pane id: the main chart is "main", the panes of a multi-chart grid are their storageId ("p1" ...). */
 export function paneKey(storageId?: string): string | null {
@@ -32,7 +35,7 @@ export function paneKey(storageId?: string): string | null {
 /** `<source>:<ticker>`, the same pair that suffixes the local `fomo-chart-drawings:` key. */
 export function drawingsKey(source: string, ticker: string): string | null {
   const k = `${source}:${ticker}`;
-  return ACCOUNT_KEY_RE.test(k) ? k : null;
+  return DRAWING_KEY_RE.test(k) ? k : null;
 }
 
 /* ───────────── envelope ───────────── */

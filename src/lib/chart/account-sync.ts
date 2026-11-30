@@ -287,6 +287,8 @@ export function openChannel(o: ChannelOpts): Channel {
   let baseline = "";
   let disposed = false;
   let lastCheck = 0;
+  let checking: Promise<void> | null = null;
+  let checkAgain = false;
 
   const readRaw = () => {
     const v = lsGet(o.lsKey);
@@ -325,8 +327,9 @@ export function openChannel(o: ChannelOpts): Channel {
       return;
     }
     if (action === "pull" && remote) {
-      // an unstamped (older version) non-empty copy that is about to be replaced: keep one backup of it
-      if (raw !== null && meta.at === 0 && !foreign && !local.empty) lsSet(BACKUP_PREFIX + o.lsKey, raw);
+      // Keep a divergent local drawing/state before accepting another device's
+      // newer copy, including stamped copies previously blocked by symbol keys.
+      if (raw !== null && !foreign && !local.empty) lsSet(BACKUP_PREFIX + o.lsKey, raw);
       lsSet(o.lsKey, remote.json);
       writeMeta(o.lsKey, { at: remote.at, uid });
       o.apply(remote.json);
@@ -343,10 +346,28 @@ export function openChannel(o: ChannelOpts): Channel {
     if (raw !== null && (meta.uid !== uid || (same && remote && remote.at > meta.at))) writeMeta(o.lsKey, { at: same && remote ? Math.max(meta.at, remote.at) : meta.at, uid });
   }
 
+  function check(): Promise<void> {
+    if (disposed) return Promise.resolve();
+    if (checking) {
+      checkAgain = true;
+      return checking;
+    }
+    checking = reconcile().catch(() => {}).finally(() => {
+      checking = null;
+      // An edit notification can arrive while an older GET is in flight.
+      // Read again after it settles instead of losing the newer revision.
+      if (checkAgain && !disposed) {
+        checkAgain = false;
+        void check();
+      }
+    });
+    return checking;
+  }
+
   const self = {
     recheck(force?: boolean) {
       if (disposed || (!force && !recheckDue(Date.now(), lastCheck, timing.recheck))) return;
-      void reconcile();
+      void check();
     },
   };
   channels.add(self);
@@ -354,7 +375,7 @@ export function openChannel(o: ChannelOpts): Channel {
   return {
     start() {
       baseline = o.current();
-      return reconcile().catch(() => {});
+      return check();
     },
     changed(json, immediate) {
       if (json === baseline) return;
