@@ -62,6 +62,7 @@ import { aggregateCandles, formatInterval, intervalPlan, isSecondsInterval, isVa
 import { BybitTradeStream, foldTrades, type StreamState } from "@/lib/chart/seconds-feed";
 import { BinanceTradeStream } from "@/lib/chart/binance-stream";
 import { MoexSecondsFeed, useMoexSeconds } from "@/lib/chart/moex-seconds-client";
+import { fetchSecondsPage } from "@/lib/chart/seconds-history-client";
 import { SecondsAgg, type SecReason } from "@/lib/moex-seconds";
 import { setMoexSeconds } from "@/lib/chart/timeframes";
 import { openChannel, type Channel } from "@/lib/chart/account-sync";
@@ -194,6 +195,10 @@ interface FxInfo {
 }
 
 async function fetchCandles(source: string, ticker: string, interval: string, limit: number, to?: number, adjusted = false) {
+  if (source === "moex" && isSecondsInterval(interval)) {
+    const page = await fetchSecondsPage(ticker, interval, limit, to, undefined, adjusted);
+    return { candles: page.candles, tzMin: 0, delayed: undefined, fx: undefined, err: undefined, historyExhausted: page.exhausted, historyState: page.state };
+  }
   let url = `/api/klines?source=${source}&ticker=${encodeURIComponent(ticker)}&interval=${interval}&limit=${limit}`;
   if (source === "moex" && ngContinuousRank(ticker)) url += `&backadjust=${adjusted ? 1 : 0}`;
   if (to) url += `&to=${to}`;
@@ -222,7 +227,8 @@ async function fetchCandles(source: string, ticker: string, interval: string, li
 async function fetchBars(source: string, ticker: string, interval: string, limit: number, to?: number, adjusted = false) {
   const plan = intervalPlan(interval, source);
   // second bars have no history: nothing to ask the server for, they are built live from the trade stream (seconds-feed.ts)
-  if (plan.live) return { candles: [] as Candle[], tzMin: 0, delayed: undefined as boolean | undefined, fx: undefined as FxInfo | undefined, err: undefined as ProviderError | undefined };
+  if (plan.live && source !== "moex") return { candles: [] as Candle[], tzMin: 0, delayed: undefined as boolean | undefined, fx: undefined as FxInfo | undefined, err: undefined as ProviderError | undefined };
+  if (plan.live) return fetchCandles(source, ticker, interval, limit, to, adjusted);
   if (plan.ratio === 1) return fetchCandles(source, ticker, plan.base, limit, to, adjusted);
   const r = await fetchCandles(source, ticker, plan.base, Math.min(limit * plan.ratio, 3000), to, adjusted);
   return { candles: aggregateCandles(r.candles, plan.ms), tzMin: r.tzMin, delayed: r.delayed, fx: r.fx, err: r.err, resolved: r.resolved };
@@ -917,8 +923,14 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
       if (!first) return -1;
       loadingHistory.current = true;
       try {
-        const { candles } = await fetchBars(source, ticker, iv, 500, first.t - 1, adjusted);
+        const page = await fetchBars(source, ticker, iv, 500, first.t - 1, adjusted);
+        const { candles } = page;
         if (cancelled || gen !== genRef.current) return -1;
+        if (source === "moex" && isSecondsInterval(iv)) {
+          const seconds = page as BarsResult;
+          if (seconds.historyState !== "ready") setSecMsg("chart.sec.historyUnavailable");
+          if (!candles.length && !seconds.historyExhausted) return -1;
+        }
         if (quiet) {
           const older = candles.filter((c) => c.t < first.t);
           if (older.length === 0) {
@@ -994,7 +1006,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
       const resume = sleepingBars.current;
       const resumed = !dataKeyRef.current && resume?.key === `${source}|${ticker}|${iv}|${adjusted}|${continuous ? chainDay : ""}`;
       if (resumed) apply({ ...resume.res, candles: resume.res.candles.slice() }, resume.stored);
-      // seconds: no history anywhere (no stored bars, no server): the series starts empty and the trade stream below fills it from now on
+      // Seconds start with the stream snapshot; its handler then prepends persistent history.
       if (isSecondsInterval(iv)) {
         if (!resumed) apply({ candles: [], tzMin: 0, delayed: undefined, fx: undefined, err: undefined }, null);
         setEmpty(false);
@@ -1438,6 +1450,8 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
     const periodMs = secondsIntervalMs(iv);
     const dataKey = `${source}|${ticker}|${iv}|${adjusted}|${continuous ? chainDay : ""}`;
     const agg = new SecondsAgg(periodMs, secondsBasis(source).offsetMs);
+    const archiveAbort = new AbortController();
+    let archiveLoading = false;
     let stopped = false;
     let lastRefresh = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -1463,6 +1477,27 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
       if (engine && dataKeyRef.current === dataKey) return fn(engine);
       if (tries < 40) waitTimer = setTimeout(() => whenReady(fn, tries + 1), 150);
     };
+    const loadArchive = (engine: ChartEngine) => {
+      if (archiveLoading) return;
+      archiveLoading = true;
+      const first = engine.getCandles()[0];
+      void fetchSecondsPage(ticker, iv, 600, first ? first.t - 1 : undefined, archiveAbort.signal, adjusted).then((page) => {
+        if (stopped || dataKeyRef.current !== dataKey) return;
+        const before = engine.getCandles()[0];
+        const older = page.candles.filter((b) => !before || b.t < before.t);
+        if (older.length) {
+          if (!before) engine.setData(older); else engine.prependCandles(older);
+          setEmpty(false);
+          setSecBars(true);
+          setSecMsg(null);
+          setDataVersion((v) => v + 1);
+          refreshInd();
+        }
+        if (page.state !== "ready") setSecMsg("chart.sec.historyUnavailable");
+      }).catch((e) => {
+        if (!stopped && e?.name !== "AbortError") setSecMsg("chart.sec.historyUnavailable");
+      }).finally(() => { archiveLoading = false; });
+    };
     const feed = new MoexSecondsFeed(ticker, sessionUserId, {
       onSnapshot: (snap) =>
         whenReady((engine) => {
@@ -1472,9 +1507,11 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
           if (cs.length === 0) {
             if (bars.length > 0) engine.setData(bars);
           } else {
-            // a re-subscription after a reconnect: only the recent bars can have changed, the view stays where the person left it
-            const from = cs[cs.length - 1].t - 20 * periodMs;
-            for (const b of bars) if (b.t >= from) engine.seedCandle(b);
+            // The archive can finish BEFORE the first live snapshot. Merge the WHOLE
+            // snapshot, including missing middle bars; seedCandle only updates the tail.
+            const merged = new Map(cs.map((b) => [b.t, b]));
+            for (const b of bars) merged.set(b.t, b);
+            engine.setData([...merged.values()].sort((a, b) => a.t - b.t), true);
           }
           setSecMsg(bars.length > 0 || engine.getCandles().length > 0 ? null : "chart.sec.none");
           if (bars.length > 0) {
@@ -1483,6 +1520,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
             setDataVersion((v) => v + 1);
           }
           refreshInd();
+          loadArchive(engine);
         }),
       onBars: (wire) =>
         whenReady((engine) => {
@@ -1510,8 +1548,10 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
       },
     });
     feed.start();
+    whenReady(loadArchive);
     return () => {
       stopped = true;
+      archiveAbort.abort();
       feed.stop();
       clearTimeout(timer);
       clearTimeout(waitTimer);

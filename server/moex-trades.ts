@@ -23,6 +23,7 @@ import type { Server as SocketIOServer, Socket } from "socket.io";
 import WebSocket from "ws";
 import { ruCaFetch, ruCaWsOptions } from "../src/lib/algopack-tls";
 import { resolveMoex } from "../src/lib/moex-resolve";
+import { secondsArchive } from "../src/lib/seconds-archive";
 import {
   SecondBook,
   WINDOW_MS,
@@ -81,6 +82,9 @@ interface Inst {
   flushTimer: ReturnType<typeof setTimeout> | null;
   dropTimer: ReturnType<typeof setTimeout> | null;
   lastTrim: number;
+  archiveTo: number;
+  archiveLive: boolean;
+  archiveTimer: ReturnType<typeof setInterval> | null;
 }
 
 const roomOf = (key: string) => `sec_${key}`;
@@ -155,6 +159,13 @@ class MoexSeconds {
     // Quote-only subscriptions share the exchange stream, without loading an hour of tape.
     if (!inst.history) {
       inst.history = true;
+      // Quote-only mode retains seconds but only recent trade dedup keys. Replaying
+      // an hour into that book would count older quote trades twice, including on disk.
+      inst.book = new SecondBook();
+      inst.dirty.clear();
+      inst.ok = false;
+      inst.since = inst.archiveTo = 0;
+      inst.archiveLive = false;
       inst.ready = this.load(inst).catch(() => false);
     }
     if (inst.dropTimer) {
@@ -271,6 +282,8 @@ class MoexSeconds {
     if (inst.subs.size > 0 || inst.quoteSubs.size > 0) return;
     if (inst.flushTimer) clearTimeout(inst.flushTimer);
     if (inst.dropTimer) clearTimeout(inst.dropTimer);
+    if (inst.archiveTimer) clearInterval(inst.archiveTimer);
+    void this.persist(inst);
     inst.flushTimer = inst.dropTimer = null;
     if (this.insts.get(inst.key) === inst) this.insts.delete(inst.key);
     this.syncStream();
@@ -303,8 +316,13 @@ class MoexSeconds {
       flushTimer: null,
       dropTimer: null,
       lastTrim: 0,
+      archiveTo: 0,
+      archiveLive: false,
+      archiveTimer: null,
     };
     this.insts.set(key, inst);
+    inst.archiveTimer = setInterval(() => { void this.persist(inst); }, 5000);
+    inst.archiveTimer.unref?.();
     inst.ready = (history ? this.load(inst) : Promise.resolve(true)).catch(() => {
       inst.why = "error";
       return false;
@@ -312,6 +330,7 @@ class MoexSeconds {
     void inst.ready.then((ok) => {
       // a failed instrument is not kept: the next viewer tries again (the global back-off protects the API)
       if (!ok && inst.quoteSubs.size === 0 && this.insts.get(key) === inst) {
+        if (inst.archiveTimer) clearInterval(inst.archiveTimer);
         this.insts.delete(key);
         this.syncStream();
       }
@@ -360,7 +379,22 @@ class MoexSeconds {
     inst.since = since;
     inst.book.trim(Date.now());
     inst.ok = true;
+    await this.persist(inst);
     return true;
+  }
+
+  /** The hour is only the HOT memory window. Completed seconds live on disk indefinitely.
+   * Revisit the last 20 s for out-of-order trades; cumulative rows replace, never add volume twice. */
+  private async persist(inst: Inst) {
+    if (!inst.history || !inst.ok || !inst.since) return;
+    const to = Math.floor(Math.min(Date.now() - 2000, inst.live && inst.archiveLive && !inst.filling ? Date.now() : inst.completeTo) / 1000) * 1000;
+    const from = Math.max(inst.since, inst.archiveTo ? inst.archiveTo - 20000 : inst.since);
+    if (to <= from) return;
+    const bars = inst.book.wire().filter((w) => w[0] >= from && w[0] < to);
+    try {
+      await secondsArchive.put(`moex_${inst.key}`, bars, from, to);
+      inst.archiveTo = Math.max(inst.archiveTo, to);
+    } catch { this.log("seconds archive write failed; will retry"); }
   }
 
   /** One GetLastTrades call for [from, to] into the book. `emit`: the changed seconds go to the viewers. false = the call failed. */
@@ -398,7 +432,15 @@ class MoexSeconds {
         inst.fillAgain = false;
         const now = Date.now();
         const from = Math.max(now - WINDOW_MS + 5000, inst.completeTo - 5000);
-        if (await this.fetchTrades(inst, from, now, true)) inst.completeTo = now;
+        if (await this.fetchTrades(inst, from, now, true)) {
+          // An outage longer than the broker's hour cannot be certified as an empty span.
+          if (from > inst.completeTo) {
+            inst.since = Math.max(inst.since, windowSince(from));
+            inst.archiveTo = Math.max(inst.archiveTo, inst.since + 20000);
+          }
+          inst.completeTo = now;
+          inst.archiveLive = true;
+        }
       } while (inst.fillAgain && this.insts.has(inst.key));
     } finally {
       inst.filling = false;
@@ -626,6 +668,7 @@ class MoexSeconds {
     for (const inst of this.insts.values()) {
       if (inst.live) inst.completeTo = Math.max(inst.completeTo, this.lastMsgAt);
       inst.live = false;
+      inst.archiveLive = false;
     }
     const ws = this.ws;
     this.ws = null;

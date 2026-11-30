@@ -4,6 +4,11 @@
    and the refusals (kill switch, no token, quota, index).
    Run: npx tsx scripts/check-moex-trades-service.ts   (exit code 1 on a failed assertion) */
 import { WebSocketServer, type WebSocket as WsConn } from "ws";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+const archiveDir = mkdtempSync(join(tmpdir(), "fomo-seconds-service-"));
+process.env.SECONDS_ARCHIVE_DIR = archiveDir;
 
 export {}; // a module: the other check scripts declare the same top-level names
 
@@ -87,10 +92,14 @@ wss.on("connection", (c, req) => {
 
 /* ── fake socket.io ── */
 const emitted: { room: string; event: string; payload: any }[] = [];
-const io: any = { to: (room: string) => ({ emit: (event: string, payload: any) => emitted.push({ room, event, payload }) }) };
+const target = (rooms: string[]): any => ({
+  to: (room: string) => target([...rooms, room]),
+  emit: (event: string, payload: any) => { for (const room of new Set(rooms)) emitted.push({ room, event, payload }); },
+});
+const io: any = { to: (room: string) => target([room]) };
 const mkSocket = (id: string): any => {
   const rooms = new Set<string>();
-  return { id, rooms, join: async (r: string) => void rooms.add(r), leave: async (r: string) => void rooms.delete(r) };
+  return { id, rooms, connected: true, join: async (r: string) => void rooms.add(r), leave: async (r: string) => void rooms.delete(r) };
 };
 
 async function main() {
@@ -98,10 +107,20 @@ async function main() {
   moexSeconds.attach(io);
   const A = mkSocket("A");
   const B = mkSocket("B");
+  const Q = mkSocket("quote-only");
+  await moexSeconds.watchQuotes(Q, ["SBER"]);
+  for (let i = 0; i < 30 && (!wsConn || !wsMessages.length); i++) await sleep(100);
+  const oldTrade = tape(Date.now() - 120000, Date.now() - 118000)[0];
+  wsConn!.send(JSON.stringify({ trade: oldTrade }));
+  wsConn!.send(JSON.stringify({ trade: tradeJson(Date.now() - 1000, 251, 1) }));
+  await sleep(300);
 
   // 1. first viewer: the history (4 chunks of 15 minutes), the stream, the snapshot
   const t0 = Date.now();
   const snap: any = await moexSeconds.subscribe(A, "SBER");
+  const oldSecond = Math.floor(Date.parse(oldTrade.time) / 1000) * 1000;
+  eq("quote-only upgrade does not double old trades when loading history", snap.bars.find((b: number[]) => b[0] === oldSecond)?.[5], Number(oldTrade.quantity) * 10);
+  await moexSeconds.watchQuotes(Q, []);
   eq("snapshot is ok, key SBER_TQBR", [snap.ok, snap.key], [true, "SBER_TQBR"]);
   const hist = calls.filter((c) => c.endpoint === "MarketDataService/GetLastTrades");
   eq("history: four 15-minute chunks, newest first, by instrument uid, exchange trades", [hist.length >= 4, hist[0].body.instrumentId, hist[0].body.tradeSource], [true, "uid-sber", "TRADE_SOURCE_EXCHANGE"]);
@@ -112,12 +131,16 @@ async function main() {
   eq("about an hour of 1-second bars (a trade every 2 s -> ~1800 traded seconds), ascending, volume in shares (lot 10)", [snap.bars.length > 1700 && snap.bars.length < 1900, snap.bars.every((b: number[], i: number, a: number[][]) => i === 0 || a[i - 1][0] < b[0]), snap.bars.every((b: number[]) => b[5] % 10 === 0 && b[5] > 0)], [true, true, true]);
   eq("since is the first whole second of the window (~1 h before now)", [snap.since > Date.now() - 3_600_000 - 1000, snap.since < Date.now() - 3_590_000 + 1000, snap.since % 1000], [true, true, 0]);
   eq("the bars start no earlier than since", snap.bars[0][0] >= snap.since, true);
+  const { SecondsArchive } = await import("../src/lib/seconds-archive");
+  const persisted = await new SecondsArchive(archiveDir).page("moex_SBER_TQBR", 1000, Date.now() + 3 * 3600000, 5000);
+  eq("a fresh archive reader sees the complete broker snapshot on disk", persisted.length > 1700, true);
   for (let i = 0; i < 50 && wsMessages.length === 0; i++) await sleep(100);
   eq("subscribed to the instrument on the stream, JSON subprotocol, bearer header", [wsMessages[0]?.subscribeTradesRequest?.instruments, wsProtocol, wsHeaders.authorization], [[{ instrumentId: "uid-sber" }], "json", "Bearer test-token-not-real"]);
   eq("A joined the room", [...A.rooms], ["sec_SBER_TQBR"]);
 
   // 2. live: a stream trade reaches the room within the flush interval, as a cumulative 1-second bar
-  const now = Math.floor(Date.now() / 1000) * 1000;
+  // A separate second avoids colliding with the synthetic history trade at xx:xx:xx.300.
+  const now = Math.floor(Date.now() / 1000) * 1000 + 1000;
   emitted.length = 0;
   wsConn!.send(JSON.stringify({ trade: { figi: "FIGI", direction: "TRADE_DIRECTION_BUY", price: { units: "300", nano: 500000000 }, quantity: "2", time: new Date(now + 100).toISOString().replace("Z", "777Z"), instrumentUid: "uid-sber" } }));
   wsConn!.send(JSON.stringify({ trade: { figi: "FIGI", direction: "TRADE_DIRECTION_SELL", price: { units: "301", nano: 0 }, quantity: "1", time: new Date(now + 200).toISOString().replace("Z", "778Z"), instrumentUid: "uid-sber" } }));
@@ -200,5 +223,6 @@ main()
   })
   .finally(() => {
     console.log(fails ? `\n${fails} check(s) FAILED` : "\nall moex-trades service checks passed");
+    rmSync(archiveDir, { recursive: true, force: true });
     process.exit(fails ? 1 : 0);
   });
