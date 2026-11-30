@@ -556,8 +556,9 @@ html.dark .tvmac [data-tv="tools"] [data-rk="eye"] { --rc: #a78bc9; }
     height: 30px;
   }
 }
-/* design look of the rail tiles: the chosen tool is a tinted tile with a ring */
-.tvmac :is([data-tv="tools"], [data-tv="sidetabs"]) .tv3-rbtn {
+/* MacGlyph tools supply their own colors. The favorites star uses currentColor
+   in both states, so keep its rail color visible when the palette is hidden. */
+.tvmac :is([data-tv="tools"], [data-tv="sidetabs"]) .tv3-rbtn:not([data-rk="favorites"]) {
   color: transparent;
 }
 
