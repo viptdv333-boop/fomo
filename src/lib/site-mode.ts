@@ -192,6 +192,7 @@ const TERMINAL_API_PREFIX = [
   "orderbook",
   "orderflow",
   "moex-seconds", // second candles of MOEX instruments: availability (the feed itself is on the socket)
+  "seconds-history", // persistent seconds and backwards trade-history pagination
   "algopack",
   "futures", // the risk calculator's contract specs (live MOEX ISS, no database): /api/futures/spec
   "news",

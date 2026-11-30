@@ -113,6 +113,7 @@ const API_CLOSED = [
 eq("pages: every example is open on the terminal site", PAGES_OPEN.filter((p) => !routeAllowed("terminal", p, false)), []);
 eq("pages: every example is closed on the terminal site", PAGES_CLOSED.filter((p) => routeAllowed("terminal", p, false)), []);
 eq("api: every example is open on the terminal site", API_OPEN.filter((p) => !routeAllowed("terminal", p, true)), []);
+eq("seconds history is available on the terminal host", routeAllowed("terminal", "/api/seconds-history?ticker=PLD1%21&interval=5s", true), true);
 eq("api: every example is closed on the terminal site", API_CLOSED.filter((p) => routeAllowed("terminal", p, true)), []);
 eq("api: the path alone decides (isApi flag false, /api prefix)", [routeAllowed("terminal", "/api/ideas", false), routeAllowed("terminal", "/api/klines", false)], [false, true]);
 eq("main site: everything is allowed", [...PAGES_CLOSED, ...API_CLOSED, "/feed"].filter((p) => !routeAllowed("main", p, p.startsWith("/api"))), []);
