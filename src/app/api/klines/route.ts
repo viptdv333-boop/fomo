@@ -568,8 +568,12 @@ async function handle(request: NextRequest) {
     const ac = await autoContinuousSymbol(ticker);
     if (ac) ticker = ac;
   }
-  // second candles have no history anywhere: the chart builds them live in the browser (seconds-feed.ts), never from this API
+  // MOEX seconds use persistent trade history (also available directly for scroll-back clients).
   if (isSecondsInterval(interval)) {
+    if (source === "moex") {
+      const { GET } = await import("../seconds-history/route");
+      return GET(request);
+    }
     return NextResponse.json({ error: "seconds-unsupported", detail: "no upstream serves second candles" }, { status: 400, headers: { "Cache-Control": "no-store" } });
   }
   // what the source serves itself (timeframes.ts): the chart asks for these and merges the rest on the client. Anything else used to fall back

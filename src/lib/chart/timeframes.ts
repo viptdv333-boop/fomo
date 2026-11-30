@@ -13,8 +13,9 @@
                   FX  as the data layer delivers (UTC epoch, the first bar of the UTC day).
      live       seconds: no upstream serves second candles, they are folded from trades and never faked from minute bars:
                   Bybit   in the browser from the public trade stream, from the moment the chart is opened (no history);
-                  MOEX    the T-Invest tape of trades, folded on the server (server/moex-trades.ts): the last hour as history, then live over the
-                          socket. Offered only when the server says so (`setMoexSeconds`, from /api/moex-seconds: token present, MOEX_SECONDS not 0, signed in). */
+                  MOEX    T-Invest supplies the hot hour and live socket. Completed seconds are archived on disk, and /api/seconds-history
+                          pages backwards from real ISS trades / the archive, with no retention cutoff. An unavailable upstream page is
+                          reported explicitly, never synthesized from minutes. Offered only when /api/moex-seconds authorizes the viewer. */
 
 export type TfGroup = "s" | "m" | "h" | "d";
 export type TfLocale = "ru" | "en" | "cn";

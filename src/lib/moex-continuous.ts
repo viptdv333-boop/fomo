@@ -122,7 +122,7 @@ async function fetchNgBars(secid: string, interval: number, from: string, till: 
 // Tiny immutable roll differences only, not entire minute histories. Public daily closes are sufficient.
 const deltas = new Map<string, { at: number; value: number }>();
 const deltaPending = new Map<string, Promise<number>>();
-async function getDelta(oldId: string, newId: string, expiry: string): Promise<number> {
+export async function getDelta(oldId: string, newId: string, expiry: string): Promise<number> {
   const key = `${oldId}|${newId}|${expiry}`;
   const hit = deltas.get(key);
   if (hit && Date.now() - hit.at < 86400000) return hit.value;

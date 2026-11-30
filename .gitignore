@@ -57,3 +57,6 @@ package-lock.json
 # Windows desktop app (desktop/): dependencies and build output
 /desktop/node_modules/
 /desktop/dist/
+
+# Persistent market history belongs to the server data volume, never Git.
+/.data/seconds/
