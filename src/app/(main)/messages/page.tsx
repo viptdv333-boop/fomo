@@ -139,6 +139,9 @@ function MessagesPage() {
     searchParams.get("conversation")
   );
   const [messages, setMessages] = useState<Message[]>([]);
+  const [inFlight, setInFlight] = useState<{ convId: string; message: Message; known: Set<string> } | null>(null);
+  const messageVersion = useRef(0);
+  const activeConvRef = useRef(activeConvId); activeConvRef.current = activeConvId;
   // offline outbox: my unsent messages of the open conversation, drawn after the server's list
   const outboxTarget = activeConvId ? `dm:${activeConvId}` : null;
   const queued = useOutboxItems(outboxTarget, new Set(messages.map((m) => m.id)));
@@ -327,10 +330,11 @@ function MessagesPage() {
   }
 
   async function loadMessages(convId: string) {
+    const version = messageVersion.current;
     const res = await fetch(`/api/messages/conversations/${convId}/messages`);
     if (res.ok) {
       const data = await res.json();
-      setMessages(data.messages);
+      if (activeConvRef.current === convId && messageVersion.current === version) setMessages(data.messages);
       // the server marks the conversation read when it is fetched: refresh the header badge
       window.dispatchEvent(new Event("fomo:unread-changed"));
     }
@@ -360,25 +364,32 @@ function MessagesPage() {
     }
     if ((!newText.trim() && !pendingAttachment) || !activeConvId || sending || uploading) return;
     setSending(true);
-    // offline outbox: sent now, or kept (IndexedDB) and sent when the network is back, once
+    const convId = activeConvId;
+    const draft = { text: newText, file: pendingAttachment, replyTo };
     const file = pendingAttachment ? { fileUrl: pendingAttachment.url, fileName: pendingAttachment.name, fileType: pendingAttachment.fileType || "document" } : null;
-    const r = await sendOrQueue({
-      kind: "dm_message",
-      target: `dm:${activeConvId}`,
-      url: `/api/messages/conversations/${activeConvId}/messages`,
-      body: { text: newText, replyToId: replyTo?.id, ...(file || {}) },
-      preview: { text: newText.trim(), ...(file || {}) },
-    });
-    if (r.state === "sent" || r.state === "queued") {
-      setNewText("");
-      setPendingAttachment(null);
-      setReplyTo(null);
-      setShowEmoji(false);
-      if (r.state === "queued" && !isOnline()) showToast(t("offline.queuedToast"));
-      await loadMessages(activeConvId);
-      await loadConversations();
-    }
-    setSending(false);
+    setInFlight({ convId, known: new Set(messages.map(m => m.id)), message: {
+      id: `sending:${crypto.randomUUID()}`, text: newText.trim(), createdAt: new Date().toISOString(), senderId: session?.user?.id ?? "",
+      fileUrl: file?.fileUrl ?? null, fileName: file?.fileName ?? null, fileType: file?.fileType ?? null,
+      replyToId: replyTo?.id ?? null, replyTo: replyTo ? { id: replyTo.id, text: replyTo.text, sender: replyTo.sender } : null,
+      isPinned: false, isDeleted: false, reactions: null, sender: { id: session?.user?.id ?? "", displayName: "", avatarUrl: null }, pending: "queued",
+    } });
+    setNewText(""); setPendingAttachment(null); setReplyTo(null); setShowEmoji(false);
+    const restoreDraft = () => { if (activeConvRef.current !== convId) return; setNewText(value => value || draft.text); setPendingAttachment(value => value ?? draft.file); setReplyTo(value => value ?? draft.replyTo); };
+    try {
+      const r = await sendOrQueue({ kind: "dm_message", target: `dm:${convId}`, url: `/api/messages/conversations/${convId}/messages`,
+        body: { text: draft.text, replyToId: draft.replyTo?.id, ...(file || {}) }, preview: { text: draft.text.trim(), ...(file || {}) } });
+      if (r.state === "sent") {
+        if (activeConvRef.current === convId) {
+          messageVersion.current++;
+          if (r.data?.id && r.data?.sender) setMessages(prev => prev.some(m => m.id === r.data.id) ? prev : [...prev, r.data]);
+          void loadMessages(convId);
+        }
+        void loadConversations();
+      } else if (r.state === "queued") { if (!isOnline()) showToast(t("offline.queuedToast")); }
+      else { restoreDraft(); showToast(t("appui.chat.sendFailed")); }
+    } catch { restoreDraft(); showToast(t("appui.chat.sendFailed")); }
+    finally { setInFlight(null); setSending(false); }
+
   }
 
   /* a file shared into the app ("Share → FOMO") is attached to the conversation that gets opened */
@@ -590,7 +601,8 @@ function MessagesPage() {
 
   const activeConv = conversations.find((c) => c.id === activeConvId);
   const myId = session?.user?.id;
-  const shown: Message[] = myId && queued.length ? [...messages, ...queued.map((it) => pendingToMessage(it, { id: myId, displayName: "", avatarUrl: null }))] : messages;
+  const confirmed = inFlight && messages.some(m => !inFlight.known.has(m.id) && m.senderId === myId && m.text === inFlight.message.text && m.fileUrl === inFlight.message.fileUrl);
+  const shown: Message[] = [...messages, ...(myId ? queued.map(it => pendingToMessage(it, { id: myId, displayName: "", avatarUrl: null })) : []), ...(inFlight?.convId === activeConvId && !confirmed ? [inFlight.message] : [])];
   useOutboxSent(outboxTarget, () => { if (activeConvId) void loadMessages(activeConvId); });
   const bgClass = CHAT_BACKGROUNDS.find(b => b.id === chatBg)?.class || "";
 
@@ -1224,6 +1236,7 @@ function MessagesPage() {
 
               <button
                 type="submit"
+                aria-label={t("report.send")}
                 disabled={sending || uploading || (!newText.trim() && !pendingAttachment)}
                 className="w-10 h-10 rounded-full bg-green-600 text-white flex items-center justify-center hover:bg-green-700 transition disabled:opacity-50 shrink-0"
               >

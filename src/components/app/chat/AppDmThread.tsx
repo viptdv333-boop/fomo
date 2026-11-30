@@ -83,6 +83,8 @@ export default function AppDmThread({
   const { data: session } = useSession();
   const myId = session?.user?.id;
   const [messages, setMessages] = useState<DmMsg[]>([]);
+  const [inFlight, setInFlight] = useState<{ view: ViewMsg; known: Set<string> } | null>(null);
+  const messageVersion = useRef(0);
   // where the reader stopped before opening (the first answer of the server; the later polls come after it marked the thread read)
   const [readAt, setReadAt] = useState<string | null | undefined>(undefined);
   const [text, setText] = useState("");
@@ -118,12 +120,13 @@ export default function AppDmThread({
   const composer = useRef<ComposerHandle>(null);
 
   const load = useCallback(async () => {
+    const version = messageVersion.current;
     try {
       const r = await fetch(`/api/messages/conversations/${convId}/messages`, { cache: "no-store" });
       if (!r.ok) return;
       const data = await r.json();
       setReadAt((prev) => (prev === undefined ? data.lastReadAt ?? null : prev));
-      if (Array.isArray(data.messages)) setMessages(data.messages);
+      if (version === messageVersion.current && Array.isArray(data.messages)) setMessages(data.messages);
       // the server marks the conversation read when it is fetched: refresh the badges
       window.dispatchEvent(new Event("fomo:unread-changed"));
     } catch {
@@ -133,6 +136,7 @@ export default function AppDmThread({
 
   useEffect(() => {
     setMessages([]);
+    setInFlight(null);
     setReplyTo(null);
     setEditing(null);
     setPending(null);
@@ -221,6 +225,14 @@ export default function AppDmThread({
     if ((!text.trim() && !pending) || sending || uploading) return;
     setSending(true);
     setError("");
+    const draft = { text, pending, replyTo };
+    setInFlight({ known: new Set(messages.map(m => m.id)), view: {
+      id: `sending:${crypto.randomUUID()}`, createdAt: new Date().toISOString(), mine: true, who: null, text: text.trim(), deleted: false, edited: false,
+      reply: replyTo ? `${replyTo.sender.displayName}: ${replyTo.text.slice(0, 80)}` : null,
+      file: pending ? { url: pending.url, name: pending.name, type: pending.fileType } : null, reactions: null, pending: "queued",
+    } });
+    setText(""); setPending(null); setReplyTo(null);
+    const restoreDraft = () => { setText(value => value || draft.text); setPending(value => value ?? draft.pending); setReplyTo(value => value ?? draft.replyTo); };
     try {
       // offline outbox: sent now, or kept (IndexedDB) and sent when the network is back, once
       const file = pending ? { fileUrl: pending.url, fileName: pending.name, fileType: pending.fileType || "document" } : null;
@@ -232,21 +244,16 @@ export default function AppDmThread({
         preview: { text: text.trim(), ...(file || {}), reply: replyTo ? `${replyTo.sender.displayName}: ${replyTo.text.slice(0, 80)}` : undefined },
       });
       if (r.state === "sent") {
-        setText("");
-        setPending(null);
-        setReplyTo(null);
-        await load();
+        messageVersion.current++;
+        if (r.data?.id && r.data?.sender) setMessages(prev => prev.some(m => m.id === r.data.id) ? prev : [...prev, r.data]);
+        void load();
         onChanged();
       } else if (r.state === "queued") {
-        setText("");
-        setPending(null);
-        setReplyTo(null);
         if (!isOnline()) showToast(t("offline.queuedToast"));
-      } else setError(t("appui.chat.sendFailed"));
+      } else { restoreDraft(); setError(t("appui.chat.sendFailed")); }
     } catch {
-      setError(t("appui.chat.sendFailed"));
-    }
-    setSending(false);
+      restoreDraft(); setError(t("appui.chat.sendFailed"));
+    } finally { setInFlight(null); setSending(false); }
   }
 
   async function patch(messageId: string, body: Record<string, unknown>) {
@@ -261,7 +268,10 @@ export default function AppDmThread({
   const serverIds = useMemo(() => new Set(messages.map((m) => m.id)), [messages]);
   const queued = useOutboxItems(outboxTarget, serverIds);
   useOutboxSent(outboxTarget, () => void load());
-  const view = useMemo(() => [...messages.map((m) => toView(m, myId)), ...queued.map(pendingToView)], [messages, myId, queued]);
+  const view = useMemo(() => {
+    const acknowledged = inFlight && messages.some(m => !inFlight.known.has(m.id) && m.senderId === myId && m.text === inFlight.view.text && (m.fileUrl ?? null) === (inFlight.view.file?.url ?? null));
+    return [...messages.map(m => toView(m, myId)), ...queued.map(pendingToView), ...(inFlight && !acknowledged ? [inFlight.view] : [])];
+  }, [messages, myId, queued, inFlight]);
   const unreadFromId = useUnreadAnchor(view, readAt);
   const pinned = useMemo(() => pinnedLine(messages, t("chat2.file")), [messages, t]);
   const sel = selected ? messages.find((m) => m.id === selected) || null : null;

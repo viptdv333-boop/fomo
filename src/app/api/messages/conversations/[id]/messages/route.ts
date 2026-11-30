@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { createNotification } from "@/lib/notifications";
@@ -210,16 +210,19 @@ export async function POST(
     ? { fullText: dmText, author: senderName, images: imageUrlsFromAttachments(message.fileUrl ? [{ url: message.fileUrl, name: message.fileUrl }] : []) }
     : undefined;
 
-  for (const p of otherParticipants) {
-    await createNotification({
-      userId: p.userId,
-      type: "new_message",
-      title: { key: "notif.dm.title", vars: { name: senderName } },
-      body: preview,
-      link: "/messages",
-      full,
-    });
-  }
+  // The message is saved and emitted already; delivery channels must not hold its acknowledgement.
+  after(async () => {
+    for (const p of otherParticipants) {
+      await createNotification({
+        userId: p.userId,
+        type: "new_message",
+        title: { key: "notif.dm.title", vars: { name: senderName } },
+        body: preview,
+        link: "/messages",
+        full,
+      });
+    }
+  });
 
   return NextResponse.json(message, { status: 201 });
 }
