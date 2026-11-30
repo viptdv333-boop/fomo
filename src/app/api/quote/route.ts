@@ -1,11 +1,9 @@
+import { getBatchQuotes } from "@/lib/quotes";
+import { getAlgopackAccess } from "@/lib/algopack-access";
 import { yahooCandles } from "@/lib/data/yahoo";
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { frontSecid } from "@/lib/moex-contracts";
-import { issQuote, resolveMoex } from "@/lib/moex-resolve";
 import { parseBybitTicker } from "@/lib/bybit-symbol";
 import { getForexQuote } from "@/lib/forex";
-import { ruCaFetch } from "@/lib/algopack-tls";
 import { binanceTicker } from "@/lib/binance";
 import { getUserKey } from "@/lib/data/user-key";
 import { tinkoffToken } from "@/lib/data/moex-keys";
@@ -19,99 +17,6 @@ import { instaInstrument } from "@/lib/instaforex-meta";
  * Real-time quote proxy for MOEX instruments via Tinkoff Invest API (signed-in sessions; a guest gets the delayed ISS marketdata).
  * Usage: /api/quote?source=moex&ticker=SBER
  */
-
-const TINKOFF_URL =
-  "https://invest-public-api.tinkoff.ru/rest/tinkoff.public.invest.api.contract.v1";
-
-/**
- * Which MOEX tickers are shares (board TQBR) rather than futures (SPBFUT).
- * This used to be a hardcoded set of five; every other share fell through to
- * the futures branch and returned no quote, so importing the full TQBR board
- * would have left ~250 instruments silently priceless. Read it from the
- * catalogue instead and cache it — the catalogue is the source of truth.
- */
-const SHARE_TICKER_TTL_MS = 10 * 60 * 1000;
-let shareTickers: Set<string> | null = null;
-let shareTickersAt = 0;
-
-async function getShareTickers(): Promise<Set<string>> {
-  if (shareTickers && Date.now() - shareTickersAt < SHARE_TICKER_TTL_MS) {
-    return shareTickers;
-  }
-  try {
-    const rows = await prisma.instrument.findMany({
-      where: { dataSource: "moex", instrumentType: "stock", dataTicker: { not: null } },
-      select: { dataTicker: true },
-    });
-    shareTickers = new Set(rows.map((r) => r.dataTicker!));
-    shareTickersAt = Date.now();
-  } catch {
-    // DB unreachable — keep whatever we had rather than misclassifying
-    // everything as a futures contract.
-    shareTickers = shareTickers ?? new Set();
-  }
-  return shareTickers;
-}
-
-const FUTURES_PREFIX: Record<string, string> = {
-  BR: "BR",
-  GOLD: "GD",
-  SILV: "SV",
-  PLT: "PT",
-  PLD: "PD",
-  NG: "NG",
-  WHEAT: "W4",
-  COCOA: "CC",
-  SUGAR: "SA",
-  CU: "CE",
-  Si: "Si",
-  Eu: "Eu",
-  CR: "CR",
-  NASD: "NA",
-  SPYF: "SF",
-  MIX: "MX",
-  RTS: "RI",
-  BTCF: "BT",
-};
-
-const contractCache = new Map<string, { contract: string; resolved: number }>();
-
-function parseQuotation(q: { units?: string; nano?: number }): number {
-  return parseInt(q.units || "0") + (q.nano || 0) / 1_000_000_000;
-}
-
-async function findActiveContract(baseTicker: string): Promise<string | null> {
-  const front = await frontSecid(baseTicker);
-  if (front) return front;
-  const prefix = FUTURES_PREFIX[baseTicker];
-  if (!prefix) return null;
-  const cached = contractCache.get(baseTicker);
-  if (cached && Date.now() - cached.resolved < 3600_000) return cached.contract;
-  try {
-    const url =
-      "https://iss.moex.com/iss/engines/futures/markets/forts/boards/RFUD/securities.json?iss.meta=off&iss.only=securities&securities.columns=SECID,SHORTNAME,LASTTRADEDATE";
-    const res = await fetch(url, { cache: "no-store" });
-    if (!res.ok) return null;
-    const data = await res.json();
-    const rows = data.securities?.data;
-    if (!rows) return null;
-    const today = new Date().toISOString().slice(0, 10);
-    const candidates = rows
-      .filter(
-        (r: any[]) =>
-          (r[0] as string).startsWith(prefix) &&
-          r[0] !== baseTicker &&
-          r[2] &&
-          (r[2] as string) >= today
-      )
-      .sort((a: any[], b: any[]) => (a[2] as string).localeCompare(b[2] as string));
-    const contract = candidates.length > 0 ? (candidates[0][0] as string) : null;
-    if (contract) contractCache.set(baseTicker, { contract, resolved: Date.now() });
-    return contract;
-  } catch {
-    return null;
-  }
-}
 
 interface Quote {
   price: number;
@@ -128,97 +33,6 @@ interface Quote {
   /** when the last trade happened (ISO) and how far the feed's clock is ahead of it, seconds (ISS only) */
   tradeTime?: string;
   lagSec?: number;
-}
-
-async function tinkoffRequest(endpoint: string, body: object): Promise<any> {
-  const res = await ruCaFetch(`${TINKOFF_URL}.${endpoint}`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${tinkoffToken()}`,
-    },
-    body: JSON.stringify(body),
-    cache: "no-store",
-  });
-  if (!res.ok) return null;
-  return res.json();
-}
-
-async function fetchTinkoffQuote(ticker: string): Promise<Quote | null> {
-  let resolvedTicker = ticker;
-  let classCode = "TQBR";
-
-  if ((await getShareTickers()).has(ticker)) {
-    classCode = "TQBR";
-  } else {
-    // any MOEX id: generic futures ticker -> front contract, exact contract (MXZ6, IMOEXF) as is, other securities on
-    // their primary board (TQBR / TQOB / TQCB / TQTF / CETS ...)
-    const sec = await resolveMoex(ticker);
-    if (sec) {
-      resolvedTicker = sec.secid;
-      classCode = sec.classCode;
-    } else if (FUTURES_PREFIX[ticker]) {
-      const contract = await findActiveContract(ticker);
-      if (!contract) return null;
-      resolvedTicker = contract;
-      classCode = "SPBFUT";
-    } else {
-      classCode = "SPBFUT";
-    }
-  }
-
-  const instrumentId = `${resolvedTicker}_${classCode}`;
-
-  try {
-    // Get last price (real-time)
-    const priceData = await tinkoffRequest("MarketDataService/GetLastPrices", {
-      instrumentId: [instrumentId],
-      lastPriceType: "LAST_PRICE_EXCHANGE",
-    });
-    const lp = priceData?.lastPrices?.[0];
-    if (!lp || !lp.price) return null;
-    const price = parseQuotation(lp.price);
-    const time = lp.time || new Date().toISOString();
-
-    // Get today's candle for OHLC + volume
-    const now = new Date();
-    const todayStart = new Date(now);
-    todayStart.setUTCHours(0, 0, 0, 0);
-
-    const candleData = await tinkoffRequest("MarketDataService/GetCandles", {
-      instrumentId: instrumentId,
-      from: todayStart.toISOString(),
-      to: now.toISOString(),
-      interval: "CANDLE_INTERVAL_DAY",
-    });
-
-    let open = price;
-    let high = price;
-    let low = price;
-    let volume = 0;
-    const candles = candleData?.candles;
-    if (candles && candles.length > 0) {
-      const c = candles[candles.length - 1];
-      open = parseQuotation(c.open);
-      high = Math.max(parseQuotation(c.high), price);
-      low = Math.min(parseQuotation(c.low), price);
-      volume = parseInt(c.volume || "0");
-    }
-
-    const change = price - open;
-    const changePercent = open !== 0 ? (change / open) * 100 : 0;
-    return { price, open, high, low, volume, change, changePercent, time, ticker: resolvedTicker };
-  } catch {
-    return null;
-  }
-}
-
-/** ISS marketdata (15 min delayed) when Tinkoff does not answer: no token, or an instrument it does not list. */
-async function fetchIssFallback(ticker: string): Promise<Quote | null> {
-  const sec = await resolveMoex(ticker);
-  if (!sec) return null;
-  const q = await issQuote(sec);
-  return q ? { ...q, ticker: sec.secid, delayed: true } : null;
 }
 
 async function fetchBybitQuote(ticker: string): Promise<Quote | null> {
@@ -267,7 +81,9 @@ async function handle(request: NextRequest) {
   if (source === "moex") {
     // real-time T-Invest quote for a signed-in session (or GUEST_REALTIME=1); a guest gets the ISS marketdata (15 min delayed)
     const realtime = tinkoffToken().length > 0;
-    quote = (realtime ? await fetchTinkoffQuote(ticker) : null) ?? (await fetchIssFallback(ticker));
+    const quotes = await getBatchQuotes([{ source: "moex", ticker }], { realtime, algopack: (await getAlgopackAccess()).allowed });
+    const q = quotes[`moex:${ticker}`];
+    quote = q ? { ...q, ticker: q.resolvedTicker ?? ticker, open: q.open ?? q.price, high: q.high ?? q.price, low: q.low ?? q.price } : null;
   } else if (source === "bybit") {
     quote = await fetchBybitQuote(ticker);
   } else if (source === "binance") {

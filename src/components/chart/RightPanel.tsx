@@ -289,7 +289,7 @@ const WatchRow = memo(function WatchRow({
 
   const up = (q?.change ?? 0) >= 0;
   const flat = !!q && q.change === 0;
-  const color = !q ? "var(--tv3-muted)" : flat ? "var(--tv3-muted)" : up ? "var(--tv3-up)" : "var(--tv3-down)";
+  const color = !q || q.changeBasis === "unavailable" ? "var(--tv3-muted)" : flat ? "var(--tv3-muted)" : up ? "var(--tv3-up)" : "var(--tv3-down)";
   const sparkUp = spark && spark.length > 1 ? spark[spark.length - 1] >= spark[0] : up;
 
   return (
@@ -351,9 +351,9 @@ const WatchRow = memo(function WatchRow({
           >
             {q ? fmtPrice(q.price, locale, priceDigits(inst)) : "…"}
           </span>}
-          {columns.change && <span className="block text-[12px] font-semibold leading-tight tabular-nums" style={{ color }}>{q ? fmtSigned(q.change, priceDigits(inst) ?? chgDigits(q.price), locale) : ""}</span>}
+          {columns.change && <span className="block text-[12px] font-semibold leading-tight tabular-nums" style={{ color }}>{q?.changeBasis === "unavailable" ? "—" : q ? fmtSigned(q.change, priceDigits(inst) ?? chgDigits(q.price), locale) : ""}</span>}
           {columns.percent && <span className="block text-[12px] font-semibold leading-tight tabular-nums" style={{ color }}>
-            {q ? <>{fmtSigned(q.changePercent, 2, locale)}% <span className="text-[9px] font-normal opacity-60">{tr(inst.source === "bybit" || inst.source === "binance" ? "audit.24h" : "audit.dayShort")}</span></> : ""}
+            {q?.changeBasis === "unavailable" ? "—" : q ? <>{fmtSigned(q.changePercent, 2, locale)}% <span className="text-[9px] font-normal opacity-60">{tr(inst.source === "bybit" || inst.source === "binance" ? "audit.24h" : "audit.dayShort")}</span></> : ""}
           </span>}
         </span>}
       </button>
@@ -1154,7 +1154,7 @@ function InfoCard({ inst: inst0, quote, visible }: { inst: TerminalInstrument; q
             {cur && <span className="text-[12px] text-[var(--tv3-muted)]">{cur}</span>}
           </div>
           <div className="text-[13px] font-semibold tabular-nums" style={{ color: change === 0 ? "var(--tv3-muted)" : up ? "var(--tv3-up)" : "var(--tv3-down)" }}>
-            {fmtSigned(change, pd ?? chgDigits(price), locale)}&nbsp;&nbsp;{fmtSigned(pct, 2, locale)}%
+            {quote?.changeBasis === "unavailable" ? "—" : <>{fmtSigned(change, pd ?? chgDigits(price), locale)}&nbsp;&nbsp;{fmtSigned(pct, 2, locale)}%</>}
           </div>
         </div>
       ) : (

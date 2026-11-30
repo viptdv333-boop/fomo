@@ -2,6 +2,7 @@
 export interface ListQuote {
   price:number;change:number;changePercent:number;volume?:number;time?:string;
   open?:number;high?:number;low?:number;delayed?:boolean;tradeTime?:string;lagSec?:number;
+  previousClose?:number;previousCloseDay?:string;changeDay?:string;changeBasis?:"previous-daily-close"|"unavailable";
 }
 export interface LiveQuote { source:string; ticker:string; price:number; time:number }
 const FRESH_MS=6000;
@@ -25,7 +26,7 @@ export function currentLiveQuote(key:string,now=Date.now()):LiveQuote|undefined 
   return q && now-q.seen<FRESH_MS ? q : undefined;
 }
 export function withLiveQuote(base:ListQuote|undefined,tick:LiveQuote):ListQuote {
-  const previous=base ? base.price-base.change : 0;
+  const previous=base?.changeBasis === "unavailable" ? 0 : base?.previousClose ?? (base ? base.price-base.change : 0);
   const change=previous>0 ? tick.price-previous : 0;
   const time=new Date(tick.time).toISOString();
   return {...base,price:tick.price,change,changePercent:previous>0 ? change/previous*100 : 0,time,tradeTime:time,lagSec:0,delayed:false};
@@ -41,9 +42,17 @@ export function listQuoteTime(q:ListQuote):number {
 export function newerListQuote(previous:ListQuote|undefined,next:ListQuote):ListQuote {
   if(!previous) return next;
   const before=listQuoteTime(previous),after=listQuoteTime(next);
-  if(Number.isFinite(before) && (!Number.isFinite(after) || before>after || (before===after && !previous.delayed && next.delayed))) return previous;
+  if(Number.isFinite(before) && (!Number.isFinite(after) || before>after || (before===after && !previous.delayed && next.delayed))) {
+    // A slower quote may still carry the corrected daily reference. Keep the newer
+    // trade and apply ONLY reference metadata belonging to that same exchange day.
+    const day=new Date(before+10800000).toISOString().slice(0,10);
+    if(next.previousClose && next.changeBasis === "previous-daily-close" && next.changeDay === day) {
+      return withLiveQuote({...previous,previousClose:next.previousClose,previousCloseDay:next.previousCloseDay,changeDay:next.changeDay,changeBasis:next.changeBasis},{source:"moex",ticker:"",price:previous.price,time:before});
+    }
+    return previous;
+  }
   return next;
 }
 export function sameListQuote(a:ListQuote|undefined,b:ListQuote):boolean {
-  return !!a && (["price","change","changePercent","volume","time","open","high","low","delayed","tradeTime","lagSec"] as const).every(k=>a[k]===b[k]);
+  return !!a && (["price","change","changePercent","volume","time","open","high","low","delayed","tradeTime","lagSec","previousClose","previousCloseDay","changeDay","changeBasis"] as const).every(k=>a[k]===b[k]);
 }

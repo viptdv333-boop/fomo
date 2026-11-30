@@ -4,7 +4,8 @@ import { issQuote, resolveMoex, type MoexSecurity } from "./moex-resolve";
 import { parseBybitTicker, type BybitCategory } from "./bybit-symbol";
 import { getForexQuotes } from "@/lib/forex";
 import { binanceAllTickers } from "@/lib/binance";
-import { tinkoffToken } from "@/lib/data/moex-keys";
+import { tinkoffToken, algopackKey, keyId } from "@/lib/data/moex-keys";
+import { loadDailyReference, quoteDay, withDailyChange } from "./moex-daily-reference";
 import { ruCaFetch } from "@/lib/algopack-tls";
 import { continuousSymbol } from "./continuous-futures";
 import { yahooCandles } from "./data/yahoo";
@@ -21,6 +22,11 @@ import { instaInstrument } from "./instaforex-meta";
  */
 
 export interface BatchQuote {
+  resolvedTicker?: string;
+  previousClose?: number;
+  previousCloseDay?: string;
+  changeDay?: string;
+  changeBasis?: "previous-daily-close" | "unavailable";
   price: number;
   change: number;
   changePercent: number;
@@ -41,7 +47,6 @@ export type { QuoteRequest } from "./quote-requests";
 const TINKOFF_URL = "https://invest-public-api.tinkoff.ru/rest/tinkoff.public.invest.api.contract.v1";
 
 const QUOTE_TTL_MS = 2000;
-const CLOSE_TTL_MS = 10 * 60_000;
 
 const FUTURES_PREFIX: Record<string, string> = {
   BR: "BR", GOLD: "GD", SILV: "SV", PLT: "PT", PLD: "PD", NG: "NG", WHEAT: "W4", COCOA: "CC", SUGAR: "SA",
@@ -147,29 +152,7 @@ async function resolveUid(ticker: string, classCode: string): Promise<string | n
   return uid ?? null;
 }
 
-/** Previous session close per uid, refreshed every few minutes. */
-const closeCache = new Map<string, { price: number; at: number }>();
-
-async function loadCloses(uids: string[]): Promise<void> {
-  const need = uids.filter((u) => {
-    const c = closeCache.get(u);
-    return !c || Date.now() - c.at > CLOSE_TTL_MS;
-  });
-  if (need.length === 0) return;
-  const data = await tinkoff("MarketDataService/GetClosePrices", {
-    instruments: need.map((instrumentId) => ({ instrumentId })),
-  });
-  const rows: any[] = data?.closePrices ?? [];
-  const now = Date.now();
-  for (const r of rows) {
-    const p = parseQuotation(r.price);
-    if (r.instrumentUid && p > 0) closeCache.set(r.instrumentUid, { price: p, at: now });
-  }
-  // Instruments the API did not answer for: do not ask again on every poll.
-  for (const u of need) if (!closeCache.has(u)) closeCache.set(u, { price: 0, at: now });
-}
-
-async function fetchMoex(tickers: string[], realtime = true): Promise<Map<string, BatchQuote>> {
+async function fetchMoex(tickers: string[], realtime = true, ap = false): Promise<Map<string, BatchQuote>> {
   const out = new Map<string, BatchQuote>();
   const shares = realtime ? await getShareTickers() : new Set<string>();
 
@@ -180,7 +163,11 @@ async function fetchMoex(tickers: string[], realtime = true): Promise<Map<string
     tickers.map(async (ticker) => {
       let resolved = ticker;
       let classCode = "SPBFUT";
-      if (shares.has(ticker)) classCode = "TQBR";
+      if (shares.has(ticker)) {
+        classCode = "TQBR";
+        const sec = await resolveMoex(ticker);
+        if (sec) secByTicker.set(ticker, sec);
+      }
       else {
         if (continuousSymbol(ticker)) {
           const contract = await frontSecid(ticker);
@@ -228,16 +215,31 @@ async function fetchMoex(tickers: string[], realtime = true): Promise<Map<string
       })
     );
   }
+  // Same previous daily candle as the chart. Limit parallel history requests for a large list.
+  const entries = [...out.entries()]; let next = 0;
+  await Promise.all(Array.from({ length: Math.min(6, entries.length) }, async () => {
+    while (next < entries.length) {
+      const [ticker, q] = entries[next++];
+      const sec = secByTicker.get(ticker) ?? await resolveMoex(ticker);
+      const ref = sec ? await loadDailyReference(sec, quoteDay(q.tradeTime ?? q.time), { ap, realtime }) : null;
+      const normalized = { ...withDailyChange(q, ref), resolvedTicker: sec?.secid ?? ticker, changeBasis: ref ? "previous-daily-close" as const : "unavailable" as const };
+      if (!ref) { normalized.change = 0; normalized.changePercent = 0; }
+      if (ref?.current) {
+        normalized.open = ref.current.open;
+        normalized.high = Math.max(ref.current.high, q.price);
+        normalized.low = Math.min(ref.current.low, q.price);
+        normalized.volume = ref.current.volume;
+      }
+      out.set(ticker, normalized);
+    }
+  }));
   return out;
 }
 
 async function fillFromTinkoff(out: Map<string, BatchQuote>, uidByTicker: Map<string, string>): Promise<void> {
 
   const uids = [...new Set(uidByTicker.values())];
-  const [prices] = await Promise.all([
-    tinkoff("MarketDataService/GetLastPrices", { instrumentId: uids, lastPriceType: "LAST_PRICE_EXCHANGE" }),
-    loadCloses(uids),
-  ]);
+  const prices = await tinkoff("MarketDataService/GetLastPrices", { instrumentId: uids, lastPriceType: "LAST_PRICE_EXCHANGE" });
   const priceByUid = new Map<string, { price: number; time: string }>();
   for (const lp of prices?.lastPrices ?? []) {
     const p = parseQuotation(lp.price);
@@ -247,15 +249,13 @@ async function fillFromTinkoff(out: Map<string, BatchQuote>, uidByTicker: Map<st
   for (const [ticker, uid] of uidByTicker) {
     const lp = priceByUid.get(uid);
     if (!lp) continue;
-    const prev = closeCache.get(uid)?.price || 0;
-    const change = prev > 0 ? lp.price - prev : 0;
+    // Filled from the canonical daily candle below, never a broker auction close.
     out.set(ticker, {
       price: lp.price,
-      change,
-      changePercent: prev > 0 ? (change / prev) * 100 : 0,
+      change: 0,
+      changePercent: 0,
       volume: 0,
       time: lp.time,
-      open: prev > 0 ? prev : undefined,
     });
   }
 }
@@ -333,9 +333,11 @@ let moexInflight: { key: string; p: Promise<Map<string, BatchQuote>> } | null = 
  * `opts.realtime === false` (a guest): MOEX quotes come from the delayed ISS marketdata only, never from T-Invest, and are
  * cached apart from the real-time ones so a delayed answer is never served as real time or the other way round.
  */
-export async function getBatchQuotes(items: QuoteRequest[], opts: { realtime?: boolean } = {}): Promise<Record<string, BatchQuote>> {
+export async function getBatchQuotes(items: QuoteRequest[], opts: { realtime?: boolean; algopack?: boolean } = {}): Promise<Record<string, BatchQuote>> {
   const realtime = opts.realtime !== false;
-  const moexKey = (ticker: string) => (realtime ? `moex:${ticker}` : `delayed:moex:${ticker}`);
+  const ap = opts.algopack === true;
+  const scope = `${realtime ? keyId(tinkoffToken()) : "delayed"}:${ap ? keyId(algopackKey()) : "public"}`;
+  const moexKey = (ticker: string) => `${scope}:moex:${ticker}`;
   const out: Record<string, BatchQuote> = {};
   const now = Date.now();
   // Continuous futures (NASD1!) and Twelve Data symbols have no direct quote feed: resolve them to a
@@ -395,12 +397,12 @@ export async function getBatchQuotes(items: QuoteRequest[], opts: { realtime?: b
 
   if (staleMoex.length) {
     const list = [...new Set(staleMoex)].sort();
-    const jobKey = `${realtime ? "rt" : "dl"}|${list.join(",")}`;
+    const jobKey = `${scope}|${list.join(",")}`;
     jobs.push(
       (async () => {
         let job = moexInflight && moexInflight.key === jobKey ? moexInflight : null;
         if (!job) {
-          job = { key: jobKey, p: fetchMoex(list, realtime) };
+          job = { key: jobKey, p: fetchMoex(list, realtime, ap) };
           moexInflight = job;
         }
         const map = await job.p;

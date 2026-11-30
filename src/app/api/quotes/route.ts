@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getAlgopackAccess } from "@/lib/algopack-access";
 import { getBatchQuotes } from "@/lib/quotes";
 import { parseQuoteRequests } from "@/lib/quote-requests";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
@@ -35,7 +36,7 @@ async function handle(request: NextRequest) {
   }
 
   const realtime = tinkoffToken().length > 0;
-  const quotes = await getBatchQuotes(items, { realtime });
+  const quotes = await getBatchQuotes(items, { realtime, algopack: items.some((i) => i.source === "moex") && (await getAlgopackAccess()).allowed });
   return NextResponse.json(quotes, {
     headers: { "Cache-Control": "no-store", Vary: "Cookie" },
   });

@@ -22,6 +22,8 @@ import { instaInstrument } from "@/lib/instaforex-meta";
 import { UpstreamCache, issCacheTtl, bybitCacheTtl, LIVE_TTL_MS } from "@/lib/kline-cache";
 import { continuousDay, ngContinuousRank } from "@/lib/continuous-futures";
 import { getNgCatalogue, getNgContinuous } from "@/lib/moex-continuous";
+import { rememberDailyReference } from "@/lib/moex-daily-reference";
+import { wallDay } from "@/lib/continuous-futures";
 
 // Server-side proxy for market data (avoids CORS issues with MOEX)
 
@@ -409,6 +411,9 @@ async function fetchMoexCandles(ticker: string, interval: string, limit: number,
       // a requester without a session (and no GUEST_REALTIME=1) gets the public delayed ISS rows only, no T-Invest tail
       tail = realtime ? labelTail(await applyTinkoffTail(withTail, moexInterval, candles), feed) : { rows: candles, tail: "iss", reason: "guest-delayed" };
       candles = tail.rows;
+    }
+    if (withTail && moexInterval === 24 && toMs === undefined && candles.length > 1) {
+      rememberDailyReference(withTail, candles, wallDay(candles[candles.length - 1].timestamp), { ap: feed.ap, realtime });
     }
     if (synth) candles = interval === "240"
       ? aggregateSessionCandles(candles, synth.bucketMs)
