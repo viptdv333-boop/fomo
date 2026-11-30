@@ -3,7 +3,9 @@
 import { useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import MenuPopover from "./MenuPopover";
+import MobileDrumControl from "./MobileDrumControl";
 import MobileTimeframePicker from "./MobileTimeframePicker";
+import { IND_ICONS } from "./icons";
 import { CS_ICONS } from "./icons-cs";
 import { useMoexSeconds } from "@/lib/chart/moex-seconds-client";
 import { formatInterval, intervalOrder, isSecondsInterval, isValidInterval, pickerIntervals, tfRowIds } from "@/lib/chart/intervals";
@@ -64,14 +66,10 @@ export default function IntervalControl({ interval: intervalProp, onInterval, fa
 
   if (single) return (
     <>
-      <button type="button" data-ph="tf" className="tv3-press rounded-[11px] bg-[var(--tv3-fill)] px-3 text-[14px] font-semibold text-[var(--tv3-text)]"
-        title={t("cs.iv.all")} aria-label={t("cs.iv.all")} aria-haspopup="dialog" aria-expanded={mobileOpen}
-        onClick={() => setMobileOpen(true)}>
-        <span className="inline-flex items-center gap-1.5">
-          {formatInterval(interval, t)}
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M6 9l6 6 6-6" /></svg>
-        </span>
-      </button>
+      <MobileDrumControl className="tv3-press rounded-[11px] bg-[var(--tv3-fill)] px-3 text-[14px] font-semibold text-[var(--tv3-text)]" ph="tf" current={interval} entries={all.map((id) => ({ id, label: formatInterval(id, t) }))} label={t("cs.iv.all")} onChange={onInterval}
+        allLabel={t("cs.iv.all")} onAll={() => setMobileOpen(true)}>
+        <span className="inline-flex items-center gap-1">{formatInterval(interval, t)}{IND_ICONS.chevronDown(12)}</span>
+      </MobileDrumControl>
       {mobileOpen && <MobileTimeframePicker interval={interval} favorites={pinned} source={source}
         onPick={onInterval} onFavorites={onFavorites} onClose={() => setMobileOpen(false)} />}
     </>

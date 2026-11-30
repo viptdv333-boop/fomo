@@ -89,7 +89,7 @@ function LegacyContractPicker({
     onShown?.(shownTicker);
   }, [onShown, shownTicker]);
 
-  if (!source || !data || all.length < 2) return null;
+  if (!source || !data || all.length < 2) return <AssetMarketPicker instrument={instrument} onPick={onPick} btn={btn} />;
 
   const pick = (c: ContractInfo | null) => {
     setOpen(false);

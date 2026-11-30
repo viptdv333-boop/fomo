@@ -28,18 +28,28 @@ with sync_playwright() as p:
  page.locator('.app-mac-rows').get_by_text('SBER',exact=True).click(timeout=90000)
  bar=page.locator('[data-mobile-chart-bar]');bar.wait_for(timeout=30000)
  if page.get_by_role('button',name='Понятно',exact=True).count():page.get_by_role('button',name='Понятно',exact=True).click()
- assert bar.locator(':scope > button').count()==6,bar.inner_text()
+ assert bar.locator(':scope > button').count()==7,bar.inner_text()
  assert bar.evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
  assert bar.bounding_box()['height']<=50,bar.bounding_box()
  assert 'Тема' not in bar.inner_text()
- wheel=bar.locator('[data-ticker-wheel]');wheel.focus();page.keyboard.press('ArrowDown');page.wait_for_timeout(400)
- assert wheel.locator('.current').inner_text()=='GAZP',wheel.inner_text()
+ wheel=bar.locator('[data-ticker-wheel]');wheel.focus();page.keyboard.press('ArrowDown')
+ drum=page.locator('[data-mobile-drum-picker]');drum.wait_for()
+ expect(wheel).to_have_attribute('data-current','moex:GAZP',timeout=5000)
+ scroll=drum.get_by_role('listbox');assert scroll.evaluate('(e)=>e.scrollTop')>0
+ current=scroll.get_by_role('option',selected=True)
+ zoom=current.locator('span').first.evaluate('(e)=>new DOMMatrix(getComputedStyle(e).transform).a');assert zoom>1.15,zoom
+ page.keyboard.press('Escape');expect(drum).to_have_count(0)
  cdp=ctx.new_cdp_session(page);box=wheel.bounding_box();x=box['x']+box['width']/2;y=box['y']+box['height']-4
  cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x,'y':y}]})
- cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':x,'y':y-28}]})
- cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});page.wait_for_timeout(600)
- assert wheel.locator('.current').inner_text()=='LKOH',wheel.inner_text()
+ cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':x,'y':y-28}]});drum.wait_for();page.wait_for_timeout(50)
+ offset=drum.get_by_role('listbox').evaluate('(e)=>e.scrollTop');assert abs(offset/44-round(offset/44))>.1,offset
+ page.screenshot(path=str(out/'ticker-drum-dragging.png'))
+ cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+ expect(wheel).to_have_attribute('data-current','moex:LKOH',timeout=5000)
+ page.screenshot(path=str(out/'ticker-drum-selected.png'))
+ page.keyboard.press('Escape');expect(drum).to_have_count(0)
  assert page.locator('[data-search-screen]').count()==0,'Swipe unexpectedly opened search'
+ market=bar.locator('[data-mobile-market-chip]');expect(market).to_be_visible();assert 'LKOH' in market.inner_text()
  page.screenshot(path=str(out/'compact.png'))
  wheel.click();screen=page.get_by_role('region',name='Добавить инструмент');screen.wait_for();page.wait_for_timeout(300)
  assert screen.bounding_box()['height']>=800,screen.bounding_box()
@@ -48,7 +58,14 @@ with sync_playwright() as p:
  page.screenshot(path=str(out/'search-page.png'))
  page.go_back(wait_until='domcontentloaded');page.wait_for_timeout(700)
  assert screen.count()==0 and bar.is_visible(),'Back did not return to chart'
- bar.locator('[data-ph=tf]').click();page.locator('[data-mobile-timeframe-picker]').wait_for();page.keyboard.press('Escape');page.wait_for_timeout(250)
+ bar.locator('[data-ph=tf]').click();drum.wait_for()
+ assert drum.get_by_role('option').count()>10
+ page.screenshot(path=str(out/'timeframe-drum.png'))
+ drum.locator('.mobile-drum-all').click();page.locator('[data-mobile-timeframe-picker]').wait_for();page.keyboard.press('Escape');page.wait_for_timeout(250)
+ market.click();market_sheet=page.get_by_role('dialog').filter(has=page.locator('[data-market-grid]'));market_sheet.wait_for()
+ assert market_sheet.locator('[data-market-grid] > button').count()>=1
+ assert market_sheet.locator('[data-market-grid] > button').first.locator('img,svg').count()>0
+ page.keyboard.press('Escape');expect(market_sheet).to_have_count(0)
  bar.get_by_role('button',name='Объекты рисования',exact=True).click()
  sheet=page.get_by_role('dialog',name='Объекты рисования');sheet.wait_for()
  assert abs(sheet.bounding_box()['y']+sheet.bounding_box()['height']-844)<3, sheet.bounding_box()
@@ -66,7 +83,7 @@ with sync_playwright() as p:
  assert buttons.count()>=2 and all('Горизонт' in s for s in buttons.all_inner_texts())
  assert abs(sheet.bounding_box()['height']-fixed['height'])<2
  buttons.filter(has_text='Горизонтальная линия').first.click();page.wait_for_timeout(100)
- assert sheet.count()==0
+ expect(sheet).to_have_count(0)
  assert page.evaluate("JSON.stringify(localStorage.getItem('fomo-draw-last-v1'))").find('hline')>=0
  bar.get_by_role('button',name='Ещё',exact=True).click();more=page.get_by_role('dialog',name='Всё для теханализа');more.wait_for()
  assert 'Тема' not in more.inner_text()
@@ -100,7 +117,7 @@ with sync_playwright() as p:
  page.screenshot(path=str(out/'algobots-locked.png'))
  inds.get_by_role('tab',name='Активные',exact=False).click()
  assert inds.locator('.mobile-indicator-active > ul > li').count()>0
- page.keyboard.press('Escape');assert inds.count()==0
+ page.keyboard.press('Escape');expect(inds).to_have_count(0)
  print('PASS indicators: 3-column tiles, colors, search, add, favorites, settings, active tiles, locked algobots',flush=True)
  bar.get_by_role('button',name='Ещё',exact=True).click();more.wait_for()
  more.get_by_role('button',name='Макеты и шаблоны графика',exact=True).click()
@@ -124,7 +141,7 @@ with sync_playwright() as p:
  bar.get_by_role('button',name='Поделиться',exact=True).click();page.wait_for_timeout(500);assert len(page.evaluate('window.shared'))==1
  before=page.evaluate('!!document.fullscreenElement');bar.get_by_role('button',name='На весь экран',exact=True).click();page.wait_for_timeout(500)
  assert page.evaluate('!!document.fullscreenElement')!=before
- print('PASS mobile: compact 6 controls, wheel swipe, fullscreen search/back, timeframe picker, drawing grid/search/selection, all actions, share',flush=True)
+ print('PASS mobile: 7 controls with market chip, actual scrolling/zooming symbol and timeframe drums, wheel swipe, fullscreen search/back, timeframe picker, drawing grid/search/selection, all actions, share',flush=True)
  page.screenshot(path=str(out/'final.png'))
  print('ERRORS',errors,flush=True)
  assert not errors,errors
@@ -134,7 +151,18 @@ with sync_playwright() as p:
  row=dp.locator('[data-tv=bottom]:visible');row.wait_for()
  assert gear.bounding_box()['y']+gear.bounding_box()['height']<=row.bounding_box()['y']+1
  assert gear.locator('svg').get_attribute('viewBox')=='0 0 24 24'
+ market_group=dp.locator('.tb-market-group:visible').first;expect(market_group).to_be_visible();assert market_group.locator('button').count()>=2
+ print('PASS desktop: symbol and market pills both visible',flush=True)
  dp.screenshot(path=str(out/'desktop-gear.png'))
  print('PASS desktop: larger gear above bottom controls',flush=True)
+ # A saved workspace's expand action must use app fullscreen, with controls retained.
+ wp=ctx.new_page()
+ wp.add_init_script('localStorage.setItem("fomo-chart-indicators",JSON.stringify([{ws:{wins:[{id:"main",kind:"chart",x:0,y:0,w:1,h:1,z:1,link:"main"},{id:"w1",kind:"chart",x:.55,y:.55,w:.4,h:.4,z:2,link:"w1",src:"moex",tk:"GAZP"}]}}]))')
+ wp.goto(base+'/terminal?appui=1&panel=chart',wait_until='domcontentloaded',timeout=120000)
+ window_expand=wp.locator('[data-chart-window="main"] [data-wb="max"]');window_expand.wait_for(state='attached',timeout=60000)
+ window_expand.evaluate('(e)=>e.click()')
+ expect(wp.locator('[data-mobile-chart-bar]')).to_be_visible()
+ assert wp.evaluate('document.documentElement.classList.contains("app-term-fs")')
+ print('PASS app window expand: mobile controls remain visible',flush=True)
  b.close()
 

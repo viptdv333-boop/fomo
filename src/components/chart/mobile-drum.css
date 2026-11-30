@@ -1,0 +1,13 @@
+.mobile-drum-shade { position: fixed; inset: 0; z-index: 55; }
+.mobile-drum-popup { position: fixed; z-index: 56; padding: 0 8px; border: 1px solid var(--tv3-hair); border-radius: 18px; background: var(--tv3-card); color: var(--tv3-text); box-shadow: var(--tv3-shadow-pop); }
+.mobile-drum-title { height: 30px; display: flex; align-items: center; justify-content: center; color: var(--tv3-muted); font-size: 11px; text-align: center; overflow: hidden; }
+.mobile-drum-cylinder { position: relative; height: 220px; perspective: 600px; }
+.mobile-drum-selection { position: absolute; top: 88px; inset-inline: 0; height: 44px; border-radius: 10px; background: var(--tv3-accent-soft); pointer-events: none; }
+.mobile-drum-scroll { height: 220px; padding: 88px 0; box-sizing: border-box; overflow-y: auto; scroll-snap-type: y mandatory; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; outline: none; mask-image: linear-gradient(transparent,black 30%,black 70%,transparent); }
+.mobile-drum-scroll::-webkit-scrollbar { display: none; }
+.mobile-drum-row { height: 44px; display: flex; align-items: center; justify-content: center; scroll-snap-align: center; cursor: pointer; user-select: none; }
+.mobile-drum-row > span { display: flex; align-items: center; justify-content: center; gap: 9px; min-width: 0; font-size: 18px; transform-origin: center; will-change: transform; }
+.mobile-drum-row b { font-weight: 500; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mobile-drum-row[aria-selected="true"] b { font-weight: 750; }
+.mobile-drum-all { display: block; width: 100%; height: 40px; border: 0; border-top: 1px solid var(--tv3-hair); background: transparent; color: var(--tv3-accent); font-size: 12px; cursor: pointer; }
+.mobile-drum-trigger { touch-action: none; }

@@ -1743,13 +1743,16 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
     return () => document.removeEventListener("fullscreenchange", onFs);
   }, []);
   const toggleFullscreen = () => {
+    if (appPage && !wideApp && appExpand) { appExpand(); return; }
     if (document.fullscreenElement) document.exitFullscreen();
     else wrapRef.current?.requestFullscreen?.();
   };
   /* chart-only mode (the ⛶ of the price chart's window): the toolbar, the drawing tools and the right panel go away, the chart takes the whole screen (the browser's full screen too where it exists). Esc or the same button brings everything back. */
   const [focusMode, setFocusMode] = useState(false);
-  const zen = focusMode && !appFull && !embedded;
+  const zen = focusMode && !appFull && !appPage && !embedded;
   const toggleFocus = () => {
+    // App pages keep their navigation/toolbar when a chart window is expanded.
+    if (appPage && appExpand) { appExpand(); return; }
     if (focusMode) {
       setFocusMode(false);
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
@@ -2344,7 +2347,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
             z={winGeo.ws?.wins.find((w) => w.id === "main")?.z ?? 1}
             maximized={winGeo.maxId === "main"}
             onFocus={focusChart}
-            onScreen={appFull ? undefined : appTb && appExpand ? appExpand : toggleFocus}
+            onScreen={appFull ? undefined : appPage && appExpand ? appExpand : toggleFocus}
             screenOn={zen}
             title={
               <>

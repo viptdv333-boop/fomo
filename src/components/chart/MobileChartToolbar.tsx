@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import type { TopToolbarProps } from "./TopToolbar";
 import type { ChartType } from "@/lib/chart/types";
+import AssetMarketPicker from "./AssetMarketPicker";
 import MobileTickerWheel from "./MobileTickerWheel";
 import MobileDrawingSheet from "./MobileDrawingSheet";
 import MobileChartSheet from "./MobileChartSheet";
@@ -24,6 +25,7 @@ export default function MobileChartToolbar(p: TopToolbarProps & { types: { id: C
   return <>
     <div data-tv="toolbar" data-mobile-chart-bar className="mobile-chart-bar">
       <MobileTickerWheel current={p.instrument} items={p.mobileInstruments ?? []} onPick={p.onPickInstrument} onSearch={p.onOpenSearch} />
+      <AssetMarketPicker mobile instrument={p.instrument} onPick={p.onPickInstrument ?? (() => {})} btn="mobile-market-chip" />
       <IntervalControl btn="" btnOn="" interval={p.interval} onInterval={p.onInterval} favorites={p.favIntervals ?? ["5", "15", "60", "D"]} onFavorites={p.onFavIntervals ?? (() => {})} source={p.instrument.source} single />
       <button type="button" data-ph="tools" title={t("mobile.chart.drawings")} aria-label={t("mobile.chart.drawings")} aria-expanded={sheet === "drawings"} onClick={() => setSheet("drawings")}>{glyph("brush")}</button>
       <button type="button" data-ph="more" title={t("mobile.chart.more")} aria-label={t("mobile.chart.more")} aria-expanded={sheet === "more"} onClick={() => setSheet("more")}><span style={{ color: TB_GLYPHS.indicators[1] }}>{IND_ICONS.more(25)}</span></button>
