@@ -20,6 +20,7 @@ interface Props {
 export interface ComposerHandle {
   focus(): void;
   getText(): string;
+  clear(): void;
 }
 
 /** Short message above the bottom edge, for cases where the browser silently gives us nothing. */
@@ -54,7 +55,11 @@ function textOf(el: HTMLElement): string {
  */
 const ComposerInput = forwardRef<ComposerHandle, Props>(function ComposerInput({ value, onChange, onSubmit, onFile, placeholder, imagesOnly, className = "" }, ref) {
   const el = useRef<HTMLDivElement>(null);
-  useImperativeHandle(ref, () => ({ focus: () => el.current?.focus(), getText: () => el.current ? textOf(el.current) : "" }));
+  useImperativeHandle(ref, () => ({
+    focus: () => el.current?.focus(),
+    getText: () => el.current ? textOf(el.current) : "",
+    clear: () => { if (el.current) el.current.textContent = ""; },
+  }));
 
   // Android app: an image inserted from the keyboard (Gboard clipboard / stickers) arrives as an event, not a paste.
   // Only the focused field takes it; the handler is read through a ref so the subscription is made once.

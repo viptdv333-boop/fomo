@@ -246,6 +246,7 @@ export default function AppDmThread({
     };
     // Commit the bubble and clear the field before transport/IndexedDB work.
     flushSync(() => {
+      composer.current?.clear();
       setOutgoing(prev => [...prev, local]);
       setText(""); setPending(null); setReplyTo(null); setError("");
     });

@@ -357,6 +357,7 @@ function MessagesPage() {
       isPinned: false, isDeleted: false, reactions: null, sender: { id: session?.user?.id ?? "", displayName: "", avatarUrl: null }, pending: "queued",
     };
     flushSync(() => {
+      composerRef.current?.clear();
       setOutgoing(prev => [...prev, { convId, message: local }]);
       setNewText(""); setPendingAttachment(null); setReplyTo(null); setShowEmoji(false);
     });
