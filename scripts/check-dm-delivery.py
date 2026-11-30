@@ -94,13 +94,18 @@ async def main():
             async def send(text):
                 await editor.fill(text)
                 await editor.press('Enter')
-                await expect(bubble(text)).to_be_visible(timeout=700)
+                try:
+                    await expect(bubble(text)).to_be_visible(timeout=700)
+                except AssertionError:
+                    print('SEND_DIAGNOSTIC',mode,text,'editor=',await editor.text_content(),'posted=',[m['text'] for m in saved],flush=True)
+                    raise
                 await expect(editor).to_have_text('')
                 await asyncio.wait_for(started.setdefault(text,asyncio.Event()).wait(),3)
             await send('Pending A')
             await send('Pending B')
+            for i in range(8): await send('Rapid message '+str(i))
             print('PASS',mode,'two instant bubbles before either POST acknowledges',flush=True)
-            gates['Pending A'].set();gates['Pending B'].set()
+            for gate in gates.values(): gate.set()
             await expect(page.locator('[data-pending="queued"]')).to_have_count(0,timeout=10000)
             await page.wait_for_timeout(700)
             for text in ['Pending A','Pending B']:

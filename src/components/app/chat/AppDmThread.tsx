@@ -211,11 +211,12 @@ export default function AppDmThread({
 
   async function send(e?: FormEvent) {
     e?.preventDefault();
+    const submittedText = composer.current?.getText() ?? text;
     if (editing) {
       if (sending) return;
       const m = editing;
-      if (!text.trim() && !m.fileUrl) return;
-      if (text.trim() === m.text) {
+      if (!submittedText.trim() && !m.fileUrl) return;
+      if (submittedText.trim() === m.text) {
         setEditing(null);
         setText("");
         return;
@@ -223,7 +224,7 @@ export default function AppDmThread({
       setSending(true);
       setError("");
       try {
-        const r = await fetch(`/api/messages/conversations/${convId}/messages/${m.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "edit", text }) });
+        const r = await fetch(`/api/messages/conversations/${convId}/messages/${m.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "edit", text: submittedText }) });
         if (!r.ok) throw new Error("edit");
         setEditing(null);
         setText("");
@@ -235,11 +236,11 @@ export default function AppDmThread({
       setSending(false);
       return;
     }
-    if ((!text.trim() && !pending) || sending || uploading) return;
-    const draft = { text, pending, replyTo };
+    if ((!submittedText.trim() && !pending) || sending || uploading) return;
+    const draft = { text: submittedText, pending, replyTo };
     const clientId = crypto.randomUUID();
     const local: ViewMsg = {
-      id: `pending:${clientId}`, clientId, createdAt: new Date().toISOString(), mine: true, who: null, text: text.trim(), deleted: false, edited: false,
+      id: `pending:${clientId}`, clientId, createdAt: new Date().toISOString(), mine: true, who: null, text: submittedText.trim(), deleted: false, edited: false,
       reply: replyTo ? `${replyTo.sender.displayName}: ${replyTo.text.slice(0, 80)}` : null,
       file: pending ? { url: pending.url, name: pending.name, type: pending.fileType } : null, reactions: null, pending: "queued",
     };
@@ -258,8 +259,8 @@ export default function AppDmThread({
         clientId,
         target: outboxTarget,
         url: `/api/messages/conversations/${convId}/messages`,
-        body: { text, replyToId: replyTo?.id, ...(file || {}) },
-        preview: { text: text.trim(), ...(file || {}), reply: replyTo ? `${replyTo.sender.displayName}: ${replyTo.text.slice(0, 80)}` : undefined },
+        body: { text: submittedText, replyToId: replyTo?.id, ...(file || {}) },
+        preview: { text: submittedText.trim(), ...(file || {}), reply: replyTo ? `${replyTo.sender.displayName}: ${replyTo.text.slice(0, 80)}` : undefined },
       });
       if (r.state === "sent") {
         messageVersion.current++;

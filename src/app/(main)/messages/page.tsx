@@ -181,6 +181,7 @@ function MessagesPage() {
 
   // File upload
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const composerRef = useRef<ComposerHandle>(null);
   const [uploading, setUploading] = useState(false);
   const [pendingAttachment, setPendingAttachment] = useState<{ url: string; name: string; fileType: string } | null>(null);
 
@@ -323,16 +324,17 @@ function MessagesPage() {
 
   async function sendMessage(e: React.FormEvent) {
     e.preventDefault();
+    const submittedText = composerRef.current?.getText() ?? newText;
     if (editMsg && activeConvId) {
       if (sending) return;
       const m = editMsg;
-      if (!newText.trim() && !m.fileUrl) return;
-      if (newText.trim() !== m.text) {
+      if (!submittedText.trim() && !m.fileUrl) return;
+      if (submittedText.trim() !== m.text) {
         setSending(true);
         const r = await fetch(`/api/messages/conversations/${activeConvId}/messages/${m.id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "edit", text: newText }),
+          body: JSON.stringify({ action: "edit", text: submittedText }),
         }).catch(() => null);
         setSending(false);
         if (!r || !r.ok) return;
@@ -343,13 +345,13 @@ function MessagesPage() {
       setNewText("");
       return;
     }
-    if ((!newText.trim() && !pendingAttachment) || !activeConvId || sending || uploading) return;
+    if ((!submittedText.trim() && !pendingAttachment) || !activeConvId || sending || uploading) return;
     const convId = activeConvId;
-    const draft = { text: newText, file: pendingAttachment, replyTo };
+    const draft = { text: submittedText, file: pendingAttachment, replyTo };
     const file = pendingAttachment ? { fileUrl: pendingAttachment.url, fileName: pendingAttachment.name, fileType: pendingAttachment.fileType || "document" } : null;
     const clientId = crypto.randomUUID();
     const local: Message = {
-      id: `pending:${clientId}`, clientId, text: newText.trim(), createdAt: new Date().toISOString(), senderId: session?.user?.id ?? "",
+      id: `pending:${clientId}`, clientId, text: submittedText.trim(), createdAt: new Date().toISOString(), senderId: session?.user?.id ?? "",
       fileUrl: file?.fileUrl ?? null, fileName: file?.fileName ?? null, fileType: file?.fileType ?? null,
       replyToId: replyTo?.id ?? null, replyTo: replyTo ? { id: replyTo.id, text: replyTo.text, sender: replyTo.sender } : null,
       isPinned: false, isDeleted: false, reactions: null, sender: { id: session?.user?.id ?? "", displayName: "", avatarUrl: null }, pending: "queued",
@@ -1204,6 +1206,7 @@ function MessagesPage() {
               </AttachMenu>}
 
               <ComposerInput
+                ref={composerRef}
                 value={newText}
                 onChange={setNewText}
                 onSubmit={() => sendMessage({ preventDefault() {} } as React.FormEvent)}

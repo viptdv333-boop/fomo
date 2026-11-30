@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { forwardRef, useEffect, useLayoutEffect, useImperativeHandle, useRef } from "react";
 import { getPastedFile, maybeOfferClipboardImage, readClipboardImageDetailed } from "@/lib/clipboard-files";
 import { onNativePaste } from "@/lib/native-app";
 
@@ -19,6 +19,7 @@ interface Props {
 
 export interface ComposerHandle {
   focus(): void;
+  getText(): string;
 }
 
 /** Short message above the bottom edge, for cases where the browser silently gives us nothing. */
@@ -53,7 +54,7 @@ function textOf(el: HTMLElement): string {
  */
 const ComposerInput = forwardRef<ComposerHandle, Props>(function ComposerInput({ value, onChange, onSubmit, onFile, placeholder, imagesOnly, className = "" }, ref) {
   const el = useRef<HTMLDivElement>(null);
-  useImperativeHandle(ref, () => ({ focus: () => el.current?.focus() }));
+  useImperativeHandle(ref, () => ({ focus: () => el.current?.focus(), getText: () => el.current ? textOf(el.current) : "" }));
 
   // Android app: an image inserted from the keyboard (Gboard clipboard / stickers) arrives as an event, not a paste.
   // Only the focused field takes it; the handler is read through a ref so the subscription is made once.
@@ -66,7 +67,7 @@ const ComposerInput = forwardRef<ComposerHandle, Props>(function ComposerInput({
   useEffect(() => onNativePaste((f) => nativeFile.current(f)), []);
 
   // external changes (cleared after sending, emoji appended, "@name, " inserted) → DOM
-  useEffect(() => {
+  useLayoutEffect(() => {
     const node = el.current;
     if (!node || textOf(node) === value) return;
     node.textContent = value;
