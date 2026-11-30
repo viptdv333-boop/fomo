@@ -87,6 +87,8 @@ interface Props {
   source: ChartSource;
   name?: string;
   onSelectSymbol?: (inst: TerminalInstrument) => void;
+  onWorkspaceReady?: (controller: IndicatorsController | null) => void;
+  syncSymbols?: boolean;
   /* multi-chart layouts: a pane of a grid has no side panel and keeps its own preferences */
   embedded?: boolean;
   /** Hide the side panel only (the main pane of a multi-chart grid). */
@@ -242,7 +244,7 @@ interface CompareState {
 
 const RANGE_DAYS: Partial<Record<RangeId, number>> = { "1d": 1, "5d": 5, "1m": 30, "3m": 91, "6m": 182, "1y": 365, "5y": 1826 };
 
-export default function TradingChart({ ticker, source, name, onSelectSymbol, embedded, compact, storageId, active, toolbarExtra, hub, syncInterval, onIntervalChange, appPage, appHandle, onAppState, appFull, appFullLead, appExpand, appMac, onEngine, searchSignal, onSearchHandled, mobileInstruments }: Props) {
+export default function TradingChart({ ticker, source, name, onSelectSymbol, onWorkspaceReady, syncSymbols, embedded, compact, storageId, active, toolbarExtra, hub, syncInterval, onIntervalChange, appPage, appHandle, onAppState, appFull, appFullLead, appExpand, appMac, onEngine, searchSignal, onSearchHandled, mobileInstruments }: Props) {
   const { t, locale } = useT();
   const prefsKey = storageId ? `${PREFS_KEY}:${storageId}` : PREFS_KEY;
   const indKey = storageId ? `${INDICATORS_KEY}:${storageId}` : INDICATORS_KEY;
@@ -467,8 +469,9 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
   /** A chart (the price chart: null, or a chart window) was clicked: the keyboard goes to it and a new indicator window is linked to it. */
   const focusChart = useCallback(
     (id: string | null) => {
-      setFocusWin(id);
       indicators.setFocusChart(id ?? "main");
+      const chart = indicators.focusedChart();
+      setFocusWin(chart === "main" ? null : chart);
     },
     [indicators],
   );
@@ -487,6 +490,19 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
     };
   }, [indicators]);
   const winGeo = useWindowsGeometry(indicators, areaRef, !embedded && !compact && engineReady && !winBroken);
+  useEffect(() => indicators.subscribeLayout(() => {
+    const id = indicators.focusedChart();
+    setFocusWin(id === "main" ? null : id);
+  }), [indicators]);
+  useEffect(() => {
+    if (!engineReady) return;
+    onWorkspaceReady?.(indicators);
+    return () => onWorkspaceReady?.(null);
+  }, [engineReady, indicators, onWorkspaceReady]);
+  const pickWindowSymbol = (id: string, inst: TerminalInstrument) => {
+    indicators.setChartSymbol(id, inst.source, inst.dataTicker);
+    if (syncSymbols) onSelectSymbol?.(inst);
+  };
   /* new look (phone): the indicators of the price pane as chips above the chart (a coloured dot + the name), kept in step with the list */
   useEffect(() => {
     if (!appMac) return;
@@ -532,8 +548,11 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
         source={src}
         name={instName(inst, t)}
         embedded
-        storageId={`cw-${w.id}`}
-        active={focusWin === w.id}
+        storageId={/^p[1-3]$/.test(w.id) ? w.id : `cw-${w.id}`}
+        active={active !== false && indicators.focusedChart() === w.id}
+        hub={hub}
+        syncInterval={syncInterval}
+        onIntervalChange={onIntervalChange}
         onEngine={(e) => indicators.setChartEngine(w.id, e)}
         searchSignal={pickSignals[w.id]}
         onSearchHandled={() =>
@@ -542,7 +561,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
             return rest;
           })
         }
-        onSelectSymbol={(i) => indicators.setChartSymbol(w.id, i.source, i.dataTicker)}
+        onSelectSymbol={(i) => pickWindowSymbol(w.id, i)}
       />
     );
   };
@@ -2218,6 +2237,16 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
     if (!isDesktop) setMobilePanel(false);
   };
 
+  const focusedWindow = winGeo.ws?.wins.find((w) => w.id === indicators.focusedChart() && w.id !== "main" && w.kind === "chart");
+  const panelInstrument = focusedWindow
+    ? findInstrument((focusedWindow.src ?? source) as ChartSource, focusedWindow.tk ?? ticker) ?? adHocInstrument((focusedWindow.src ?? source) as ChartSource, focusedWindow.tk ?? ticker)
+    : instrument;
+  const handlePanelSelect = (inst: TerminalInstrument) => {
+    if (focusedWindow) pickWindowSymbol(focusedWindow.id, inst);
+    else handleSelect(inst);
+    if (!isDesktop) setMobilePanel(false);
+  };
+
   const onTab = (tab: PanelTab) => {
     if (!isDesktop) {
       update({ panelTab: tab });
@@ -2468,6 +2497,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
             onIndicatorAlert={(uid) => setIndAlertUi({ uid, editId: null })}
             onPickChart={(id) => {
               indicators.makeChart(id, source, ticker);
+              focusChart(id);
               // a new chart window starts on the current instrument as a placeholder and asks which one the user wants (the price chart coming back does not)
               if (indicators.getWorkspace().wins.some((w) => w.id === id && w.kind === "chart")) askInstrument(id);
             }}
@@ -2548,8 +2578,8 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
           onTab={onTab}
           onCollapse={() => update({ panelOpen: false })}
           onCloseMobile={() => setMobilePanel(false)}
-          selected={instrument}
-          onSelect={handleSelect}
+          selected={panelInstrument}
+          onSelect={handlePanelSelect}
           drawings={drawings}
           indicators={indicators}
           calendarZone={resolveZone(cs.tz, source)}

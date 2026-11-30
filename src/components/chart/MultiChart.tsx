@@ -8,11 +8,12 @@ import MenuPopover from "./MenuPopover";
 import type { AppChartHandle, AppChartState } from "./app-bridge";
 import { ChartSyncHub } from "@/lib/chart/sync";
 import { listUserData, saveUserData } from "@/lib/chart/userdata";
-import { adHocInstrument, findInstrument, instName, type ChartSource, type TerminalInstrument } from "@/lib/terminal-data";
+import { adHocInstrument, findInstrument, type ChartSource, type TerminalInstrument } from "@/lib/terminal-data";
 
-/* Several charts in one terminal: 1, 2 (side by side / stacked), 3 and 4 panes.
-   Pane 0 is the terminal's main chart (symbol from the page, side panel, drawing tools); the others are compact
-   TradingChart instances with their own symbol, interval and preferences. */
+import type { IndicatorsController } from "@/lib/chart/indicators/controller";
+
+/* One workspace for floating charts and tiled layouts. Stable window IDs keep symbols,
+   indicators and preferences when the layout changes; the watchlist stays shared. */
 
 type LayoutId = "1" | "2c" | "2r" | "3" | "4";
 
@@ -38,6 +39,8 @@ interface SyncFlags {
 
 interface MultiState {
   v: 1;
+  workspace?: boolean;
+  single?: string;
   at: number;
   layout: LayoutId;
   /** Symbols of panes 1..3. */
@@ -58,6 +61,8 @@ function normalize(raw: unknown): MultiState {
   const s = (r.sync && typeof r.sync === "object" ? r.sync : {}) as Partial<SyncFlags>;
   return {
     v: 1,
+    workspace: r.workspace === true,
+    single: typeof r.single === "string" && /^[a-z][a-z0-9]{0,11}$/.test(r.single) ? r.single : undefined,
     at: typeof r.at === "number" ? r.at : 0,
     layout,
     panes,
@@ -111,14 +116,6 @@ const LAYOUT_ICONS: Record<LayoutId, ReactNode> = {
   ),
 };
 
-const GRID: Record<LayoutId, string> = {
-  "1": "grid-cols-1 grid-rows-1",
-  "2c": "grid-cols-2 grid-rows-1",
-  "2r": "grid-cols-1 grid-rows-2",
-  "3": "grid-cols-2 grid-rows-2",
-  "4": "grid-cols-2 grid-rows-2",
-};
-
 interface Props {
   mobileInstruments?: TerminalInstrument[];
   ticker: string;
@@ -140,9 +137,9 @@ interface Props {
 
 export default function MultiChart(props: Props) {
   const { t } = useT();
-  const { ticker, source, name, onSelectSymbol, appPage, appHandle, onAppState, appFull, appFullLead, appExpand, appMac } = props;
+  const { ticker, source, onSelectSymbol, appPage, appFull } = props;
   const [state, setState] = useState<MultiState>(() => (typeof window === "undefined" ? DEFAULT_STATE : loadLocal()));
-  const [active, setActive] = useState(0);
+  const [controller, setController] = useState<IndicatorsController | null>(null);
   const [sharedInterval, setSharedInterval] = useState<string | null>(null);
   const hub = useMemo(() => new ChartSyncHub(), []);
   hub.crosshair = state.sync.crosshair;
@@ -181,38 +178,48 @@ export default function MultiChart(props: Props) {
     };
   }, []);
 
-  // the app terminal page is one chart: a layout saved on the desktop must not squeeze four panes into it
-  const count = appPage || appFull ? 1 : LAYOUTS.find((l) => l.id === state.layout)?.panes ?? 1;
-  const primary: PaneSym = { source, ticker };
-  const symOf = (i: number): PaneSym => (i === 0 ? primary : state.panes[i - 1] ?? primary);
+  // The layout picker and floating-window controls edit the same saved workspace.
+  // Older grid panes keep their p1..p3 storage keys when imported.
+  useEffect(() => {
+    if (!controller || state.workspace || appPage || appFull) return;
+    const count = LAYOUTS.find((l) => l.id === state.layout)?.panes ?? 1;
+    if (count > 1) {
+      controller.importGridCharts(state.panes.slice(0, count - 1).map((p) => p ?? { source, ticker }));
+      controller.arrangeWindows(state.layout, source, ticker);
+    }
+    commit((s) => ({ ...s, workspace: true }));
+  }, [controller, state.workspace, state.layout, appPage, appFull, commit, source, ticker]);
+
+  useEffect(() => {
+    if (!controller || !state.single || appPage || appFull) return;
+    controller.setFocusChart(state.single);
+    controller.arrangeWindows("1", source, ticker);
+  }, [controller, state.single, appPage, appFull]);
 
   const setLayout = (layout: LayoutId) => {
-    commit((s) => {
-      // new panes start with the main chart's symbol
-      const panes = s.panes.map((p) => p ?? { source, ticker });
-      return { ...s, layout, panes };
-    });
-    setActive((a) => Math.min(a, (LAYOUTS.find((l) => l.id === layout)?.panes ?? 1) - 1));
+    if (!controller) return;
+    controller.arrangeWindows(layout, source, ticker);
+    commit((s) => ({ ...s, layout, workspace: true, single: layout === "1" ? controller.focusedChart() : undefined }));
   };
 
+  const broadcastSymbol = (inst: TerminalInstrument) => {
+    if (stateRef.current.sync.symbol && controller) {
+      for (const w of controller.getWorkspace().wins) {
+        if (w.kind === "chart" && w.id !== "main") controller.setChartSymbol(w.id, inst.source, inst.dataTicker);
+      }
+    }
+    onSelectSymbol?.(inst);
+  };
   const setSyncFlag = (k: keyof SyncFlags, v: boolean) => {
     commit((s) => ({ ...s, sync: { ...s.sync, [k]: v } }));
-    if (k === "symbol" && v) {
-      const sym = symOf(active);
-      commit((s) => ({ ...s, panes: s.panes.map(() => sym) }));
-      if (active !== 0) onSelectSymbol?.(findInstrument(sym.source, sym.ticker) ?? adHocInstrument(sym.source, sym.ticker));
+    if (k === "symbol" && v && controller) {
+      const id = controller.focusedChart();
+      const w = controller.getWorkspace().wins.find((w) => w.id === id);
+      const src = (w?.src ?? source) as ChartSource;
+      const tk = w?.tk ?? ticker;
+      broadcastSymbol(findInstrument(src, tk) ?? adHocInstrument(src, tk));
     }
     if (k === "interval" && !v) setSharedInterval(null);
-  };
-
-  const pick = (i: number) => (inst: TerminalInstrument) => {
-    const sym: PaneSym = { source: inst.source, ticker: inst.dataTicker };
-    if (i === 0) onSelectSymbol?.(inst);
-    else commit((s) => ({ ...s, panes: s.panes.map((p, j) => (j === i - 1 ? sym : p)) }));
-    if (state.sync.symbol) {
-      commit((s) => ({ ...s, panes: s.panes.map(() => sym) }));
-      if (i !== 0) onSelectSymbol?.(inst);
-    }
   };
 
   const picker = (
@@ -250,7 +257,7 @@ export default function MultiChart(props: Props) {
               ["range", "cs.ml.syncRange"],
             ] as const
           ).map(([k, label]) => (
-            <label key={k} className={`flex items-center gap-2 h-8 text-[13px] text-[var(--tv3-text)] ${count > 1 ? "cursor-pointer" : "opacity-50"}`}>
+            <label key={k} className={`flex items-center gap-2 h-8 text-[13px] text-[var(--tv3-text)] cursor-pointer`}>
               <input type="checkbox" checked={state.sync[k]} onChange={(e) => setSyncFlag(k, e.target.checked)} className="w-4 h-4 accent-[var(--tv3-accent)]" />
               {t(label)}
             </label>
@@ -260,43 +267,18 @@ export default function MultiChart(props: Props) {
     </MenuPopover>
   );
 
-  const gridCls = appPage || appFull ? GRID["1"] : GRID[state.layout];
-  const cellCls = (i: number) => `relative min-w-0 min-h-0 flex flex-col overflow-hidden ${count === 3 && i === 0 ? "row-span-2" : ""} ${count > 1 ? "rounded-2xl" : ""} ${count > 1 && active === i ? "outline outline-2 -outline-offset-2 outline-[var(--tv3-accent)]/60" : ""}`;
-
   return (
-    <div className={`grid w-full h-full min-h-0 ${count > 1 ? "gap-2 p-2 bg-[var(--tv3-canvas)]" : ""} ${gridCls}`}>
-      {Array.from({ length: count }, (_, i) => {
-        const sym = symOf(i);
-        const inst = findInstrument(sym.source, sym.ticker) ?? adHocInstrument(sym.source, sym.ticker);
-        return (
-          <div key={i} className={cellCls(i)} onPointerDownCapture={() => setActive(i)}>
-            <TradingChart
-              mobileInstruments={props.mobileInstruments}
-              ticker={sym.ticker}
-              source={sym.source}
-              name={i === 0 ? name : instName(inst, t)}
-              onSelectSymbol={pick(i)}
-              embedded={i > 0}
-              compact={count > 1 && i === 0}
-              storageId={i > 0 ? `p${i}` : undefined}
-              active={count === 1 || active === i}
-              toolbarExtra={i === 0 && !appFull && !appPage ? picker : undefined}
-              hub={count > 1 ? hub : undefined}
-              syncInterval={count > 1 && state.sync.interval ? sharedInterval : null}
-              onIntervalChange={(id) => {
-                if (count > 1 && state.sync.interval) setSharedInterval(id);
-              }}
-              appPage={appPage}
-              appHandle={i === 0 ? appHandle : undefined}
-              onAppState={i === 0 ? onAppState : undefined}
-              appFull={appFull}
-              appFullLead={i === 0 ? appFullLead : undefined}
-              appExpand={i === 0 ? appExpand : undefined}
-              appMac={i === 0 ? appMac : undefined}
-            />
-          </div>
-        );
-      })}
+    <div className="w-full h-full min-h-0 flex flex-col">
+      <TradingChart
+        {...props}
+        onSelectSymbol={broadcastSymbol}
+        onWorkspaceReady={setController}
+        toolbarExtra={!appFull && !appPage ? picker : undefined}
+        hub={hub}
+        syncSymbols={state.sync.symbol}
+        syncInterval={state.sync.interval ? sharedInterval : null}
+        onIntervalChange={(id) => { if (state.sync.interval) setSharedInterval(id); }}
+      />
     </div>
   );
 }

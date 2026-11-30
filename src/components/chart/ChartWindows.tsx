@@ -215,11 +215,12 @@ export function WindowFrame({ id, controller, rect, size, z, maximized = false, 
         hidden
           ? "hidden"
           : rect
-            ? `absolute flex flex-col overflow-hidden bg-[var(--tv3-card)] ${plain ? "" : "rounded-lg border border-[var(--tv3-hair)] shadow-[0_6px_24px_rgba(0,0,0,.28)]"}`
+            ? `absolute flex flex-col overflow-hidden bg-[var(--tv3-card)] ${plain ? "" : "rounded-lg border border-[var(--tv3-hair)] shadow-[0_6px_24px_rgba(0,0,0,.28)]"} ${!plain && controller.focusedChart() === id ? "outline outline-2 -outline-offset-2 outline-[var(--tv3-accent)]/60" : ""}`
             : "relative flex flex-col flex-1 min-h-0"
       }
       style={style}
       data-chart-window={rect ? id : undefined}
+      data-active-chart={rect && controller.focusedChart() === id ? "true" : undefined}
       // a click anywhere in an indicator window brings it to the front; the price chart (it fills the area) only by its header or edges, or it would bury the windows
       onPointerDownCapture={
         rect

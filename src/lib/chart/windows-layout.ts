@@ -79,6 +79,28 @@ export interface Workspace {
   wins: WsWindow[];
 }
 
+export type ChartLayout = "1" | "2c" | "2r" | "3" | "4";
+
+/** Arrange the existing workspace, keeping window identities, symbols, links and settings. */
+export function tileWorkspace(ws: Workspace, layout: Exclude<ChartLayout, "1">): Workspace {
+  const n = ws.wins.length;
+  return { wins: ws.wins.map((w, i) => {
+    let rect: Rect;
+    if (n === 2) rect = layout === "2r"
+      ? { x: 0, y: i / 2, w: 1, h: 0.5 }
+      : { x: i / 2, y: 0, w: 0.5, h: 1 };
+    else if (n === 3 && layout === "3") rect = i === 0
+      ? { x: 0, y: 0, w: 0.5, h: 1 }
+      : { x: 0.5, y: (i - 1) / 2, w: 0.5, h: 0.5 };
+    else {
+      const cols = Math.ceil(Math.sqrt(n));
+      const rows = Math.ceil(n / cols);
+      rect = { x: (i % cols) / cols, y: Math.floor(i / cols) / rows, w: 1 / cols, h: 1 / rows };
+    }
+    return { ...w, ...rect };
+  }) };
+}
+
 /* ───────────── queries ───────────── */
 
 const mainWin = (): WsWindow => ({ id: MAIN_ID, kind: "chart", x: 0, y: 0, w: 1, h: 1, z: 1, link: MAIN_ID });

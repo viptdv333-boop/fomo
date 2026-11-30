@@ -95,7 +95,7 @@ with sync_playwright() as p:
  coords=actions.evaluate_all('(es)=>es.slice(0,3).map(e=>e.getBoundingClientRect().y)');assert max(coords)-min(coords)<2,coords
  page.screenshot(path=str(out/'more.png'))
  more.get_by_role('button',name='Индикаторы',exact=True).click()
- inds=page.get_by_role('dialog',name='Индикаторы',exact=True);inds.wait_for()
+ inds=page.get_by_role('dialog',name='Индикаторы',exact=True);inds.wait_for();inds.locator('[data-indicator-grid]').wait_for()
  assert abs(inds.bounding_box()['height']-fixed['height'])<2
  tiles=inds.locator('[data-indicator-grid] > div');assert tiles.count()>20
  coords=tiles.evaluate_all('(es)=>es.slice(0,3).map(e=>e.getBoundingClientRect().y)');assert max(coords)-min(coords)<2,coords

@@ -414,6 +414,9 @@ export class ChartEngine {
     this.over.removeEventListener("pointerleave", this.onPointerLeave);
     this.over.removeEventListener("wheel", this.onWheel);
     this.over.removeEventListener("dblclick", this.onDblClick);
+    document.removeEventListener("keydown", this.onPanKeyDown);
+    document.removeEventListener("keyup", this.onPanKeyUp);
+    window.removeEventListener("blur", this.clearPanKey);
     this.wrap.remove();
   }
 
@@ -3217,7 +3220,35 @@ export class ChartEngine {
     this.over.addEventListener("pointerleave", this.onPointerLeave);
     this.over.addEventListener("wheel", this.onWheel, { passive: false });
     this.over.addEventListener("dblclick", this.onDblClick);
+    document.addEventListener("keydown", this.onPanKeyDown);
+    document.addEventListener("keyup", this.onPanKeyUp);
+    window.addEventListener("blur", this.clearPanKey);
   }
+
+  private panKey = false;
+  private temporaryPan = false;
+  private pointerInside = false;
+  private onPanKeyDown = (e: KeyboardEvent) => {
+    if (e.code !== "Space" || e.altKey || e.ctrlKey || e.metaKey) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
+    // A drawing toolbar button can still own keyboard focus after it was clicked.
+    // Space over the chart pans; Space on a focused button elsewhere activates it normally.
+    if (target?.closest('button') && !this.pointerInside) return;
+    if ([...document.querySelectorAll('[role="dialog"]')].some((d) => d.getClientRects().length)) return;
+    this.panKey = true;
+    if (this.pointerInside) {
+      e.preventDefault();
+      this.over.style.cursor = this.drag?.moved ? "grabbing" : "grab";
+    }
+  };
+  private onPanKeyUp = (e: KeyboardEvent) => {
+    if (e.code === "Space") this.clearPanKey();
+  };
+  private clearPanKey = () => {
+    this.panKey = false;
+    if (!this.drag && this.over.style.cursor === "grab") this.over.style.cursor = "crosshair";
+  };
 
   private local(e: PointerEvent | WheelEvent | MouseEvent) {
     const r = this.over.getBoundingClientRect();
@@ -3258,7 +3289,7 @@ export class ChartEngine {
 
   private setCursor(region: Region) {
     this.over.style.cursor =
-      region === "priceAxis" || region === "separator" ? "ns-resize" : region === "timeAxis" ? "ew-resize" : this.drag?.moved ? "grabbing" : "crosshair";
+      region === "priceAxis" || region === "separator" ? "ns-resize" : region === "timeAxis" ? "ew-resize" : this.drag?.moved ? "grabbing" : this.panKey ? "grab" : "crosshair";
   }
 
   /** True when y (plot coordinates) is on the draggable base level of the baseline chart. */
@@ -3275,6 +3306,9 @@ export class ChartEngine {
   }
 
   private onPointerDown = (e: PointerEvent) => {
+    if (e.button !== 0 && e.button !== 1) return;
+    this.temporaryPan = e.pointerType !== "touch" && (e.button === 1 || (e.button === 0 && this.panKey));
+    if (this.temporaryPan) e.preventDefault();
     this.lastPointerType = e.pointerType || "mouse";
     this.over.setPointerCapture(e.pointerId);
     const { x, y } = this.local(e);
@@ -3298,7 +3332,7 @@ export class ChartEngine {
     }
 
     // overlay layers get the first chance to take the gesture (mouse, pen and touch alike)
-    if (this.layers.length) {
+    if (this.layers.length && !this.temporaryPan) {
       const info = this.pointerInfo(e, x, y);
       for (let i = this.layers.length - 1; i >= 0; i--) {
         if (this.layers[i].pointerDown?.(info)) {
@@ -3312,7 +3346,7 @@ export class ChartEngine {
     const { region, pane } = this.regionAt(x, y);
     let kind: "pan" | "priceAxis" | "timeAxis" | "separator" | "baseline" =
       region === "priceAxis" ? "priceAxis" : region === "timeAxis" ? "timeAxis" : region === "separator" ? "separator" : "pan";
-    if (kind === "pan" && e.pointerType !== "touch" && this.nearBaseline(y)) kind = "baseline";
+    if (kind === "pan" && !this.temporaryPan && e.pointerType !== "touch" && this.nearBaseline(y)) kind = "baseline";
     this.drag = {
       kind,
       startX: x,
@@ -3343,6 +3377,7 @@ export class ChartEngine {
   };
 
   private onPointerMove = (e: PointerEvent) => {
+    if (e.pointerType !== "touch") this.pointerInside = true;
     const { x, y } = this.local(e);
     const known = this.pointers.get(e.pointerId);
     if (known) {
@@ -3374,7 +3409,7 @@ export class ChartEngine {
     }
 
     const d = this.drag;
-    if (!d && this.layers.length && e.pointerType !== "touch") {
+    if (!d && this.layers.length && e.pointerType !== "touch" && !this.panKey && !this.temporaryPan) {
       const info = this.pointerInfo(e, x, y);
       let handled = false;
       let cursor: string | null = null;
@@ -3498,6 +3533,7 @@ export class ChartEngine {
       }
     }
     this.drag = null;
+    this.temporaryPan = false;
     if (e.pointerType === "touch" && !this.touchCrosshair) {
       this.hover = null;
       this.invalidateOver();
@@ -3510,6 +3546,7 @@ export class ChartEngine {
   };
 
   private onPointerLeave = () => {
+    this.pointerInside = false;
     if (this.drag || this.touchCrosshair) return;
     for (const l of this.layers) l.pointerLeave?.();
     this.hover = null;
@@ -3560,6 +3597,7 @@ export class ChartEngine {
   };
 
   private onDblClick = (e: MouseEvent) => {
+    if (this.panKey || e.button !== 0) return;
     const { x, y } = this.local(e);
     const { region, pane } = this.regionAt(x, y);
     if (region === "priceAxis") this.setAutoScale(true);

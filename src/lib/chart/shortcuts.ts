@@ -27,6 +27,7 @@ export const SHORTCUT_GROUPS: { id: ShortcutGroup; key: string }[] = [
 ];
 
 export const SHORTCUTS: ShortcutItem[] = [
+  { group: "navigation", keys: ["Space", "+ drag / MMB"], text: "shortcuts.temporaryPan" },
   { group: "general", keys: ["?"], text: "shortcuts.help" },
   { group: "general", keys: ["Esc"], text: "shortcuts.esc" },
   { group: "general", keys: ["Ctrl", "Z"], text: "shortcuts.undo" },

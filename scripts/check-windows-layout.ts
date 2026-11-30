@@ -909,6 +909,37 @@ function main() {
     ok(c.windowTitle(wid, "Indicators") === "Indicators · PLT", "title: it follows the instrument of its chart");
   }
 
+  // Regression: a layout must arrange the configured workspace instead of replacing it.
+  {
+    const c = new IndicatorsController();
+    c.setWindowsAvailable(true);
+    const a = c.addWindow(); c.makeChart(a, "moex", "LKOH");
+    const b = c.addWindow(); c.makeChart(b, "moex", "GAZP");
+    c.setFocusChart(a);
+    c.arrangeWindows("3", "moex", "SBER");
+    const snapshot = c.getWorkspace();
+    ok(snapshot.wins.length === 3 && snapshot.wins[1].tk === "LKOH" && snapshot.wins[2].tk === "GAZP", "layout: preserves configured charts and symbols without duplicates");
+    ok(snapshot.wins[0].w === .5 && snapshot.wins[0].h === 1 && snapshot.wins[2].y === .5, "layout: three existing windows occupy the requested tiles");
+    c.arrangeWindows("1", "moex", "SBER");
+    ok(c.maximizedId() === a && c.getWorkspace().wins.length === 3, "layout: one chart maximizes the active chart without deleting others");
+    c.arrangeWindows("4", "moex", "SBER");
+    ok(c.maximizedId() === null && c.getWorkspace().wins.length === 4 && c.getWorkspace().wins[1].id === a, "layout: expansion restores stable chart identities and only creates missing slots");
+    const iw = c.addWindow("ind"); c.setLink(iw, b); c.setFocusChart(iw);
+    ok(c.focusedChart() === b, "focus: clicking an indicator window targets its parent chart");
+    c.closeWindow(b);
+    ok(c.focusedChart() === MAIN_ID, "focus: a closed chart cannot receive watchlist selections");
+    const restored = new IndicatorsController(); restored.restore(c.serialize());
+    ok(restored.serialize() === c.serialize(), "layout: arranged workspace survives persistence with links and symbols");
+    const legacy = new IndicatorsController();
+    legacy.importGridCharts([{source:"moex",ticker:"LKOH"},{source:"bybit",ticker:"BTCUSDT"}]);
+    ok(legacy.getWorkspace().wins[1].id === "p1" && legacy.getWorkspace().wins[2].tk === "BTCUSDT", "migration: legacy grid symbols and preference storage IDs survive");
+    const before = legacy.serialize(); legacy.importGridCharts([{source:"moex",ticker:"SBER"}]);
+    ok(before === legacy.serialize(), "migration: never replaces an existing workspace");
+    legacy.closeWindow("main"); legacy.closeWindow("p1"); legacy.closeWindow("p2");
+    legacy.arrangeWindows("2c", "moex", "SBER");
+    ok(legacy.getWorkspace().wins.length === 2 && legacy.getWorkspace().wins[0].id === MAIN_ID, "layout: an empty workspace can open a new grid");
+  }
+
   console.log(`\n${passes} passed, ${fails} failed`);
   process.exit(fails ? 1 : 0);
 }

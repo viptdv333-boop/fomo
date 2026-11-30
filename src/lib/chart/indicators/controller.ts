@@ -7,7 +7,8 @@ import type { LegendParts } from "./series";
 import { cloneStyle, sanitizeStyle, tfGroupOf } from "./style";
 import { parseRatio, resolveRatios } from "../pane-layout";
 import { DEFAULT_WORKSPACE, MAIN_ID, WIN_PANE, WIN_PREFIX, addWindow as wsAdd, capCharts, capWindows, chartCount, chartIds, closeWindow as wsClose, dependents, extraIds, hasIndWindow, hasWindow, indIds, isDefault, makeChart as wsMakeChart, makeIndicator as wsMakeIndicator, migrateTree, parseLayout, parseWorkspace, raise as wsRaise, resetKind as wsResetKind, serializeWorkspace, setLink as wsSetLink, setRect as wsSetRect, setSymbol as wsSetSymbol, shrink as wsShrink, toggleLock as wsToggleLock, windowNumber } from "../windows-layout";
-import type { Rect, Workspace } from "../windows-layout";
+import { groupOf, tileWorkspace } from "../windows-layout";
+import type { ChartLayout, Rect, Workspace } from "../windows-layout";
 import { onScriptResult } from "../scripts/compute";
 import { subscribeScripts } from "../scripts/store";
 import type { ScriptEvent } from "../scripts/store";
@@ -900,7 +901,52 @@ export class IndicatorsController implements IndicatorsControllerLike {
 
   /** The chart the user clicked last: a new window opens linked to it. */
   setFocusChart(id: string): void {
-    this.focusChart = chartIds(this.ws).includes(id) ? id : MAIN_ID;
+    const next = groupOf(this.ws, id) ?? MAIN_ID;
+    if (this.focusChart === next) return;
+    this.focusChart = next;
+    this.rev++;
+    this.emitLayout();
+  }
+
+  focusedChart(): string {
+    return chartIds(this.ws).includes(this.focusChart) ? this.focusChart : MAIN_ID;
+  }
+
+  /** Import the old grid only when there are no independently configured floating windows. */
+  importGridCharts(panes: { source: string; ticker: string }[]): void {
+    if (this.windowCount()) return;
+    let next = this.eff();
+    for (const [i, p] of panes.entries()) {
+      const added = wsAdd(next, `p${i + 1}`, MAIN_ID, this.phone);
+      if (!added) break;
+      next = wsMakeChart(added.ws, added.id, p.source, p.ticker, this.phone) ?? added.ws;
+    }
+    this.setWs(next);
+  }
+
+  /** Layout is an edit of the same windows, never a second set of chart instances. */
+  arrangeWindows(layout: ChartLayout, src: string, tk: string): void {
+    if (layout === "1") {
+      if (!this.eff().wins.length) this.setWs(DEFAULT_WORKSPACE);
+      const wins = this.eff().wins;
+      const id = wins.find((w) => w.id === this.focusedChart())?.id ?? wins.find((w) => w.kind === "chart")?.id ?? wins[0]?.id;
+      if (!id) return;
+      this.setFocusChart(id);
+      if (hasWindow(this.eff(), id) && this.maximizedId() !== id) this.toggleMaximize(id);
+      return;
+    }
+    const count = layout === "3" ? 3 : layout === "4" ? 4 : 2;
+    let next = this.eff();
+    if (!next.wins.length) next = DEFAULT_WORKSPACE;
+    while (next.wins.length < count) {
+      const added = wsAdd(next, undefined, MAIN_ID, this.phone);
+      if (!added) break;
+      const chart = wsMakeChart(added.ws, added.id, src, tk, this.phone);
+      if (!chart || chart === added.ws) break;
+      next = chart;
+    }
+    this.maximized = null;
+    this.setWs(tileWorkspace(next, layout));
   }
 
   /** Told when windows were moved to the price chart because their chart went away (the number of windows). */
