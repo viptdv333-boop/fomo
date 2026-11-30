@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useBackLayer } from "@/components/app/useBackLayer";
 import { useT } from "@/lib/i18n/client";
 import ModalPortal from "./ModalPortal";
@@ -9,17 +9,21 @@ import "./mobile-chart-controls.css";
 export default function MobileChartSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const { t } = useT();
   const panel = useRef<HTMLElement>(null);
+  const previousFocus = useRef(typeof document === "undefined" ? null : document.activeElement as HTMLElement | null);
+  // ModalPortal can mount after our effect: focus when the actual panel attaches.
+  const mountPanel = useCallback((node: HTMLElement | null) => { panel.current = node; node?.focus({ preventScroll: true }); }, []);
   const drag = useRef<number | null>(null);
   const [offset, setOffset] = useState(0);
   useBackLayer(true, onClose);
   useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    panel.current?.focus();
-    return () => previous?.focus();
+    const previous = previousFocus.current;
+    return () => { requestAnimationFrame(() => {
+      if (previous?.isConnected && !document.querySelector('[role="dialog"][aria-modal="true"]')) previous.focus({ preventScroll: true });
+    }); };
   }, []);
   return <ModalPortal>
     <div className="mobile-chart-shade" onClick={onClose} />
-    <section ref={panel} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} className="mobile-chart-sheet" style={{ transform: `translateY(${offset}px)` }}
+    <section ref={mountPanel} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} className="mobile-chart-sheet" style={{ transform: `translateY(${offset}px)` }}
       onKeyDown={(e) => {
         if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); }
         if (e.key === "Tab") {

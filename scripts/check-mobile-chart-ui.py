@@ -56,9 +56,15 @@ with sync_playwright() as p:
  coords=buttons.evaluate_all('(es)=>es.slice(0,3).map(e=>e.getBoundingClientRect().y)');assert max(coords)-min(coords)<2,coords
  colours=buttons.locator('svg').evaluate_all('(es)=>es.map(e=>getComputedStyle(e.querySelector("path,circle,line")||e).stroke).filter(s=>s!=="none")')
  assert len(set(colours))>=3,colours
+ fixed=sheet.bounding_box()
+ sheet.get_by_role('tab',name='Курсоры',exact=True).click()
+ short=sheet.bounding_box();assert abs(short['height']-fixed['height'])<2 and abs(short['y']-fixed['y'])<2,(fixed,short)
+ page.screenshot(path=str(out/'drawings-cursors.png'))
+ sheet.get_by_role('tab',name='Линии',exact=True).click()
  page.screenshot(path=str(out/'drawings.png'))
  sheet.get_by_role('searchbox').fill('Горизонт');page.wait_for_timeout(100)
  assert buttons.count()>=2 and all('Горизонт' in s for s in buttons.all_inner_texts())
+ assert abs(sheet.bounding_box()['height']-fixed['height'])<2
  buttons.filter(has_text='Горизонтальная линия').first.click();page.wait_for_timeout(100)
  assert sheet.count()==0
  assert page.evaluate("JSON.stringify(localStorage.getItem('fomo-draw-last-v1'))").find('hline')>=0
@@ -67,9 +73,13 @@ with sync_playwright() as p:
  assert 'mobile.chart.' not in more.inner_text() and 'shell.compare' not in more.inner_text()
  for text in ['Индикаторы','Тип графика','Оповещения','Настройки','Макеты и шаблоны графика','Таблица','Скриншот']:
   assert text in more.inner_text(),text
+ assert abs(more.bounding_box()['height']-fixed['height'])<2
+ actions=more.locator('.mobile-chart-actions > button');assert all(actions.nth(i).locator('svg').count() for i in range(actions.count()))
+ coords=actions.evaluate_all('(es)=>es.slice(0,3).map(e=>e.getBoundingClientRect().y)');assert max(coords)-min(coords)<2,coords
  page.screenshot(path=str(out/'more.png'))
  more.get_by_role('button',name='Индикаторы',exact=True).click()
  inds=page.get_by_role('dialog',name='Индикаторы',exact=True);inds.wait_for()
+ assert abs(inds.bounding_box()['height']-fixed['height'])<2
  tiles=inds.locator('[data-indicator-grid] > div');assert tiles.count()>20
  coords=tiles.evaluate_all('(es)=>es.slice(0,3).map(e=>e.getBoundingClientRect().y)');assert max(coords)-min(coords)<2,coords
  assert inds.evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
@@ -86,6 +96,7 @@ with sync_playwright() as p:
  inds.get_by_role('tab',name='Алгоботы',exact=True).click()
  locks=inds.locator('[data-indicator-grid] button[data-nav]:disabled')
  assert locks.count()>=5,inds.inner_text()
+ assert abs(inds.bounding_box()['height']-fixed['height'])<2
  page.screenshot(path=str(out/'algobots-locked.png'))
  inds.get_by_role('tab',name='Активные',exact=False).click()
  assert inds.locator('.mobile-indicator-active > ul > li').count()>0
@@ -93,13 +104,21 @@ with sync_playwright() as p:
  print('PASS indicators: 3-column tiles, colors, search, add, favorites, settings, active tiles, locked algobots',flush=True)
  bar.get_by_role('button',name='Ещё',exact=True).click();more.wait_for()
  more.get_by_role('button',name='Макеты и шаблоны графика',exact=True).click()
- page.wait_for_timeout(200)
- template=page.locator('.tv3-pop').filter(has=page.locator('input')).last
- assert template.is_visible()
- bounds=template.bounding_box();assert bounds['y']>=0 and bounds['y']+bounds['height']<=845,bounds
- page.mouse.click(2,50);page.wait_for_timeout(100)
- more.get_by_role('button',name='Тип графика',exact=True).click();more.get_by_role('button',name='Линия',exact=True).click();page.wait_for_timeout(200)
- assert more.count()==0
+ template=page.get_by_role('dialog',name='Макеты и шаблоны графика',exact=True);template.wait_for()
+ assert abs(template.bounding_box()['height']-fixed['height'])<2
+ presets=template.locator('.mobile-template-presets > button');assert presets.count()>0
+ assert all(presets.nth(i).locator('svg').count() for i in range(presets.count()))
+ page.screenshot(path=str(out/'templates.png'))
+ page.keyboard.press('Escape');bar.get_by_role('button',name='Ещё',exact=True).click();more.wait_for()
+ more.get_by_role('button',name='Тип графика',exact=True).click()
+ types=page.get_by_role('dialog',name='Тип графика',exact=True);types.wait_for()
+ buttons=types.locator('[data-chart-types-grid] > button');assert buttons.count()==18
+ assert all(buttons.nth(i).locator('svg').count()==1 for i in range(buttons.count()))
+ assert abs(types.bounding_box()['height']-fixed['height'])<2
+ coords=buttons.evaluate_all('(es)=>es.slice(0,3).map(e=>e.getBoundingClientRect().y)');assert max(coords)-min(coords)<2,coords
+ page.screenshot(path=str(out/'chart-types.png'))
+ types.get_by_role('button',name='Линия',exact=True).click();expect(types).to_have_count(0)
+ print('PASS fixed sheets: all drawing categories/search, indicators, templates, all 18 colored chart-type tiles',flush=True)
  page.set_viewport_size({'width':320,'height':740});assert bar.evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
  page.set_viewport_size({'width':390,'height':844})
  bar.get_by_role('button',name='Поделиться',exact=True).click();page.wait_for_timeout(500);assert len(page.evaluate('window.shared'))==1

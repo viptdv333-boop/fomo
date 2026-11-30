@@ -1,6 +1,8 @@
 "use client";
 
 import MacGlyph from "./MacGlyph";
+import MacSvg from "./MacSvg";
+import { TB_GLYPHS } from "./mac-glyph-data";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useT } from "@/lib/i18n/client";
 import MenuPopover from "./MenuPopover";
@@ -24,7 +26,7 @@ interface Props {
 
 const field = "h-8 flex-1 min-w-0 rounded-[9px] border border-[#e5e5ea] dark:border-[#3a3a3c] bg-transparent px-2 text-[13px] outline-none focus:border-[var(--tv3-accent)]";
 
-function Panel({ close, getTemplate, applyTemplate, getLayout, applyLayout, applyIndicators }: Omit<Props, "btn"> & { close: () => void }) {
+export function TemplatesPanel({ close, getTemplate, applyTemplate, getLayout, applyLayout, applyIndicators, mobile = false }: Omit<Props, "btn"> & { close: () => void; mobile?: boolean }) {
   const { t } = useT();
   const [layouts, setLayouts] = useState<UserDataItem<ChartLayoutData>[]>([]);
   const [templates, setTemplates] = useState<UserDataItem<ChartTemplateData>[]>([]);
@@ -64,8 +66,11 @@ function Panel({ close, getTemplate, applyTemplate, getLayout, applyLayout, appl
     void reload();
   };
 
+  const g = TB_GLYPHS.templates;
+  const icon = () => <MacSvg light={g[0]} stroke={g[1]} d={g[2]} fl={g[3]} size={28} />;
+
   const row = (key: string, sub: string | undefined, onApply: () => void, onDelete: () => void) => (
-    <div key={key} className="group flex items-center h-8 pl-3 pr-1 hover:bg-[var(--tv3-fill)]">
+    <div key={key} className={mobile ? "mobile-template-tile" : "group flex items-center h-8 pl-3 pr-1 hover:bg-[var(--tv3-fill)]"}>
       <button
         onClick={() => {
           onApply();
@@ -74,6 +79,7 @@ function Panel({ close, getTemplate, applyTemplate, getLayout, applyLayout, appl
         className="flex-1 min-w-0 text-left h-full cursor-pointer flex items-baseline gap-2"
         title={t("cs.tpl.apply")}
       >
+        {mobile && icon()}
         <span className="truncate text-[13px] text-[var(--tv3-text)]">{key}</span>
         {sub && <span className="text-[11px] text-[var(--tv3-muted)] shrink-0">{sub}</span>}
       </button>
@@ -90,8 +96,9 @@ function Panel({ close, getTemplate, applyTemplate, getLayout, applyLayout, appl
         applyIndicators?.(json);
         flash(t("cs.tpl.presetApplied"));
       }}
-      className="w-full flex items-baseline gap-2 min-h-9 pl-3 pr-2 py-1 text-left cursor-pointer hover:bg-[var(--tv3-fill)]"
+      className={mobile ? "mobile-template-preset" : "w-full flex items-baseline gap-2 min-h-9 pl-3 pr-2 py-1 text-left cursor-pointer hover:bg-[var(--tv3-fill)]"}
     >
+      {mobile && icon()}
       <span className="text-[13px] text-[var(--tv3-text)]">{t(`cs.tpl.preset.${id}`)}</span>
       <span className="text-[11px] text-[var(--tv3-muted)] truncate">{t(`cs.tpl.preset.${id}.d`)}</span>
     </button>
@@ -110,7 +117,7 @@ function Panel({ close, getTemplate, applyTemplate, getLayout, applyLayout, appl
         </button>
       </div>
       {layouts.length === 0 && <div className="px-3 pb-1 text-[12px] text-[var(--tv3-muted)]">{t("cs.tpl.noLayouts")}</div>}
-      {layouts.map((i) => row(i.key, `${i.data.ticker} · ${i.data.interval}`, () => applyLayout(i.data), async () => { await deleteUserData(LAYOUT_KIND, i.key); void reload(); }))}
+      <div className={mobile ? "mobile-chart-grid mobile-template-grid" : undefined}>{layouts.map((i) => row(i.key, `${i.data.ticker} · ${i.data.interval}`, () => applyLayout(i.data), async () => { await deleteUserData(LAYOUT_KIND, i.key); void reload(); }))}</div>
 
       <div className="my-1 h-px bg-[var(--tv3-hair)]" />
       <div className={label}>{t("cs.tpl.templates")}</div>
@@ -125,12 +132,12 @@ function Panel({ close, getTemplate, applyTemplate, getLayout, applyLayout, appl
         {t("cs.tpl.withDrawings")}
       </label>
       {templates.length === 0 && <div className="px-3 pb-1 text-[12px] text-[var(--tv3-muted)]">{t("cs.tpl.noTemplates")}</div>}
-      {templates.map((i) => row(i.key, i.data.drawings ? t("cs.tpl.hasDrawings") : undefined, () => applyTemplate(i.data), async () => { await deleteUserData(TEMPLATE_KIND, i.key); void reload(); }))}
+      <div className={mobile ? "mobile-chart-grid mobile-template-grid" : undefined}>{templates.map((i) => row(i.key, i.data.drawings ? t("cs.tpl.hasDrawings") : undefined, () => applyTemplate(i.data), async () => { await deleteUserData(TEMPLATE_KIND, i.key); void reload(); }))}</div>
       {applyIndicators && (
         <>
           <div className="my-1 h-px bg-[var(--tv3-hair)]" />
           <div className={label}>{t("cs.tpl.presets")}</div>
-          {INDICATOR_PRESETS.map((p) => presetRow(p.id, p.indicators))}
+          <div className={mobile ? "mobile-chart-grid mobile-template-presets" : undefined}>{INDICATOR_PRESETS.map((p) => presetRow(p.id, p.indicators))}</div>
         </>
       )}
       {msg && <div className="px-3 py-1 text-[12px] text-green-600">{msg}</div>}
@@ -160,7 +167,7 @@ export default function TemplatesMenu({ btn, phoneTrigger, phKey, up, ...rest }:
         )
       }
     >
-      {(close) => <Panel close={close} {...rest} />}
+      {(close) => <TemplatesPanel close={close} {...rest} />}
     </MenuPopover>
   );
 }
