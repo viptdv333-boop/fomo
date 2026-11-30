@@ -22,6 +22,8 @@ import { searchYahoo, lookupYahoo, yahooPopularFor } from "./yahoo-search";
 import { instaItems, instaInstrument, instaItem } from "./instaforex-meta";
 
 const ISS = "https://iss.moex.com/iss";
+// Removed from the terminal catalogue at the owner's request.
+const REMOVED_MOEX_IDS = new Set(["SI83000BL6A"]);
 
 /** ISS search group -> terminal group (null = not offered) */
 const ISS_GROUP: Record<string, MarketGroup | null> = {
@@ -450,6 +452,7 @@ function assetFirst(items: MarketItem[], q: string, group: GroupTab): MarketItem
 
 /** One page of a list: the filters, the facets of the dropdowns (computed before the country / venue filters) and the cut. */
 export function pageOf(list: MarketItem[], group: GroupTab, opts: PageOpts = {}): MarketPage {
+  list = list.filter(i => i.source !== "moex" || !REMOVED_MOEX_IDS.has(i.secid.toUpperCase()));
   const f = opts.filters ?? NO_FILTERS;
   // one row per instrument: a fund and a futures family can share a ticker (GOLD), the first one wins
   const seen = new Set<string>();
@@ -504,6 +507,7 @@ export async function popularMarketPage(group: GroupTab = "all", opts: PageOpts 
 export async function lookupMarket(id: string, source?: string): Promise<MarketItem | null> {
   id = id.trim();
   if (!id) return null;
+  if ((!source || source === "moex") && REMOVED_MOEX_IDS.has(id.toUpperCase())) return null;
   const insta = instaInstrument(id);
   if (insta && (source === "instaforex" || id.endsWith(".SPOT"))) return tagItem(instaItem(insta));
   const sym = continuousSymbol(id);
