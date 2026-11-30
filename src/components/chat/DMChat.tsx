@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react";
 import { getSocket } from "@/lib/socket";
 import Linkify from "@/components/shared/Linkify";
 import { useT } from "@/lib/i18n/client";
+import { useMessageScroll } from "./useMessageScroll";
 
 interface Message {
   id: string;
@@ -31,9 +32,9 @@ export default function DMChat({ conversationId, otherUserName, otherUserAvatar 
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [replyTo, setReplyTo] = useState<Message | null>(null);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const isFirstLoad = useRef(true);
+  const last = messages.at(-1);
+  useMessageScroll(containerRef, conversationId, last?.id ?? null, last?.userId === session?.user?.id);
 
   const loadMessages = useCallback(async () => {
     const res = await fetch(`/api/messages/conversations/${conversationId}/messages`);
@@ -44,7 +45,7 @@ export default function DMChat({ conversationId, otherUserName, otherUserAvatar 
   }, [conversationId]);
 
   useEffect(() => {
-    isFirstLoad.current = true;
+    setMessages([]);
     loadMessages();
     // Mark as read
     fetch(`/api/messages/conversations/${conversationId}`, { method: "PATCH" }).catch(() => {});
@@ -70,22 +71,6 @@ export default function DMChat({ conversationId, otherUserName, otherUserAvatar 
       socket.emit("leave_conversation", conversationId);
     };
   }, [session?.user?.id, conversationId]);
-
-  // Scroll to bottom
-  useEffect(() => {
-    if (messages.length > 0) {
-      if (isFirstLoad.current) {
-        messagesEndRef.current?.scrollIntoView();
-        isFirstLoad.current = false;
-      } else {
-        const container = containerRef.current;
-        if (container) {
-          const isNearBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 150;
-          if (isNearBottom) messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-        }
-      }
-    }
-  }, [messages]);
 
   async function handleSend(e: React.FormEvent) {
     e.preventDefault();
@@ -157,7 +142,6 @@ export default function DMChat({ conversationId, otherUserName, otherUserAvatar 
             </div>
           );
         })}
-        <div ref={messagesEndRef} />
       </div>
 
       {/* Reply bar */}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useRef, type CSSProperties, type ReactNode } from "react";
 import { useT } from "@/lib/i18n/client";
 import { FONT_DEFAULT, bgCss, clockLabel, firstUnreadId, fontPx, messageHtml, withDaySeparators } from "@/lib/app-chat";
 import AppIcon from "../AppIcon";
@@ -8,6 +8,7 @@ import { useOwnBack } from "../useOwnBack";
 import VideoPlayer from "@/components/shared/VideoPlayer";
 import { removeItem, retryItem } from "@/lib/outbox/outbox";
 import ImageLightbox from "@/components/shared/ImageLightbox";
+import { useMessageScroll } from "@/components/chat/useMessageScroll";
 
 /** A message of either kind (болталка room or personal conversation) in the shape the bubbles draw. */
 export interface ViewMsg {
@@ -202,6 +203,7 @@ export function Messages({
   onReplies,
   unreadFromId = null,
   newLabel = "",
+  openAtBottom = false,
 }: {
   msgs: ViewMsg[];
   myId: string | undefined;
@@ -218,50 +220,14 @@ export function Messages({
   /** the first unread message: the divider sits above it and the thread opens there (see useUnreadAnchor) */
   unreadFromId?: string | null;
   newLabel?: string;
+  /** Personal dialogs always open at the newest message; keep the unread divider as a marker. */
+  openAtBottom?: boolean;
 }) {
   const { locale } = useT();
   const box = useRef<HTMLDivElement>(null);
-  const lastId = useRef<string | null>(null);
-  const stick = useRef(true);
   const items = withDaySeparators(msgs, locale, Date.now(), unreadFromId);
-
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el || !msgs.length) return;
-    const last = msgs[msgs.length - 1];
-    const first = lastId.current === null;
-    if (last.id === lastId.current) return;
-    lastId.current = last.id;
-    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 160;
-    if (first && unreadFromId) {
-      const mark = el.querySelector<HTMLElement>("[data-new]");
-      if (mark) {
-        // land on the first unread message, not on the bottom; images loading later must not drag the view down again
-        stick.current = false;
-        el.scrollTop += mark.getBoundingClientRect().top - el.getBoundingClientRect().top - 12;
-        return;
-      }
-    }
-    if (first || near || last.mine) el.scrollTo({ top: el.scrollHeight, behavior: first ? "auto" : "smooth" });
-  }, [msgs]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // images and the soft keyboard change the height after the first paint: keep the bottom in view on the first load
-  useEffect(() => {
-    const el = box.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const onScroll = () => {
-      stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-    };
-    const ro = new ResizeObserver(() => {
-      if (stick.current) el.scrollTop = el.scrollHeight;
-    });
-    el.addEventListener("scroll", onScroll, { passive: true });
-    ro.observe(el);
-    return () => {
-      el.removeEventListener("scroll", onScroll);
-      ro.disconnect();
-    };
-  }, []);
+  const last = msgs.at(-1);
+  useMessageScroll(box, null, last?.id ?? null, !!last?.mine, !openAtBottom && unreadFromId ? "[data-new]" : null);
 
   return (
     <div

@@ -358,6 +358,7 @@ export default function AppDmThread({
         editingId={editing?.id ?? null}
         empty={t("chat2.startDialog")}
         look={look}
+        openAtBottom
         unreadFromId={unreadFromId}
         newLabel={t("chat2.newMessages")}
       />

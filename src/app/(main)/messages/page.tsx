@@ -20,6 +20,7 @@ import { isOnline } from "@/lib/offline/online";
 import { showToast } from "@/lib/offline/toast";
 import VideoPlayer from "@/components/shared/VideoPlayer";
 import ImageLightbox from "@/components/shared/ImageLightbox";
+import { useMessageScroll } from "@/components/chat/useMessageScroll";
 
 
 
@@ -221,9 +222,7 @@ function MessagesPage() {
   // Online presence tracking
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
 
-  const messagesEndRef = useRef<HTMLDivElement>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const lastMsgIdRef = useRef<string | null>(null);
   const chatContainerRef = useRef<HTMLDivElement>(null);
 
   // No extra scroll hacks needed — layout handles overflow
@@ -286,7 +285,7 @@ function MessagesPage() {
   useEffect(() => {
     setPendingAttachment(null);
     if (activeConvId) {
-      lastMsgIdRef.current = null;
+      setMessages([]);
       loadMessages(activeConvId);
       // Fallback polling at 10s (socket handles real-time)
       if (pollRef.current) clearInterval(pollRef.current);
@@ -297,27 +296,6 @@ function MessagesPage() {
     };
   }, [activeConvId]);
 
-  useEffect(() => {
-    if (messages.length === 0) return;
-    const lastId = messages[messages.length - 1]?.id;
-    const prevId = lastMsgIdRef.current;
-    // Only scroll if new messages appeared
-    if (lastId !== prevId) {
-      const isFirstLoad = prevId === null;
-      lastMsgIdRef.current = lastId;
-      const container = chatContainerRef.current;
-      if (isFirstLoad) {
-        // First load: always scroll to bottom instantly
-        setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: "instant" as ScrollBehavior }), 50);
-      } else if (container) {
-        // Subsequent: only if near bottom
-        const isNearBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 150;
-        if (isNearBottom) {
-          messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-        }
-      }
-    }
-  }, [messages]);
 
   async function loadConversations() {
     const res = await fetch("/api/messages/conversations");
@@ -603,6 +581,8 @@ function MessagesPage() {
   const myId = session?.user?.id;
   const confirmed = inFlight && messages.some(m => !inFlight.known.has(m.id) && m.senderId === myId && m.text === inFlight.message.text && m.fileUrl === inFlight.message.fileUrl);
   const shown: Message[] = [...messages, ...(myId ? queued.map(it => pendingToMessage(it, { id: myId, displayName: "", avatarUrl: null })) : []), ...(inFlight?.convId === activeConvId && !confirmed ? [inFlight.message] : [])];
+  const lastShown = shown.at(-1);
+  useMessageScroll(chatContainerRef, activeConvId, lastShown?.id ?? null, lastShown?.senderId === myId);
   useOutboxSent(outboxTarget, () => { if (activeConvId) void loadMessages(activeConvId); });
   const bgClass = CHAT_BACKGROUNDS.find(b => b.id === chatBg)?.class || "";
 
@@ -1035,7 +1015,6 @@ function MessagesPage() {
                   </div>
                 );
               })}
-              <div ref={messagesEndRef} />
             </div>
 
             {/* Context Menu */}
