@@ -33,10 +33,8 @@ export interface BatchQuote {
   delayed?: boolean;
 }
 
-export interface QuoteRequest {
-  source: "moex" | "bybit" | "binance" | "forex" | "instaforex" | "yahoo" | "twelvedata";
-  ticker: string;
-}
+import type { QuoteRequest } from "./quote-requests";
+export type { QuoteRequest } from "./quote-requests";
 
 const TINKOFF_URL = "https://invest-public-api.tinkoff.ru/rest/tinkoff.public.invest.api.contract.v1";
 
@@ -342,7 +340,7 @@ export async function getBatchQuotes(items: QuoteRequest[], opts: { realtime?: b
   // fetchable quote (front contract / yahoo) and remap the answer back to the requested key.
   const TD_TO_YAHOO: Record<string, string> = { SPX: "^GSPC", NDX: "^NDX", IXIC: "^IXIC", DJI: "^DJI", RUT: "^RUT", VIX: "^VIX", GDAXI: "^GDAXI", FTSE: "^FTSE", HSI: "^HSI", N225: "^N225", STOXX50E: "^STOXX50E", KS11: "^KS11", TWII: "^TWII", AXJO: "^AXJO", BSESN: "^BSESN" };
   const req: QuoteRequest[] = [];
-  const back = new Map<string, string>();
+  const back = new Map<string, Set<string>>();
   for (const it of items) {
     let src: QuoteRequest["source"] = it.source;
     let tick = it.ticker;
@@ -354,8 +352,9 @@ export async function getBatchQuotes(items: QuoteRequest[], opts: { realtime?: b
       tick = TD_TO_YAHOO[it.ticker] ?? it.ticker;
     }
     if (src === "yahoo" && instaInstrument(tick)?.group === "stock") src = "instaforex";
-    req.push({ source: src, ticker: tick });
-    back.set(`${src}:${tick}`, `${it.source}:${it.ticker}`);
+    const fetchKey=`${src}:${tick}`;
+    if (!back.has(fetchKey)) { req.push({source:src,ticker:tick}); back.set(fetchKey,new Set()); }
+    back.get(fetchKey)!.add(`${it.source}:${it.ticker}`);
   }
   const staleMoex: string[] = [];
   const staleYahoo: string[] = [];
@@ -491,6 +490,6 @@ export async function getBatchQuotes(items: QuoteRequest[], opts: { realtime?: b
 
   await Promise.all(jobs);
   const final: Record<string, BatchQuote> = {};
-  for (const [fetchKey, origKey] of back) if (out[fetchKey]) final[origKey] = out[fetchKey];
+  for (const [fetchKey, originalKeys] of back) if (out[fetchKey]) for (const original of originalKeys) final[original] = out[fetchKey];
   return final;
 }

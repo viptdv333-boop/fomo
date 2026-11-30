@@ -178,8 +178,7 @@
     [/^\/api\/stats\/public$/, 10 * MIN],
     [/^\/api\/news$/, 5 * MIN],
     // market reads — shown from the stored copy instantly, refreshed in the background, open screens notified (live).
-    // The chart's candles are NOT here: klines stays denied, the chart keeps its own IndexedDB store (candle-cache.ts).
-    [/^\/api\/quotes?$/, 5 * 1000],
+    // Candles use their own store. Prices always go to the network; a cached quote adds visible lag.
     [/^\/api\/orderbook$/, 5 * 1000],
     [/^\/api\/orderflow$/, 10 * 1000],
     [/^\/api\/market-search$/, 2 * MIN],
@@ -214,7 +213,7 @@
     /^\/api\/users\/[^/]+\/followers$/,
   ];
   /** market reads whose stored copy is shown instantly and compared with the network afterwards (the open screens update on a diff) */
-  var LIVE_MARKET_API = [/^\/api\/quotes?$/, /^\/api\/orderbook$/, /^\/api\/orderflow$/, /^\/api\/market-search$/, /^\/api\/futures(\/|$)/, /^\/api\/contracts$/, /^\/api\/crypto-stats$/];
+  var LIVE_MARKET_API = [/^\/api\/orderbook$/, /^\/api\/orderflow$/, /^\/api\/market-search$/, /^\/api\/futures(\/|$)/, /^\/api\/contracts$/, /^\/api\/crypto-stats$/];
   function isLiveChannelApi(pathname, search) {
     for (var i = 0; i < LIVE_CHANNEL_API.length; i++) if (LIVE_CHANNEL_API[i].test(pathname)) return true;
     for (var k = 0; k < LIVE_MARKET_API.length; k++) if (LIVE_MARKET_API[k].test(pathname)) return true;

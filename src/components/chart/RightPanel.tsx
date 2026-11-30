@@ -1,5 +1,7 @@
 "use client";
 
+import { quoteRequestBatches, LIST_QUOTE_POLL_MS } from "@/lib/quote-requests";
+import { currentLiveQuote, liveQuoteKey, sameListQuote, subscribeLiveQuotes, withLiveQuote, type ListQuote } from "@/lib/chart/live-quotes";
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useT } from "@/lib/i18n/client";
@@ -59,17 +61,7 @@ export function WatchlistDelayClock({ source, label }: { source: TerminalInstrum
   );
 }
 
-export interface Quote {
-  price: number;
-  change: number;
-  changePercent: number;
-  volume?: number;
-  time?: string;
-  open?: number;
-  high?: number;
-  low?: number;
-  delayed?: boolean;
-}
+export type Quote = ListQuote;
 
 const COLLAPSED_KEY = "fomo-terminal-watch-collapsed";
 /* the side panel's width (desktop): dragged by its left edge, kept per device */
@@ -105,44 +97,55 @@ export function useBatchQuotes(instruments: TerminalInstrument[], enabled: boole
   const itemsKey = useMemo(() => instruments.map(qKey).join(","), [instruments]);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !itemsKey) return;
     let stopped = false;
-    let inflight = false;
-    const load = async () => {
-      if (stopped || inflight || document.hidden) return;
-      inflight = true;
+    const wanted=new Set(itemsKey.split(","));
+    const batches=quoteRequestBatches(itemsKey);
+    const busy=new Set<string>();
+    const controllers=new Set<AbortController>();
+    const stopLive=subscribeLiveQuotes(tick=> {
+      const key=liveQuoteKey(tick);
+      if(stopped || document.hidden || !wanted.has(key)) return;
+      setQuotes(prev=> {
+        const quote=withLiveQuote(prev[key],tick);
+        return sameListQuote(prev[key],quote) ? prev : {...prev,[key]:quote};
+      });
+    });
+    const loadBatch = async (batch:string) => {
+      if(stopped || busy.has(batch) || document.hidden) return;
+      busy.add(batch);
+      const controller=new AbortController();
+      controllers.add(controller);
+      const timeout=setTimeout(()=>controller.abort(),8000);
       try {
-        const r = await fetch(`/api/quotes?items=${encodeURIComponent(itemsKey)}`, { cache: "no-store" });
-        if (!r.ok || stopped) return;
-        const data: Record<string, Quote> = await r.json();
-        setQuotes((prev) => {
-          let changed = false;
-          const next = { ...prev };
-          for (const [k, q] of Object.entries(data)) {
-            const p = prev[k];
-            if (!p || p.price !== q.price || p.change !== q.change || p.changePercent !== q.changePercent || p.delayed !== q.delayed) {
-              next[k] = q;
-              changed = true;
-            }
+        const r=await fetch(`/api/quotes?items=${encodeURIComponent(batch)}`,{cache:"no-store",signal:controller.signal});
+        if(!r.ok || stopped) return;
+        const data:Record<string,Quote>=await r.json();
+        if(stopped) return;
+        setQuotes(prev=> {
+          let changed=false;
+          const next={...prev};
+          for(const [key,base] of Object.entries(data)) {
+            if(!wanted.has(key) || !base || !Number.isFinite(base.price) || base.price<=0) continue;
+            const tick=currentLiveQuote(key);
+            // A delayed HTTP response must not move the list back behind the chart.
+            const quote=tick && !(Date.parse(base.time ?? "")>tick.time) ? withLiveQuote(base,tick) : base;
+            if(!sameListQuote(prev[key],quote)) {next[key]=quote;changed=true;}
           }
           return changed ? next : prev;
         });
-      } catch {
-        /* keep the last values */
-      } finally {
-        inflight = false;
-      }
+      } catch { /* the next poll retries only this provider */ }
+      finally {clearTimeout(timeout);controllers.delete(controller);busy.delete(batch);}
     };
+    const load=()=>{for(const batch of batches) void loadBatch(batch);};
     load();
-    const id = setInterval(load, 5000);
-    const onVis = () => {
-      if (!document.hidden) load();
-    };
-    document.addEventListener("visibilitychange", onVis);
-    return () => {
-      stopped = true;
-      clearInterval(id);
-      document.removeEventListener("visibilitychange", onVis);
+    const id=setInterval(load,LIST_QUOTE_POLL_MS);
+    const onVis=()=>{if(!document.hidden) load();};
+    document.addEventListener("visibilitychange",onVis);
+    return ()=> {
+      stopped=true;clearInterval(id);stopLive();
+      for(const controller of controllers) controller.abort();
+      document.removeEventListener("visibilitychange",onVis);
     };
   }, [itemsKey, enabled]);
 

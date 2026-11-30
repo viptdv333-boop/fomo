@@ -1,5 +1,7 @@
 "use client";
 
+import { publishLiveQuote } from "@/lib/chart/live-quotes";
+
 import { useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { useSession } from "next-auth/react";
 import { ChartEngine } from "@/lib/chart/engine";
@@ -1228,6 +1230,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
     if (source !== "bybit" && source !== "binance" && !moexLive) return;
     const dataKey = `${source}|${ticker}|${iv}|${adjusted}|${continuous ? chainDay : ""}`;
     let stopped = false;
+    const liveTickers=new Set([ticker]);
     // ticks of one frame are folded into one move of the bar: the last price, the extremes and the volume
     let acc: { price: number; hi: number; lo: number; vol: number } | null = null;
     let frame: ReturnType<typeof setTimeout> | undefined;
@@ -1255,6 +1258,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
       engine.upsertCandle(bar);
       liveMemoRef.current = remember(liveMemoRef.current, bar, a.price, now);
       tickAtRef.current = now;
+      for(const liveTicker of liveTickers) publishLiveQuote({source,ticker:liveTicker,price:a.price,time:now});
       tabQuoteRef.current(a.price);
       // the indicators follow the newest bar a few times a second, not on every trade
       if (now - lastInd >= 250) {
@@ -1280,7 +1284,10 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
       // the trade feed delivers 1-second bars: every update carries the second's close, extremes and (cumulative) volume
       const seenVol = new Map<number, number>();
       const feed = new MoexSecondsFeed(ticker, sessionUserId, {
-        onSnapshot: () => {},
+        onSnapshot: snapshot => {
+          const split=snapshot.key.lastIndexOf("_");
+          if(split>0) liveTickers.add(snapshot.key.slice(0,split));
+        },
         onBars: (wire) => {
           for (const w of wire) {
             if (!Array.isArray(w) || !(w[4] > 0)) continue;
