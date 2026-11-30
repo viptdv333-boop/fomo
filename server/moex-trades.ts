@@ -388,7 +388,9 @@ class MoexSeconds {
   private async persist(inst: Inst) {
     if (!inst.history || !inst.ok || !inst.since) return;
     const to = Math.floor(Math.min(Date.now() - 2000, inst.live && inst.archiveLive && !inst.filling ? Date.now() : inst.completeTo) / 1000) * 1000;
-    const from = Math.max(inst.since, inst.archiveTo ? inst.archiveTo - 20000 : inst.since);
+    // After a long disk outage the hot book may already have discarded old seconds.
+    // Leave that span unknown instead of overwriting it with an allegedly empty tape.
+    const from = Math.max(inst.since, windowSince(Date.now() - WINDOW_MS), inst.archiveTo ? inst.archiveTo - 20000 : inst.since);
     if (to <= from) return;
     const bars = inst.book.wire().filter((w) => w[0] >= from && w[0] < to);
     try {
