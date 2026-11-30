@@ -17,6 +17,8 @@ import { TV3 } from "./tv3-ui";
 import IndicatorSettingsDialog from "./IndicatorSettingsDialog";
 import { IND_ICONS } from "./icons";
 import ModalPortal from "./ModalPortal";
+import MobileChartSheet from "./MobileChartSheet";
+import { RAIL_GLYPHS, TB_GLYPHS } from "./mac-glyph-data";
 
 /* Indicator catalog, TradingView style: categories on the left (favorites, recently used, built-ins and the
    groups), search on top, add several indicators without closing, and the list of indicators on the chart. */
@@ -93,6 +95,19 @@ type Section = "fav" | "recent" | "all" | Category | "active" | "scripts";
 
 const NAV_GROUPS: Category[] = ["trend", "momentum", "volatility", "volume", "sr", "ma", "patterns", "liquidity", "algobots"];
 
+function phoneCatalog(): boolean {
+  return typeof window !== "undefined" && !document.documentElement.classList.contains("app-desktop") &&
+    (window.innerWidth < 640 || window.matchMedia("(pointer: coarse)").matches);
+}
+
+const CATEGORY_INK: Record<string, string> = {
+  all: RAIL_GLYPHS.lines[1], trend: RAIL_GLYPHS.forecast[1], momentum: RAIL_GLYPHS.rect[1],
+  volatility: RAIL_GLYPHS.fib[1], volume: TB_GLYPHS.type[1], sr: RAIL_GLYPHS.lines[1],
+  ma: TB_GLYPHS.templates[1], patterns: RAIL_GLYPHS.forecast[1], liquidity: RAIL_GLYPHS.rect[1],
+  algobots: RAIL_GLYPHS.stamps[1], fav: RAIL_GLYPHS.fib[1], scripts: TB_GLYPHS.templates[1],
+  recent: TB_GLYPHS.type[1], active: TB_GLYPHS.type[1], other: TB_GLYPHS.indicators[1],
+};
+
 interface Props {
   controller: IndicatorsController;
   open: boolean;
@@ -122,7 +137,7 @@ export default function IndicatorsDialog(props: Props) {
   const [catalog, setCatalog] = useState(false);
   const { controller, onClose } = props;
   useEffect(() => {
-    if (props.open) setCatalog(typeof window !== "undefined" && window.innerWidth < 640);
+    if (props.open) setCatalog(phoneCatalog());
   }, [props.open]);
   return (
     <>
@@ -158,11 +173,11 @@ function DialogBody({ controller, onClose, onEditScript, windowId, onAlertFor }:
   const [section, setSection] = useState<Section>("all");
   const [query, setQuery] = useState("");
   // phone: the categories are a list of their own; a tap opens that category's indicators over it, «Назад» returns to the categories
-  const [phone, setPhone] = useState(false);
+  const [phone, setPhone] = useState(phoneCatalog);
   const [drill, setDrill] = useState(false);
   useEffect(() => {
-    const mq = window.matchMedia("(max-width: 639px)");
-    const on = () => setPhone(mq.matches);
+    const mq = window.matchMedia("(max-width: 639px), (pointer: coarse)");
+    const on = () => setPhone(phoneCatalog());
     on();
     mq.addEventListener("change", on);
     return () => mq.removeEventListener("change", on);
@@ -333,6 +348,55 @@ function DialogBody({ controller, onClose, onEditScript, windowId, onAlertFor }:
   };
 
   const emptyText = section === "fav" ? t("ind2.fav.empty") : section === "recent" ? t("ind2.recent.empty") : t("ind.noResults");
+
+  if (phone) {
+    const tabs: { id: Section; label: string; icon: ReactNode }[] = [
+      { id: "all", label: t("ind2.cat.builtin"), icon: <CatIcon name="all" /> },
+      { id: "fav", label: t("ind2.cat.fav"), icon: IND_ICONS.star(18) },
+      { id: "recent", label: t("ind2.cat.recent"), icon: IND_ICONS.recent(18) },
+      { id: "scripts", label: t("isc.cat"), icon: IND_ICONS.template(18) },
+      ...NAV_GROUPS.map((c) => ({ id: c, label: t(`ind.cat.${c}`), icon: <CatIcon name={c as IconName} /> })),
+      { id: "active", label: `${t("ind.active")} · ${active.length}`, icon: IND_ICONS.layers(18) },
+    ];
+    return <>
+      {!settingsUid && <MobileChartSheet title={t("ind.title")} onClose={onClose}>
+        <div className="mobile-chart-search"><input ref={searchRef} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("ind.search")} aria-label={t("ind.search")} /></div>
+        <div className="mobile-chart-categories mobile-indicator-categories" role="tablist" aria-label={t("ind.categories")}>
+          {tabs.map((tab) => <button type="button" key={tab.id} role="tab" aria-selected={section === tab.id} onClick={() => { setSection(tab.id); setQuery(""); }}><span style={{ color: CATEGORY_INK[tab.id] }}>{tab.icon}</span>{tab.label}</button>)}
+        </div>
+        <div className="mobile-chart-sheet-scroll" onKeyDown={onListKey}>
+          {section === "active" ? <div className="mobile-indicator-active"><ActiveList active={active} controller={controller} onGoAdd={() => setSection("all")} onSettings={setSettingsUid} onAlert={onAlertFor} /></div>
+            : section === "scripts" ? <div className="mobile-indicator-scripts"><ScriptsList controller={controller} query={q} scripts={scriptList} onEdit={onEditScript} /></div>
+            : shown.length === 0 ? <p className="mobile-chart-empty">{emptyText}</p>
+            : <div className="mobile-chart-grid mobile-indicator-grid" data-indicator-grid>
+              {shown.map(({ def, name, desc }) => {
+                const locked = !controller.canOpen(def.id);
+                const canHere = !windowId || windowableId(def.id);
+                const n = countById.get(def.id) ?? 0;
+                const taken = !windowId && n > 0;
+                const fav = favs.includes(def.id);
+                const ink = CATEGORY_INK[def.category] ?? CATEGORY_INK.other;
+                const instance = active.find((i) => i.id === def.id && (!windowId || controller.windowOf(i.uid) === windowId));
+                return <div key={def.id} className="mobile-indicator-tile" data-added={taken || justAdded === def.id ? "true" : undefined}>
+                  <button type="button" data-nav disabled={locked || !canHere} aria-label={name} aria-pressed={taken || justAdded === def.id} title={locked ? t("mobile.chart.restricted") : !canHere ? t("win.catOnlyMain") : desc} onClick={() => { if (canHere && !taken) addIndicator(def.id); }}>
+                    <span className="mobile-indicator-glyph" style={{ color: ink, filter: `drop-shadow(0 2px 3px ${ink}44)` }}><CatIcon name={def.category as IconName} className="h-7 w-7" /></span>
+                    <span>{name}</span>
+                    {locked && <span className="mobile-indicator-lock">{t("mobile.chart.restricted")}</span>}
+                    {(taken || justAdded === def.id) && <span className="mobile-indicator-added">{IND_ICONS.check(12)}{t("ind.added")}{n > 1 ? ` ×${n}` : ""}</span>}
+                  </button>
+                  <div className="mobile-indicator-tile-actions">
+                    <button type="button" aria-pressed={fav} aria-label={t(fav ? "ind2.fav.remove" : "ind2.fav.add")} style={{ color: CATEGORY_INK.fav }} onClick={() => toggleFav(def.id)}>{fav ? IND_ICONS.starFilled(17) : IND_ICONS.star(17)}</button>
+                    {instance && !locked && <button type="button" aria-label={t("ind.settings")} style={{ color: TB_GLYPHS.settings[1] }} onClick={() => setSettingsUid(instance.uid)}>{IND_ICONS.gear(17)}</button>}
+                  </div>
+                </div>;
+              })}
+            </div>}
+        </div>
+        <div className="mobile-indicator-count">{t("ind2.onChart", { n: active.length })}</div>
+      </MobileChartSheet>}
+      <IndicatorSettingsDialog controller={controller} uid={settingsUid} onClose={() => setSettingsUid(null)} onEditSource={onEditScript} />
+    </>;
+  }
 
   return (
     <>

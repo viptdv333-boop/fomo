@@ -12,6 +12,7 @@ const dict: SectionDict = {
     "mobile.chart.tickerWheel": "Проведите вверх или вниз для смены тикера. Нажмите, чтобы выбрать новый",
     "mobile.chart.selectInstrument": "Добавить инструмент",
     "mobile.chart.backToChart": "Назад к графику",
+    "mobile.chart.restricted": "Доступ ограничен",
   },
   en: {
     "mobile.chart.drawings": "Drawing tools",
@@ -24,6 +25,7 @@ const dict: SectionDict = {
     "mobile.chart.tickerWheel": "Swipe up or down to change symbol. Tap to choose another",
     "mobile.chart.selectInstrument": "Add instrument",
     "mobile.chart.backToChart": "Back to chart",
+    "mobile.chart.restricted": "Restricted access",
   },
   cn: {
     "mobile.chart.drawings": "绘图工具",
@@ -36,6 +38,7 @@ const dict: SectionDict = {
     "mobile.chart.tickerWheel": "上下滑动切换品种，点击选择其他品种",
     "mobile.chart.selectInstrument": "添加品种",
     "mobile.chart.backToChart": "返回图表",
+    "mobile.chart.restricted": "访问受限",
   },
 };
 export default dict;

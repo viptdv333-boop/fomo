@@ -1,6 +1,6 @@
 # Browser regression for the mobile chart. Requires Python Playwright; CHECK_URL selects a local preview or the public guest terminal.
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright,expect
 import json,os,time,math,tempfile
 base=os.environ.get('CHECK_URL','http://127.0.0.1:8330')
 out=Path(os.environ.get('CHECK_ARTIFACTS', str(Path(tempfile.gettempdir())/'fomo-mobile-chart-check')));out.mkdir(parents=True,exist_ok=True)
@@ -54,6 +54,8 @@ with sync_playwright() as p:
  assert abs(sheet.bounding_box()['y']+sheet.bounding_box()['height']-844)<3, sheet.bounding_box()
  buttons=sheet.locator('[data-drawing-grid] > button');assert buttons.count()>9
  coords=buttons.evaluate_all('(es)=>es.slice(0,3).map(e=>e.getBoundingClientRect().y)');assert max(coords)-min(coords)<2,coords
+ colours=buttons.locator('svg').evaluate_all('(es)=>es.map(e=>getComputedStyle(e.querySelector("path,circle,line")||e).stroke).filter(s=>s!=="none")')
+ assert len(set(colours))>=3,colours
  page.screenshot(path=str(out/'drawings.png'))
  sheet.get_by_role('searchbox').fill('Горизонт');page.wait_for_timeout(100)
  assert buttons.count()>=2 and all('Горизонт' in s for s in buttons.all_inner_texts())
@@ -66,6 +68,30 @@ with sync_playwright() as p:
  for text in ['Индикаторы','Тип графика','Оповещения','Настройки','Макеты и шаблоны графика','Таблица','Скриншот']:
   assert text in more.inner_text(),text
  page.screenshot(path=str(out/'more.png'))
+ more.get_by_role('button',name='Индикаторы',exact=True).click()
+ inds=page.get_by_role('dialog',name='Индикаторы',exact=True);inds.wait_for()
+ tiles=inds.locator('[data-indicator-grid] > div');assert tiles.count()>20
+ coords=tiles.evaluate_all('(es)=>es.slice(0,3).map(e=>e.getBoundingClientRect().y)');assert max(coords)-min(coords)<2,coords
+ assert inds.evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
+ page.screenshot(path=str(out/'indicators.png'))
+ inds.get_by_role('searchbox').fill('ALMA')
+ alma=inds.get_by_role('button',name='Скользящая Арно Легу (ALMA)',exact=True);alma.wait_for()
+ alma.click();expect(alma).to_have_attribute('aria-pressed','true')
+ tile=alma.locator('..');tile.get_by_role('button',name='Добавить в избранное',exact=True).click()
+ expect(tile.get_by_role('button',name='Убрать из избранного',exact=True)).to_have_count(1)
+ tile.get_by_role('button',name='Настройки',exact=True).click()
+ settings=page.get_by_role('dialog').filter(has=page.get_by_role('button',name='Закрыть',exact=True)).last;settings.wait_for()
+ expect(inds).to_have_count(0)
+ page.keyboard.press('Escape');inds.wait_for()
+ inds.get_by_role('tab',name='Алгоботы',exact=True).click()
+ locks=inds.locator('[data-indicator-grid] button[data-nav]:disabled')
+ assert locks.count()>=5,inds.inner_text()
+ page.screenshot(path=str(out/'algobots-locked.png'))
+ inds.get_by_role('tab',name='Активные',exact=False).click()
+ assert inds.locator('.mobile-indicator-active > ul > li').count()>0
+ page.keyboard.press('Escape');assert inds.count()==0
+ print('PASS indicators: 3-column tiles, colors, search, add, favorites, settings, active tiles, locked algobots',flush=True)
+ bar.get_by_role('button',name='Ещё',exact=True).click();more.wait_for()
  more.get_by_role('button',name='Макеты и шаблоны графика',exact=True).click()
  page.wait_for_timeout(200)
  template=page.locator('.tv3-pop').filter(has=page.locator('input')).last
