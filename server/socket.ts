@@ -134,6 +134,20 @@ export function initSocket(httpServer: HTTPServer) {
       moexSeconds.unsubscribe(socket, payload?.key);
     });
 
+    // Watchlists share the trade stream but do not download an hour of history per row.
+    let quoteCalls: number[] = [];
+    socket.on("moex_quotes_watch", async (payload: { tickers?: unknown } | undefined, ack?: (r: unknown) => void) => {
+      if (typeof ack !== "function") return;
+      const now = Date.now();
+      quoteCalls = quoteCalls.filter(t => now - t < 10_000);
+      if (quoteCalls.length >= 10) return ack({ ok: false, reason: "limit" });
+      quoteCalls.push(now);
+      try {
+        if (!(await moexEntitled(uid))) return ack({ ok: false, reason: "token" });
+        ack(await moexSeconds.watchQuotes(socket, payload?.tickers));
+      } catch { ack({ ok: false, reason: "error" }); }
+    });
+
     socket.on("join_room", async (roomId: string, acknowledge?: () => void) => {
       const room = await prisma.chatRoom.findUnique({ where: { id: roomId } });
       if (!room) return;

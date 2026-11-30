@@ -5,7 +5,7 @@
    The folding of the 1-second bars into the chart's N-second bars is pure and lives in src/lib/moex-seconds.ts (SecondsAgg). */
 import { useEffect, useSyncExternalStore } from "react";
 import { getSocket } from "../socket";
-import type { SecReason, SecSnapshot, SecState, SecUpdate, SecWire } from "../moex-seconds";
+import type { SecReason, SecSnapshot, SecState, SecUpdate, SecWire, MoexQuoteTick } from "../moex-seconds";
 import { getMoexSeconds, setMoexSeconds, subscribeMoexSeconds } from "./timeframes";
 
 /* ── availability ── */
@@ -49,6 +49,7 @@ export interface MoexFeedHandlers {
   onSnapshot: (s: SecSnapshot) => void;
   onBars: (bars: SecWire[]) => void;
   onState: (s: SecState) => void;
+  onQuote?: (q: MoexQuoteTick) => void;
   /** the server will not serve this instrument now (final for off / token / guest / unsupported / unknown) */
   onRefused: (reason: SecReason) => void;
 }
@@ -66,6 +67,9 @@ export class MoexSecondsFeed {
   };
   private readonly onSrvState = (u: { key?: string; state?: SecState }) => {
     if (u && u.key === this.key && u.state) this.h.onState(u.state);
+  };
+  private readonly onQuote = (q: MoexQuoteTick) => {
+    if (!this.stopped && q?.key === this.key) this.h.onQuote?.(q);
   };
   private readonly onConnect = () => this.subscribe();
   private readonly onDisconnect = () => {
@@ -85,6 +89,7 @@ export class MoexSecondsFeed {
     const s = this.socket;
     s.on("seconds_bars", this.onUpdate);
     s.on("seconds_state", this.onSrvState);
+    s.on("moex_quote", this.onQuote);
     s.on("connect", this.onConnect);
     s.on("disconnect", this.onDisconnect);
     if (s.connected) this.subscribe();
@@ -97,6 +102,7 @@ export class MoexSecondsFeed {
     const s = this.socket;
     s.off("seconds_bars", this.onUpdate);
     s.off("seconds_state", this.onSrvState);
+    s.off("moex_quote", this.onQuote);
     s.off("connect", this.onConnect);
     s.off("disconnect", this.onDisconnect);
     if (this.key && s.connected) s.emit("seconds_unsubscribe", { key: this.key });

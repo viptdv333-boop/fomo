@@ -1,6 +1,8 @@
 "use client";
 
 import { quoteRequestBatches, LIST_QUOTE_POLL_MS } from "@/lib/quote-requests";
+import { useSession } from "next-auth/react";
+import { watchMoexQuotes } from "@/lib/chart/moex-quotes-client";
 import { currentLiveQuote, liveQuoteKey, listQuoteTime, newerListQuote, sameListQuote, subscribeLiveQuotes, withLiveQuote, type ListQuote } from "@/lib/chart/live-quotes";
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -96,6 +98,8 @@ const SITE_TABS = TERMINAL_SITE ? ALL_TABS.map((x) => (x.id === "ideas" ? { ...x
 /* ───────────── batch quotes ───────────── */
 
 export function useBatchQuotes(instruments: TerminalInstrument[], enabled: boolean) {
+  const { data: session } = useSession();
+  const userId = session?.user?.id;
   const [quotes, setQuotes] = useState<Record<string, Quote>>({});
   const itemsKey = useMemo(() => instruments.map(qKey).join(","), [instruments]);
 
@@ -114,6 +118,7 @@ export function useBatchQuotes(instruments: TerminalInstrument[], enabled: boole
         return sameListQuote(prev[key],quote) ? prev : {...prev,[key]:quote};
       });
     });
+    const stopMoex = userId ? watchMoexQuotes([...wanted].filter(k => k.startsWith("moex:")).map(k => k.slice(5)), userId) : () => {};
     const loadBatch = async (batch:string) => {
       if(stopped || busy.has(batch) || document.hidden) return;
       busy.add(batch);
@@ -147,11 +152,11 @@ export function useBatchQuotes(instruments: TerminalInstrument[], enabled: boole
     const onVis=()=>{if(!document.hidden) load();};
     document.addEventListener("visibilitychange",onVis);
     return ()=> {
-      stopped=true;clearInterval(id);stopLive();
+      stopped=true;clearInterval(id);stopLive();stopMoex();
       for(const controller of controllers) controller.abort();
       document.removeEventListener("visibilitychange",onVis);
     };
-  }, [itemsKey, enabled]);
+  }, [itemsKey, enabled, userId]);
 
   return quotes;
 }

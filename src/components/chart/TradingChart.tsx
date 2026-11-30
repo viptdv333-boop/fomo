@@ -1279,8 +1279,10 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
     let stopped = false;
     const liveTickers=new Set([ticker]);
     // ticks of one frame are folded into one move of the bar: the last price, the extremes and the volume
-    let acc: { price: number; hi: number; lo: number; vol: number } | null = null;
-    let frame: ReturnType<typeof setTimeout> | undefined;
+    let acc: { price: number; hi: number; lo: number; vol: number; at: number } | null = null;
+    let frame: ReturnType<typeof requestAnimationFrame> | undefined;
+    let latestTradeAt = 0;
+    let latestPrice = 0;
     let lastInd = 0;
     const flush = () => {
       frame = undefined;
@@ -1305,10 +1307,10 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
       engine.upsertCandle(bar);
       liveMemoRef.current = remember(liveMemoRef.current, bar, a.price, now);
       tickAtRef.current = now;
-      realtimeTailRef.current = { key: dataKey, at: now };
+      realtimeTailRef.current = { key: dataKey, at: a.at };
       setCandlesDelayed(false);
       setQuoteDelayedMark(false);
-      for(const liveTicker of liveTickers) publishLiveQuote({source,ticker:liveTicker,price:a.price,time:now});
+      for(const liveTicker of liveTickers) publishLiveQuote({source,ticker:liveTicker,price:a.price,time:a.at});
       tabQuoteRef.current(a.price);
       // the indicators follow the newest bar a few times a second, not on every trade
       if (now - lastInd >= 250) {
@@ -1316,16 +1318,18 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
         refreshInd();
       }
     };
-    const tick = (price: number, hi: number, lo: number, vol: number) => {
+    const tick = (price: number, hi: number, lo: number, vol: number, at = Date.now()) => {
       if (!(price > 0)) return;
-      if (!acc) acc = { price, hi: Math.max(hi, price), lo: Math.min(lo, price), vol };
-      else acc = { price, hi: Math.max(acc.hi, hi, price), lo: Math.min(acc.lo, lo, price), vol: acc.vol + vol };
-      if (!frame) frame = setTimeout(flush, 100);
+      if (at >= latestTradeAt) { latestPrice = price; latestTradeAt = at; }
+      else price = latestPrice;
+      if (!acc) acc = { price, hi: Math.max(hi, price), lo: Math.min(lo, price), vol, at: latestTradeAt };
+      else acc = { price, hi: Math.max(acc.hi, hi, price), lo: Math.min(acc.lo, lo, price), vol: acc.vol + vol, at: latestTradeAt };
+      if (frame === undefined) frame = requestAnimationFrame(flush);
     };
     let stop: () => void = () => {};
     if (source === "bybit" || source === "binance") {
       const onTrades = (trades: { t: number; p: number; v: number }[]) => {
-        for (const tr of trades) tick(tr.p, tr.p, tr.p, tr.v);
+        for (const tr of trades) tick(tr.p, tr.p, tr.p, tr.v, tr.t);
       };
       const stream = source === "bybit" ? new BybitTradeStream(ticker, onTrades, () => {}) : new BinanceTradeStream(ticker, onTrades, () => {});
       stream.start();
@@ -1338,6 +1342,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
           const split=snapshot.key.lastIndexOf("_");
           if(split>0) liveTickers.add(snapshot.key.slice(0,split));
         },
+        onQuote: q => tick(q.price, q.price, q.price, 0, q.time),
         onBars: (wire) => {
           for (const w of wire) {
             if (!Array.isArray(w) || !(w[4] > 0)) continue;
@@ -1345,7 +1350,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
             const vol = Math.max(0, (Number(w[5]) || 0) - prev);
             seenVol.set(w[0], Number(w[5]) || 0);
             if (seenVol.size > 400) seenVol.delete(seenVol.keys().next().value as number);
-            tick(w[4], w[2], w[3], vol);
+            tick(w[4], w[2], w[3], vol, w[0]);
           }
         },
         onState: () => {},
@@ -1356,7 +1361,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
     }
     return () => {
       stopped = true;
-      clearTimeout(frame);
+      if (frame !== undefined) cancelAnimationFrame(frame);
       stop();
     };
   }, [prefsLoaded, engineReady, source, ticker, prefs.interval, adjusted, continuous, chainDay, replayActive, refreshInd, moexSec, sessionStatus, sessionUserId]);

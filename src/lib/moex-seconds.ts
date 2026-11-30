@@ -28,6 +28,11 @@ export type SecWire = [number, number, number, number, number, number];
 
 export type SecReason = "off" | "token" | "guest" | "quota" | "unsupported" | "unknown" | "limit" | "error";
 export type SecState = "live" | "connecting" | "error";
+/** An individual exchange trade, independent of the OHLC batching interval. */
+export interface MoexQuoteTick { key: string; price: number; time: number }
+export interface MoexQuoteWatch { ok: true; items: { ticker: string; key?: string; reason?: SecReason; quote?: MoexQuoteTick }[] }
+/** Every supported continuous family is valid, not only the original NG series. */
+export const MOEX_STREAM_TICKER = /^(?:[A-Za-z0-9_.-]{1,24}|[A-Za-z]{1,8}[12]!)$/;
 
 export interface SecSnapshot {
   ok: true;

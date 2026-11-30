@@ -37,6 +37,7 @@ async function main(){
   const requests:{url:string;signal:AbortSignal;resolve:(r:unknown)=>void}[]=[];
   const listeners=new Map<string,()=>void>();
   const ctx=vm.createContext({
+    useSession:()=>({data:null}),watchMoexQuotes:()=>()=>{},
     useState:()=>[state,(fn:(p:typeof state)=>typeof state)=>{state=fn(state);}],
     useMemo:(fn:()=>unknown)=>fn(),useEffect:(fn:()=>()=>void)=>{cleanup=fn();},
     quoteRequestBatches,LIST_QUOTE_POLL_MS,subscribeLiveQuotes,liveQuoteKey,currentLiveQuote,withLiveQuote,listQuoteTime,newerListQuote,sameListQuote,
@@ -57,7 +58,7 @@ async function main(){
   let historyDelayed=true,quoteDelayed=true;
   // Exercise the actual chart producer, including the continuous/exact-contract aliases.
   const chartContext=vm.createContext({
-    frame:undefined,acc:{price:102,hi:102,lo:102,vol:1},stopped:false,
+    frame:undefined,acc:{price:102,hi:102,lo:102,vol:1,at:tickAt},stopped:false,
     engineRef:{current:{getCandles:()=>[{t:1,c:100,h:100,l:100,v:0}],upsertCandle:()=>{}}},
     dataKeyRef:{current:"PDZ6"},dataKey:"PDZ6",badQuoteRef:{current:0},
     gateQuote:()=>({accept:true,pending:0}),shiftRef:{current:{tzMs:0,offsetMs:0}},

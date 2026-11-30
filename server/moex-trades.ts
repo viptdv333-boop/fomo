@@ -12,8 +12,8 @@
  *             per watched instrument. A stream's trades are delivered without a throttling interval and cost no unary requests.
  *             Gaps (a reconnect, the moment between the history call and the subscription) are closed with one GetLastTrades call for the gap.
  *
- * Limits respected: 1 stream connection (the grade-1 limit is 16), at most MOEX_SECONDS_MAX instruments (default 24; the API allows 300
- * subscriptions per stream), at most 3 instruments per browser socket, 2 history requests in flight, a 429/401/5xx backs every request off.
+ * Limits respected: 1 stream connection, at most MOEX_SECONDS_MAX instruments (default/max 100), at most 3 chart-history instruments
+ * and 80 quote-only instruments per browser socket, 2 history requests in flight, a 429/401/5xx backs every history request off.
  * Memory: <= 3700 one-second bars per instrument (SecondBook), <= MOEX_SECONDS_MAX instruments.
  * Kill switch: MOEX_SECONDS=0. Without TINKOFF_TOKEN nothing runs ("token").
  * Logs never contain the token (it is only in the Authorization header).
@@ -27,17 +27,20 @@ import {
   SecondBook,
   WINDOW_MS,
   moexSecondsOn,
+  MOEX_STREAM_TICKER,
   parseTrade,
   windowSince,
   type SecReason,
   type SecRefusal,
   type SecSnapshot,
   type SecState,
+  type MoexQuoteTick,
+  type MoexQuoteWatch,
 } from "../src/lib/moex-seconds";
 
 const REST = "https://invest-public-api.tinkoff.ru/rest/tinkoff.public.invest.api.contract.v1";
 const WS_URL = process.env.TINKOFF_WS_URL || "wss://invest-public-api.tinkoff.ru/ws/tinkoff.public.invest.api.contract.v1.MarketDataStreamService/MarketDataStream";
-const MAX_INSTRUMENTS = Math.min(100, Math.max(1, Number(process.env.MOEX_SECONDS_MAX) || 24));
+const MAX_INSTRUMENTS = Math.min(100, Math.max(1, Number(process.env.MOEX_SECONDS_MAX) || 100));
 const MAX_PER_SOCKET = 3;
 const CHUNK_MS = 15 * 60_000;
 const GRACE_MS = Number(process.env.MOEX_SECONDS_GRACE_MS) || 30_000;
@@ -45,7 +48,6 @@ const STREAM_IDLE_MS = 60_000;
 const FLUSH_MS = 250;
 const SILENCE_MS = 200_000;
 const READY_TIMEOUT_MS = 40_000;
-const TICKER_RE = /^(?:[A-Za-z0-9_.-]{1,24}|NG[12]!)$/;
 
 const token = () => process.env.TINKOFF_TOKEN || "";
 
@@ -58,6 +60,9 @@ interface Inst {
   lot: number;
   book: SecondBook;
   subs: Set<string>;
+  quoteSubs: Set<string>;
+  history: boolean;
+  quote: MoexQuoteTick | null;
   /** UTC ms of the first second the book covers completely */
   since: number;
   /** the history is loaded */
@@ -79,11 +84,14 @@ interface Inst {
 }
 
 const roomOf = (key: string) => `sec_${key}`;
+const quoteRoomOf = (key: string) => `moex_quote_${key}`;
 
 class MoexSeconds {
   private io: SocketIOServer | null = null;
   private insts = new Map<string, Inst>();
   private bySocket = new Map<string, Set<string>>();
+  private quoteSockets = new Map<string, Set<string>>();
+  private quoteGeneration = new Map<string, number>();
   private instrCache = new Map<string, { at: number; v: { uid: string; figi: string; lot: number } | null }>();
 
   // unary requests
@@ -121,7 +129,7 @@ class MoexSeconds {
     if (!token()) return { ok: false, reason: "token" };
     if (Date.now() < this.tokenBadUntil) return { ok: false, reason: "token" };
     const ticker = typeof tickerIn === "string" ? tickerIn.trim() : "";
-    if (!TICKER_RE.test(ticker)) return { ok: false, reason: "unknown" };
+    if (!MOEX_STREAM_TICKER.test(ticker)) return { ok: false, reason: "unknown" };
     const mine = this.bySocket.get(socket.id);
 
     let sec;
@@ -144,6 +152,11 @@ class MoexSeconds {
       inst = this.insts.get(key) ?? this.create(key, sec.secid, sec.classCode, info);
     }
     inst.subs.add(socket.id);
+    // Quote-only subscriptions share the exchange stream, without loading an hour of tape.
+    if (!inst.history) {
+      inst.history = true;
+      inst.ready = this.load(inst).catch(() => false);
+    }
     if (inst.dropTimer) {
       clearTimeout(inst.dropTimer);
       inst.dropTimer = null;
@@ -155,6 +168,7 @@ class MoexSeconds {
 
     const ok = await Promise.race([inst.ready, new Promise<boolean>((r) => setTimeout(() => r(false), READY_TIMEOUT_MS))]);
     if (!ok || !inst.ok) {
+      if (inst.quoteSubs.size) inst.history = false;
       this.leave(socket, key);
       return { ok: false, reason: inst.why === "error" && this.lastFail !== "error" ? this.lastFail : inst.why };
     }
@@ -170,7 +184,67 @@ class MoexSeconds {
     this.leave(socket, key);
   }
 
+  /** Replace this list's quote subscription. No GetLastTrades history is needed. */
+  async watchQuotes(socket: Socket, input: unknown): Promise<MoexQuoteWatch | SecRefusal> {
+    const clearing = Array.isArray(input) && input.length === 0;
+    if (!clearing && !moexSecondsOn()) return { ok: false, reason: "off" };
+    if (!clearing && (!token() || Date.now() < this.tokenBadUntil)) return { ok: false, reason: "token" };
+    const generation = (this.quoteGeneration.get(socket.id) ?? 0) + 1;
+    this.quoteGeneration.set(socket.id, generation);
+    const tickers = [...new Set(Array.isArray(input) ? input.filter((x): x is string => typeof x === "string" && MOEX_STREAM_TICKER.test(x)) : [])].slice(0, 80);
+    const items: MoexQuoteWatch["items"] = [];
+    for (const ticker of tickers) {
+      if (!socket.connected || this.quoteGeneration.get(socket.id) !== generation) break;
+      try {
+        const sec = await resolveMoex(ticker);
+        if (!sec || sec.group === "index") { items.push({ ticker, reason: "unsupported" }); continue; }
+        const key = `${sec.secid}_${sec.classCode}`;
+        let inst = this.insts.get(key);
+        if (!inst) {
+          if (this.insts.size >= MAX_INSTRUMENTS) { items.push({ ticker, reason: "limit" }); continue; }
+          const info = await this.instrument(sec.secid, sec.classCode);
+          if (!info) { items.push({ ticker, reason: this.lastFail }); continue; }
+          inst = this.insts.get(key);
+          if (!inst && this.insts.size < MAX_INSTRUMENTS) inst = this.create(key, sec.secid, sec.classCode, info, false);
+          if (!inst) { items.push({ ticker, reason: "limit" }); continue; }
+        }
+        items.push({ ticker, key, ...(inst.quote ? { quote: inst.quote } : {}) });
+      } catch { items.push({ ticker, reason: "error" }); }
+    }
+    if (!socket.connected || this.quoteGeneration.get(socket.id) !== generation) {
+      for (const item of items) if (item.key) this.releaseQuote(socket.id, item.key, false);
+      return { ok: false, reason: "error" };
+    }
+    const wanted = new Set(items.flatMap(i => i.key ? [i.key] : []));
+    const before = this.quoteSockets.get(socket.id) ?? new Set<string>();
+    for (const key of before) if (!wanted.has(key)) {
+      void socket.leave(quoteRoomOf(key));
+      this.releaseQuote(socket.id, key);
+    }
+    this.quoteSockets.set(socket.id, wanted);
+    for (const key of wanted) {
+      const inst = this.insts.get(key);
+      if (!inst) continue;
+      inst.quoteSubs.add(socket.id);
+      if (inst.dropTimer) { clearTimeout(inst.dropTimer); inst.dropTimer = null; }
+      void socket.join(quoteRoomOf(key));
+    }
+    return { ok: true, items };
+  }
+
+  private releaseQuote(socketId: string, key: string, remove = true) {
+    const inst = this.insts.get(key);
+    if (!inst) return;
+    if (remove) inst.quoteSubs.delete(socketId);
+    // Reuse the same grace/drop logic; chart subscribers have independent rooms and references.
+    if (!inst.quoteSubs.size && !inst.subs.size) this.release(socketId, key);
+  }
+
   dropSocket(socketId: string) {
+    this.quoteGeneration.delete(socketId);
+    const quotes = this.quoteSockets.get(socketId);
+    this.quoteSockets.delete(socketId);
+    for (const key of quotes ?? []) this.releaseQuote(socketId, key);
     const keys = this.bySocket.get(socketId);
     if (!keys) return;
     this.bySocket.delete(socketId);
@@ -187,14 +261,14 @@ class MoexSeconds {
     const inst = this.insts.get(key);
     if (!inst) return;
     inst.subs.delete(socketId);
-    if (inst.subs.size > 0 || inst.dropTimer) return;
+    if (inst.subs.size > 0 || inst.quoteSubs.size > 0 || inst.dropTimer) return;
     // the last viewer left: keep the book for a moment (a timeframe switch re-subscribes at once), then unsubscribe and forget
     inst.dropTimer = setTimeout(() => this.drop(inst), GRACE_MS);
     (inst.dropTimer as any).unref?.();
   }
 
   private drop(inst: Inst) {
-    if (inst.subs.size > 0) return;
+    if (inst.subs.size > 0 || inst.quoteSubs.size > 0) return;
     if (inst.flushTimer) clearTimeout(inst.flushTimer);
     if (inst.dropTimer) clearTimeout(inst.dropTimer);
     inst.flushTimer = inst.dropTimer = null;
@@ -204,7 +278,7 @@ class MoexSeconds {
 
   /* ── instruments ── */
 
-  private create(key: string, secid: string, classCode: string, info: { uid: string; figi: string; lot: number }): Inst {
+  private create(key: string, secid: string, classCode: string, info: { uid: string; figi: string; lot: number }, history = true): Inst {
     const inst: Inst = {
       key,
       secid,
@@ -214,8 +288,11 @@ class MoexSeconds {
       lot: info.lot,
       book: new SecondBook(),
       subs: new Set(),
+      quoteSubs: new Set(),
+      history,
+      quote: null,
       since: 0,
-      ok: false,
+      ok: !history,
       why: "error",
       ready: Promise.resolve(false),
       completeTo: 0,
@@ -228,13 +305,13 @@ class MoexSeconds {
       lastTrim: 0,
     };
     this.insts.set(key, inst);
-    inst.ready = this.load(inst).catch(() => {
+    inst.ready = (history ? this.load(inst) : Promise.resolve(true)).catch(() => {
       inst.why = "error";
       return false;
     });
     void inst.ready.then((ok) => {
       // a failed instrument is not kept: the next viewer tries again (the global back-off protects the API)
-      if (!ok && this.insts.get(key) === inst) {
+      if (!ok && inst.quoteSubs.size === 0 && this.insts.get(key) === inst) {
         this.insts.delete(key);
         this.syncStream();
       }
@@ -309,6 +386,7 @@ class MoexSeconds {
 
   /** The stream is (re)subscribed for `inst`: read what happened since the history / the last connection, so no trade falls between the two. */
   private async fill(inst: Inst) {
+    if (!inst.history) return;
     if (inst.filling) {
       inst.fillAgain = true;
       return;
@@ -605,6 +683,11 @@ class MoexSeconds {
     if (tr.t > now + 60_000) return;
     const sec = inst.book.add(tr);
     if (!sec) return;
+    if (!inst.quote || tr.t >= inst.quote.time) {
+      inst.quote = { key: inst.key, price: tr.p, time: tr.t };
+      // Send every trade immediately; second-candle batching only affects OHLCV.
+      this.io?.to(roomOf(inst.key)).to(quoteRoomOf(inst.key)).emit("moex_quote", inst.quote);
+    }
     inst.dirty.add(sec);
     this.scheduleFlush(inst);
     if (now - inst.lastTrim > 5000) {
