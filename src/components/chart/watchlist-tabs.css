@@ -44,3 +44,6 @@ div[data-wl-tabs] > button[data-wl-add] {
 }
 div[data-wl-tabs] > button[data-wl-add]:hover { filter: brightness(1.08); background: linear-gradient(135deg, #7cc29b, #4f9a74); }
 div[data-wl-tabs] > button[data-wl-add]:disabled { filter: grayscale(0.6); }
+
+/* The add action is also used beside the compact list picker. */
+button[data-wl-add] { background: linear-gradient(135deg, #7cc29b, #4f9a74); color: #fff; box-shadow: 0 2px 6px rgba(79, 154, 116, 0.25); }

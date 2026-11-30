@@ -80,6 +80,7 @@ export function sanitizeStyle(raw: unknown): IndicatorStyle | undefined {
     tf,
     pane: raw.pane === "main" || raw.pane === "own" ? raw.pane : undefined,
     scaleLabels: bool(raw.scaleLabels) === false ? false : undefined,
+    lineCaptions: bool(raw.lineCaptions) === false ? false : undefined,
   });
 }
 
@@ -165,7 +166,7 @@ export function applyStyle(res: IndResult, style: IndicatorStyle | undefined): I
           if (b.hiLevel !== undefined && levels[b.hiLevel]) hi = levels[b.hiLevel].value;
         }
         if (lo > hi) [lo, hi] = [hi, lo];
-        return { ...b, lo, hi, color: bs?.color ?? b.color, hidden: bs?.visible === false ? true : b.hidden };
+        return { ...b, lo, hi, color: b.styleIndependent ? b.color : bs?.color ?? b.color, hidden: !b.styleIndependent && bs?.visible === false ? true : b.hidden };
       })
     : res.bands;
 

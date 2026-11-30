@@ -401,6 +401,7 @@ function StyleTab({
           }}
           label={t("ind2.st.scaleAll")}
         />
+        <Check checked={style.lineCaptions !== false} onChange={v => onStyle({ ...style, lineCaptions: v ? undefined : false })} label={t("audit.captions")} />
       </div>
 
       {desc.plots.length > 0 &&
@@ -539,7 +540,7 @@ function PlotRow({
         {pd.perBar && pd.colorParams ? (
           <span className="flex items-center gap-1">
             {pd.colorParams.map((k, i) => (
-              <ColorPicker key={k} value={String(params[k] ?? pd.color)} onChange={(c) => onParam(k, c)} opacity={false} title={t(i === 0 ? "ind2.st.up" : "ind2.st.down")} labels={labels} />
+              <ColorPicker key={k} value={String(params[k] ?? pd.color)} onChange={(c) => onParam(k, c)} opacity={false} title={t(pd.colorParams?.length === 4 ? ["audit.macdUp", "ind.p.colorUpFalling", "audit.macdDown", "ind.p.colorDownRising"][i] : i === 0 ? "ind2.st.up" : "ind2.st.down")} labels={labels} />
             ))}
           </span>
         ) : pd.perBar ? null : (

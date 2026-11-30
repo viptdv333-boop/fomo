@@ -106,7 +106,7 @@ export interface FillSpec {
 }
 
 /** Background between two levels. `loLevel` / `hiLevel` point into `levels` so that editing a level moves the band. */
-export interface BandSpec { lo: number; hi: number; color: string; loLevel?: number; hiLevel?: number; hidden?: boolean }
+export interface BandSpec { lo: number; hi: number; color: string; loLevel?: number; hiLevel?: number; hidden?: boolean; styleIndependent?: boolean }
 
 export interface IndResult {
   plots: PlotSpec[];
@@ -656,20 +656,27 @@ const defs: IndicatorDef[] = [
   {
     id: "rsi",
     hiddenParams: ["upper", "lower"],
-    styleParams: ["colorBull", "colorBear"],
+    styleParams: ["colorBull", "colorBear", "rsiOverbought", "rsiOversold"],
     category: "momentum",
     pane: "own",
     paneRatio: 0.2,
     fmt: "osc",
     keywords: "rsi relative strength index",
-    params: [num("length", 14, 1, 500), src(), num("upper", 70, 1, 99), num("lower", 30, 1, 99), col("color", VIOLET), bool("divShow", true), num("divPivot", 5, 2, 30), col("colorBull", GREEN), col("colorBear", RED)],
+    params: [num("length", 14, 1, 500), src(), num("upper", 70, 1, 99), num("lower", 30, 1, 99), col("color", VIOLET), bool("divShow", true), num("divPivot", 5, 2, 30), col("colorBull", GREEN), col("colorBear", RED), { key: "customLevels", type: "text", default: "" }, bool("rsiZones", true), col("rsiOverbought", RED), col("rsiOversold", GREEN)],
     title: (p) => `RSI ${N(p, "length")} ${S(p, "source")}`,
     compute(cs, p) {
       const cols = toCols(cs);
       const r = M.rsi(pick(cols, S(p, "source")), N(p, "length"));
       const c = S(p, "color");
       const extra = B(p, "divShow") ? { div: rsiDivergences(r, cols.h, cols.l, N(p, "divPivot")) } : undefined;
-      return { plots: [line("RSI", r, c)], ...oscLevels(N(p, "upper"), N(p, "lower"), c, 50), range: [0, 100], extra };
+      const decoration = oscLevels(N(p, "upper"), N(p, "lower"), c, 50);
+      const custom = [...new Set(S(p, "customLevels").split(/[;,\s]+/).filter(Boolean).map(Number).filter(v => Number.isFinite(v) && v >= 0 && v <= 100))].slice(0, 20);
+      for (const value of custom) if (!decoration.levels.some(l => l.value === value)) decoration.levels.push({ value, color: GRAY_LINE, dashed: true, name: String(value) });
+      if (B(p, "rsiZones")) decoration.bands.push(
+        { lo: N(p, "upper"), hi: 100, color: hexToRgba(S(p, "rsiOverbought"), 0.1), loLevel: 0, styleIndependent: true },
+        { lo: 0, hi: N(p, "lower"), color: hexToRgba(S(p, "rsiOversold"), 0.1), hiLevel: 1, styleIndependent: true },
+      );
+      return { plots: [line("RSI", r, c)], ...decoration, range: [0, 100], extra };
     },
     /** Regular divergences: lines between the two RSI pivots and a «Bull» / «Bear» pill on the second one. */
     drawTop(sc, p, res) {
@@ -731,6 +738,8 @@ const defs: IndicatorDef[] = [
       col("colorSignal", ORANGE),
       col("colorUp", GREEN),
       col("colorDown", RED),
+      col("colorUpFalling", "#a5d6c5"),
+      col("colorDownRising", "#ef9a9a"),
     ],
     title: (p) => `MACD ${N(p, "fast")} ${N(p, "slow")} ${N(p, "signal")} ${S(p, "source")}`,
     compute(cs, p) {
@@ -739,10 +748,13 @@ const defs: IndicatorDef[] = [
       const up = S(p, "colorUp");
       const dn = S(p, "colorDown");
       const colors = new Array<string>(cols.n);
-      for (let i = 0; i < cols.n; i++) colors[i] = r.hist[i] >= 0 ? up : dn;
+      for (let i = 0; i < cols.n; i++) {
+        const rising = i === 0 || !Number.isFinite(r.hist[i - 1]) || r.hist[i] >= r.hist[i - 1];
+        colors[i] = r.hist[i] >= 0 ? (rising ? up : S(p, "colorUpFalling")) : (rising ? S(p, "colorDownRising") : dn);
+      }
       return {
         plots: [
-          { key: "Hist", data: r.hist, kind: "hist", color: up, colors, alpha: 0.75, flag: false, colorParams: ["colorUp", "colorDown"] },
+          { key: "Hist", data: r.hist, kind: "hist", color: up, colors, alpha: 0.75, flag: false, colorParams: ["colorUp", "colorUpFalling", "colorDown", "colorDownRising"] },
           line("MACD", r.macd, S(p, "colorMacd")),
           line("Signal", r.signal, S(p, "colorSignal")),
         ],

@@ -524,6 +524,22 @@ export class IndicatorsController implements IndicatorsControllerLike {
     this.redraw();
   }
 
+  /** Display and pane order; preserves each indicator's settings and manual scale. */
+  reorder(uid: string, toIndex: number): void {
+    const from = this.items.findIndex(it => it.inst.uid === uid);
+    const to = Math.max(0, Math.min(this.items.length - 1, Math.trunc(toIndex)));
+    if (from < 0 || !Number.isFinite(to) || from === to) return;
+    const [item] = this.items.splice(from, 1);
+    this.items.splice(to, 0, item);
+    for (const host of new Set(this.items.map(it => it.host).filter((e): e is ChartEngine => !!e))) {
+      const items = this.items.filter(it => it.host === host);
+      host.setContentOrder(items.map(it => it.inst.uid), [...new Set(items.flatMap(it => it.pane ? [it.pane] : []))]);
+    }
+    this.relayout();
+    this.emit();
+    this.redraw();
+  }
+
   update(uid: string, patch: { params?: Record<string, ParamValue>; visible?: boolean; style?: IndicatorStyle | null }): void {
     const it = this.find(uid);
     if (!it) return;

@@ -707,6 +707,19 @@ export class ChartEngine {
     this.invalidate();
   }
 
+  /** Reorders existing content without resetting pane heights, scale or series state. */
+  setContentOrder(seriesIds: string[], paneIds: string[]) {
+    const orderSlots = <T,>(items: T[], ids: string[], idOf: (item: T) => string): T[] => {
+      const rank = new Map(ids.map((id, i) => [id, i]));
+      const ordered = items.filter(item => rank.has(idOf(item))).sort((a, b) => rank.get(idOf(a))! - rank.get(idOf(b))!);
+      let i = 0;
+      return items.map(item => rank.has(idOf(item)) ? ordered[i++] : item);
+    };
+    for (const pane of this.panes) pane.series = orderSlots(pane.series, seriesIds, s => s.id);
+    this.panes = orderSlots(this.panes, paneIds.filter(id => id !== "main"), p => p.id);
+    this.invalidate();
+  }
+
   addPane(id: string, ratio = 0.2) {
     if (this.panes.some((p) => p.id === id)) return;
     this.panes.push({ id, ratio, series: [], min: 0, max: 1, tMin: 0, tMax: 1, manual: false, top: 0, height: 0, ready: false });
@@ -1604,9 +1617,8 @@ export class ChartEngine {
       ctx.restore();
     }
 
-    // brand mark «fomo.spot»: always on (also when the symbol watermark is off), drawn into the chart bitmap so it stays visible
-    // in a screenshot someone posts; faint enough not to disturb reading, noticeable enough to make people look the site up
-    if (plotW >= 260 && main.height >= 150 && !this.leader) {
+    // Brand and symbol watermarks have independent visibility settings.
+    if (this.opts.showBrand && plotW >= 260 && main.height >= 150 && !this.leader) {
       ctx.save();
       const size = Math.max(14, Math.min(34, plotW / 22));
       const symbolWm = this.opts.showWatermark && !!this.opts.symbolLabel;

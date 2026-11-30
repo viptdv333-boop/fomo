@@ -746,7 +746,7 @@ function ActiveList({
     "rounded p-1.5 text-[var(--tv3-muted)] hover:bg-[var(--tv3-fill)] hover:text-[var(--tv3-text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tv3-accent)]";
   return (
     <ul className="divide-y divide-[var(--tv3-hair2)]">
-      {active.map((inst) => {
+      {active.map((inst, index) => {
         const def = getIndicatorDef(inst.id);
         if (!def) return null;
         const swatch = def.params.find((p) => p.type === "color");
@@ -790,6 +790,8 @@ function ActiveList({
               >
                 {IND_ICONS.copy(16)}
               </button>
+              <button type="button" data-nav className={`${iconBtn} !text-[#5790b6] disabled:opacity-25`} disabled={index === 0} aria-label={t("audit.up")} title={t("audit.up")} onClick={() => controller.reorder(inst.uid, controller.list().findIndex(i => i.uid === active[index - 1].uid))}>{IND_ICONS.chevronUp(16)}</button>
+              <button type="button" data-nav className={`${iconBtn} !text-[#5790b6] disabled:opacity-25`} disabled={index === active.length - 1} aria-label={t("audit.down")} title={t("audit.down")} onClick={() => controller.reorder(inst.uid, controller.list().findIndex(i => i.uid === active[index + 1].uid))}>{IND_ICONS.chevronDown(16)}</button>
               <button
                 type="button"
                 data-nav

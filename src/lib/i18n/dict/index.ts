@@ -51,5 +51,6 @@ import termlegal from "./termlegal";
 import offline from "./offline";
 import appcalc from "./appcalc";
 import mobilecharts from "./mobilecharts";
+import chartaudit from "./chartaudit";
 
-export const SECTION_DICTS = [auth, feed, channels, chat, profile, payments, instruments, terminal, common, help, legal, seo, notif, notifsettings, api, chartind, chartdraw, chartshell, alerts, indicators2, chartmenu, drawtools, drawprops, chartsettings, indscripts, orderflow, patterns2, elliott, vpro, swings, liquidity, mobilenav, attach, termfeat, contracts, algopack, econcal, termv3, panelv3, calrem, demogate, forex, instsearch, appui, appch, downloads, termsite, termlegal, appprof, offline, appcalc, dataprov, mobilecharts];
+export const SECTION_DICTS = [auth, feed, channels, chat, profile, payments, instruments, terminal, common, help, legal, seo, notif, notifsettings, api, chartind, chartdraw, chartshell, alerts, indicators2, chartmenu, drawtools, drawprops, chartsettings, indscripts, orderflow, patterns2, elliott, vpro, swings, liquidity, mobilenav, attach, termfeat, contracts, algopack, econcal, termv3, panelv3, calrem, demogate, forex, instsearch, appui, appch, downloads, termsite, termlegal, appprof, offline, appcalc, dataprov, mobilecharts, chartaudit];

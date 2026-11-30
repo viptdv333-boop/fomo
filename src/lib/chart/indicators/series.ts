@@ -393,6 +393,7 @@ export class IndicatorSeries implements Series {
         /* a flag bug must not break the chart */
       }
     }
+    if (this.style?.lineCaptions === false) for (const label of out) delete label.caption;
     return out;
   }
 

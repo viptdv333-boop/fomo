@@ -2,6 +2,8 @@
 
 import MacGlyph from "./MacGlyph";
 import MobileChartToolbar from "./MobileChartToolbar";
+import ToolbarIndicators from "./ToolbarIndicators";
+import type { IndicatorsController } from "@/lib/chart/indicators/controller";
 import { TB_GLYPHS } from "./mac-glyph-data";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useTheme } from "@/lib/theme";
@@ -71,6 +73,7 @@ interface Props {
   onPickInstrument?: (inst: TerminalInstrument) => void;
   onOpenIndicators: () => void;
   indicatorCount: number;
+  indicators?: IndicatorsController;
   onOpenAlerts?: () => void;
   alertCount?: number;
   replay: ReplayApi;
@@ -382,12 +385,12 @@ export default function TopToolbar(p: Props) {
           </button>
         )
       )}
-      <button onClick={p.onOpenIndicators} title={t("shell.indicators")} data-tv3-anchor="indicators" className={`${btn} tb-ind`}>
+      <ToolbarIndicators controller={p.indicators} onOpen={p.onOpenIndicators} title={t("shell.indicators")} className={`${btn} tb-ind`}>
         {I.indicators}
         <MacGlyph set="tb" k="indicators" alpha="55" width={1.8} />
         <span className={lbl}>{t("shell.indicators")}</span>
         {p.indicatorCount > 0 && badge(p.indicatorCount)}
-      </button>
+      </ToolbarIndicators>
       {win && (
         <button onClick={win.onAdd} disabled={!win.canAdd} title={win.canAdd ? t("win.addWindowTip") : t("win.max", { n: win.count })} aria-label={t("win.addWindow")} className={`${btn} tb-win`}>
           {IND_ICONS.plus(16)}

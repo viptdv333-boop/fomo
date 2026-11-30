@@ -371,6 +371,7 @@ export default function ChartSettingsDialog({ open, onClose, api, theme, autoSca
       </Row>
 
       <Section>{t("cs.sec.watermark")}</Section>
+      <Check checked={s.showBrand} onChange={v => set(x => ({ ...x, showBrand: v }))} label={t("audit.brand")} />
       <Check checked={toggles.showWatermark} onChange={(v) => onToggle("showWatermark", v)} label={t("cs.wm.symbol")}>
         {sw(theme.watermark, (c) => col("watermark", c))}
       </Check>

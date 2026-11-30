@@ -16,6 +16,7 @@ import AlgoPanel from "@/components/chart/AlgoPanel";
 import { useAlgopackAllowed } from "@/lib/chart/algopack/useAlgopackAllowed";
 import { ListSwitch, useBatchQuotes, useWatchlist, WatchlistDelayClock, type Quote } from "@/components/chart/RightPanel";
 import { useRowReorder } from "@/lib/use-row-reorder";
+import WatchlistViewOptions, { useWatchColumns } from "@/components/chart/WatchlistViewOptions";
 import WatchlistSwipeRow from "./WatchlistSwipeRow";
 import InstrumentSearchDialog from "@/components/chart/InstrumentSearchDialog";
 import { useAppMacSkin } from "@/lib/chart/mac-skin";
@@ -114,6 +115,7 @@ export default function AppTerminal({ selected, onSelectSymbol }: { selected: Te
     }
   }, [mac]);
   const [macAdd, setMacAdd] = useState(false);
+  const [watchColumns, setWatchColumns] = useWatchColumns();
   const [macFilter, setMacFilter] = useState("");
   const [rowActions, setRowActions] = useState<{ inst: TerminalInstrument; view: "menu" | "move" | "add" | "remove" } | null>(null);
   const [swipedRow, setSwipedRow] = useState<string | null>(null);
@@ -496,7 +498,7 @@ export default function AppTerminal({ selected, onSelectSymbol }: { selected: Te
                 <h2 className="sr-only">{t("mac.m.tabList")}</h2>
                 {effSeg === "watch" ? (
                   <div className="app-mac-lists">
-                    <ListSwitch wl={watchlist} />
+                    <div className="flex min-w-0 items-center gap-1.5"><div className="min-w-0 flex-1"><ListSwitch wl={watchlist} /></div><WatchlistViewOptions value={watchColumns} onChange={setWatchColumns} sparkAvailable={false} /></div>
                   </div>
                 ) : (
                   <span className="app-mac-lists" />
@@ -560,13 +562,14 @@ export default function AppTerminal({ selected, onSelectSymbol }: { selected: Te
                             <b>{i.ticker}{watchlist.pinned(i) && <span className="app-wl-ticker-pin" aria-label={t("wl.pin")}><AppIcon name="pin" size={17} stroke={2.2} /></span>}{" "}<WatchlistDelayClock source={i.source} label={t("wl.delayed.tip")} /></b>
                             <small>{instName(i, t)}</small>
                           </span>
-                          <span className="app-mac-row-p">
-                            <b>{priceText(q, i, locale)}</b>
+                          {(watchColumns.price || watchColumns.change || watchColumns.percent) && <span className="app-mac-row-p" title={t(i.source === "bybit" || i.source === "binance" ? "audit.rolling24h" : "audit.session")}>
+                            {watchColumns.price && <b>{priceText(q, i, locale)}</b>}
                             <span className="app-mac-chg" style={{ color: c.fg }}>
-                              {q && Number.isFinite(q.change) && q.change !== 0 ? `${q.change > 0 ? "+" : "−"}${fmtPrice(Math.abs(q.change), locale, priceDigits(i))}  ` : ""}
-                              {pctLabel(q?.changePercent, locale)}
+                              {watchColumns.change && q && Number.isFinite(q.change) && q.change !== 0 ? `${q.change > 0 ? "+" : "−"}${fmtPrice(Math.abs(q.change), locale, priceDigits(i))}  ` : ""}
+                              {watchColumns.percent && pctLabel(q?.changePercent, locale)}
+                              {(watchColumns.percent || watchColumns.change) && <small className="ml-1 text-[9px] opacity-60">{t(i.source === "bybit" || i.source === "binance" ? "audit.24h" : "audit.dayShort")}</small>}
                             </span>
-                          </span>
+                          </span>}
                         </button>
                         </WatchlistSwipeRow>
                       );

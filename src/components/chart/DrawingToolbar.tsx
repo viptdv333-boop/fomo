@@ -10,7 +10,7 @@ import { DRAW_TEXT_DEFAULTS, setDrawTexts } from "@/lib/chart/drawings/tools-kit
 import { useT } from "@/lib/i18n/client";
 import { DrawIcon } from "./icons";
 import { PopupPortal } from "./ModalPortal";
-import { openChannel, type Channel } from "@/lib/chart/account-sync";
+import { FAV_KEY, FAV_EVENT, getFavChannel } from "@/lib/chart/drawing-favorites";
 
 export { DrawIcon };
 
@@ -40,37 +40,6 @@ type WithExtras = DrawingsControllerLike & {
 };
 
 const LAST_KEY = "fomo-draw-last-v1";
-const FAV_KEY = "fomo-draw-fav-v1";
-const FAV_EVENT = "fomo-draw-fav-changed";
-let favChannel: Channel | null = null;
-function getFavChannel(): Channel {
-  if (!favChannel) {
-    favChannel = openChannel({
-      kind: "drawing_favorites",
-      key: "default",
-      lsKey: FAV_KEY,
-      current: () => {
-        try { return localStorage.getItem(FAV_KEY) ?? ""; } catch { return ""; }
-      },
-      apply: (json) => {
-        try {
-          if (json) localStorage.setItem(FAV_KEY, json);
-          else localStorage.removeItem(FAV_KEY);
-          window.dispatchEvent(new Event(FAV_EVENT));
-        } catch {}
-      },
-      isEmpty: (json) => {
-        if (!json) return true;
-        try {
-          const value = JSON.parse(json) as { ids?: unknown; on?: unknown };
-          return value?.on === false || !Array.isArray(value?.ids) || value.ids.length === 0;
-        } catch { return true; }
-      },
-      emptyJson: "",
-    });
-  }
-  return favChannel;
-}
 interface Point {
   x: number;
   y: number;
@@ -155,13 +124,17 @@ export default function DrawingToolbar({ controller, className, favoritesHost }:
 
   const [favs, setFavs] = useState<string[]>([]);
   const [favPos, setFavPos] = useState<Point | null>(null);
+  const [favOn, setFavOn] = useState(true);
+  const [favCompact, setFavCompact] = useState(false);
   const favRef = useRef<HTMLDivElement | null>(null);
   const favDrag = useRef<{ pointerId: number; grab: Point; position: Point | null } | null>(null);
-  const saveFav = (ids: string[], pos: Point | null) => {
+  const saveFav = (ids: string[], pos: Point | null, on = favOn, compact = favCompact) => {
     setFavs(ids);
     setFavPos(pos);
+    setFavOn(on);
+    setFavCompact(compact);
     try {
-      const json = JSON.stringify({ ids, pos });
+      const json = JSON.stringify({ ids, pos, on, compact });
       getFavChannel().changed(json);
       window.dispatchEvent(new Event(FAV_EVENT));
     } catch {
@@ -170,7 +143,7 @@ export default function DrawingToolbar({ controller, className, favoritesHost }:
   };
   const toggleFav = (id: string) => {
     const next = favs.includes(id) ? favs.filter((x) => x !== id) : [...favs, id];
-    saveFav(next, next.length ? favPos : null);
+    saveFav(next, next.length ? favPos : null, true);
   };
   const startFavDrag = (e: React.PointerEvent<HTMLElement>) => {
     const bar = favRef.current;
@@ -211,7 +184,7 @@ export default function DrawingToolbar({ controller, className, favoritesHost }:
       observer.disconnect();
       favDrag.current = null;
     };
-  }, [favoritesHost, favPos, favs.length]);
+  }, [favoritesHost, favPos, favs.length, favOn, favCompact]);
 
   // stored preferences are read after mount so server and client markup match (and again when another pane's toolbar changes them)
   useEffect(() => {
@@ -219,12 +192,14 @@ export default function DrawingToolbar({ controller, className, favoritesHost }:
     const readFav = () => {
       try {
         const raw = localStorage.getItem(FAV_KEY);
-        const p = JSON.parse(raw || "null") as { ids?: unknown; on?: unknown; pos?: Point | null } | null;
+        const p = JSON.parse(raw || "null") as { ids?: unknown; on?: unknown; compact?: unknown; pos?: Point | null } | null;
         // A bar closed in an older release may still have its old stars attached.
-        const ids = p?.on !== false && Array.isArray(p?.ids)
+        const ids = Array.isArray(p?.ids)
           ? p.ids.filter((x): x is string => typeof x === "string" && (!!getToolDef(x) || isCursorTool(x)))
           : [];
         setFavs(ids);
+        setFavOn(p?.on !== false);
+        setFavCompact(p?.compact === true);
         setFavPos(ids.length && p?.pos && Number.isFinite(p.pos.x) && Number.isFinite(p.pos.y) ? p.pos : null);
       } catch {
         /* storage unavailable */
@@ -368,6 +343,7 @@ export default function DrawingToolbar({ controller, className, favoritesHost }:
       className={`flex w-[66px] shrink-0 select-none flex-col items-center overflow-y-auto overflow-x-hidden rounded-2xl bg-[var(--tv3-card)] py-1.5 ${className ?? ""}`}
       style={{ scrollbarWidth: "none" }}
     >
+      {favTools.length > 0 && <><button type="button" title={t(favOn ? "audit.favHide" : "audit.favShow")} aria-label={t(favOn ? "audit.favHide" : "audit.favShow")} aria-pressed={favOn} className={`${btnBase} text-[#cc9446]`} onClick={() => saveFav(favs, favPos, !favOn)}>{starIcon(favOn)}</button>{GAP}</>}
       {/* icons are spread evenly over the card height: flexible spacers shrink to 2px on short screens and the rail scrolls */}
       {GAP}
       {RAIL.map((slot) => {
@@ -504,12 +480,13 @@ export default function DrawingToolbar({ controller, className, favoritesHost }:
       </button>
       {GAP}
 
-      {favoritesHost && favTools.length > 0 && createPortal(
+      {favoritesHost && favOn && favTools.length > 0 && createPortal(
         <div
           role="toolbar"
           aria-label={t("draw.fav.panel")}
           data-tv="fav-tools"
           data-fav-bar
+          data-compact={favCompact || undefined}
           ref={favRef}
           className="pointer-events-auto absolute left-0 top-0 flex max-w-[calc(100%-16px)] select-none items-center gap-0.5 rounded-xl bg-[var(--tv3-fill)]/95 p-1 shadow-[0_4px_18px_rgba(0,0,0,.12)] dark:shadow-[0_4px_18px_rgba(0,0,0,.5)]"
         >
@@ -563,11 +540,12 @@ export default function DrawingToolbar({ controller, className, favoritesHost }:
             );
           })}
           </div>
+          <button type="button" title={t("audit.compact")} aria-label={t("audit.compact")} aria-pressed={favCompact} onClick={() => saveFav(favs, favPos, favOn, !favCompact)} className="fav-x flex h-8 w-6 shrink-0 items-center justify-center text-[#5790b6]"><DrawIcon id="measure" size={15} /></button>
           <button
             type="button"
-            title={t("draw.fav.clear")}
-            aria-label={t("draw.fav.clear")}
-            onClick={() => saveFav([], null)}
+            title={t("audit.favHide")}
+            aria-label={t("audit.favHide")}
+            onClick={() => saveFav(favs, favPos, false)}
             style={{ cursor: "pointer" }}
             className="fav-x tv3-press tv3-hov flex h-8 w-5 shrink-0 items-center justify-center rounded-lg text-[var(--tv3-muted)] max-md:h-11 max-md:w-9"
           >

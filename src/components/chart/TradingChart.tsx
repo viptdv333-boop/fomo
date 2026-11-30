@@ -36,12 +36,12 @@ import ChartWindows, { WindowFrame, useWindowsGeometry } from "@/components/char
 import type { WsWindow } from "@/lib/chart/windows-layout";
 import { composeWindows } from "@/lib/chart/windows-shot";
 import AlertsDialog, { type AlertDraft } from "@/components/chart/AlertsDialog";
-import { useAlerts } from "@/components/chart/useAlerts";
+import { useAlerts, type AlertsApi } from "@/components/chart/useAlerts";
 import DrawingToolbar from "@/components/chart/DrawingToolbar";
 import { appDisplayScale } from "@/lib/app-display-scale";
 import DrawingStyleBar from "@/components/chart/DrawingStyleBar";
 import DrawingSettingsDialog from "@/components/chart/DrawingSettingsDialog";
-import TopToolbar, { CHART_TYPES, type ToggleKey } from "@/components/chart/TopToolbar";
+import TopToolbar, { CHART_TYPES, type ToggleKey, type TopToolbarProps } from "@/components/chart/TopToolbar";
 import BottomBar, { type RangeId } from "@/components/chart/BottomBar";
 import { ngContinuousRank, continuousDay } from "@/lib/continuous-futures";
 import RightPanel, { type PanelTab } from "@/components/chart/RightPanel";
@@ -83,6 +83,19 @@ import { ensureMacFont, useMacSkin } from "@/lib/chart/mac-skin";
 export type { ChartSource } from "@/lib/terminal-data";
 import type { ChartSource } from "@/lib/terminal-data";
 
+interface SharedChartControls {
+  toolbar: TopToolbarProps;
+  bottom: ReactNode;
+  drawings: DrawingsController;
+  indicators: IndicatorsController;
+  alertsApi: AlertsApi;
+  calendarZone: string;
+  getEngine: () => ChartEngine | null;
+  appActions: AppChartHandle;
+  appState: AppChartState;
+}
+type ChartControlsRef = { current: SharedChartControls | null };
+
 interface Props {
   mobileInstruments?: TerminalInstrument[];
   ticker: string;
@@ -91,6 +104,10 @@ interface Props {
   onSelectSymbol?: (inst: TerminalInstrument) => void;
   onWorkspaceReady?: (controller: IndicatorsController | null) => void;
   syncSymbols?: boolean;
+  controlsId?: string;
+  onControls?: (id: string, controls: ChartControlsRef | null) => void;
+  onControlsChanged?: () => void;
+  sharedControls?: boolean;
   /* multi-chart layouts: a pane of a grid has no side panel and keeps its own preferences */
   embedded?: boolean;
   /** Hide the side panel only (the main pane of a multi-chart grid). */
@@ -246,12 +263,26 @@ interface CompareState {
 
 const RANGE_DAYS: Partial<Record<RangeId, number>> = { "1d": 1, "5d": 5, "1m": 30, "3m": 91, "6m": 182, "1y": 365, "5y": 1826 };
 
-export default function TradingChart({ ticker, source, name, onSelectSymbol, onWorkspaceReady, syncSymbols, embedded, compact, storageId, active, toolbarExtra, hub, syncInterval, onIntervalChange, appPage, appHandle, onAppState, appFull, appFullLead, appExpand, appMac, onEngine, searchSignal, onSearchHandled, mobileInstruments }: Props) {
+export default function TradingChart({ ticker, source, name, onSelectSymbol, onWorkspaceReady, syncSymbols, controlsId, onControls, onControlsChanged, sharedControls, embedded, compact, storageId, active, toolbarExtra, hub, syncInterval, onIntervalChange, appPage, appHandle, onAppState, appFull, appFullLead, appExpand, appMac, onEngine, searchSignal, onSearchHandled, mobileInstruments }: Props) {
   const { t, locale } = useT();
   const prefsKey = storageId ? `${PREFS_KEY}:${storageId}` : PREFS_KEY;
   const indKey = storageId ? `${INDICATORS_KEY}:${storageId}` : INDICATORS_KEY;
   /** A chart window was clicked last: the hotkeys go to that chart, not to this one (null: this chart). */
   const [focusWin, setFocusWin] = useState<string | null>(null);
+  const windowControls = useRef(new Map<string, ChartControlsRef>());
+  const ownControlsRef = useRef<SharedChartControls | null>(null);
+  const [, setControlsRevision] = useState(0);
+  const refreshControls = useCallback(() => setControlsRevision((n) => n + 1), []);
+  const registerControls = useCallback((id: string, value: ChartControlsRef | null) => {
+    if (value) windowControls.current.set(id, value);
+    else windowControls.current.delete(id);
+    setControlsRevision((n) => n + 1);
+  }, []);
+  useEffect(() => {
+    if (!controlsId || !onControls) return;
+    onControls(controlsId, ownControlsRef);
+    return () => onControls(controlsId, null);
+  }, [controlsId, onControls]);
   const onEngineRef = useRef(onEngine);
   onEngineRef.current = onEngine;
   const activeRef = useRef(active !== false);
@@ -552,6 +583,10 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
         embedded
         storageId={/^p[1-3]$/.test(w.id) ? w.id : `cw-${w.id}`}
         active={active !== false && indicators.focusedChart() === w.id}
+        controlsId={w.id}
+        onControls={registerControls}
+        onControlsChanged={refreshControls}
+        sharedControls
         hub={hub}
         syncInterval={syncInterval}
         onIntervalChange={onIntervalChange}
@@ -2268,8 +2303,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
 
   const panelVisible = isDesktop ? prefs.panelOpen : mobilePanel;
   /* app-only terminal page: hand the page the chart's actions and keep it told about the interval / delay / badges */
-  if (appHandle) {
-    appHandle.current = {
+  const ownAppActions: AppChartHandle = {
       setInterval: (id) => {
         update({ interval: id });
         onIntervalChange?.(id);
@@ -2287,37 +2321,18 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
       openCompare: () => setComparePick(true),
       openMacSheet: (seg) => setMacSheet(seg ?? "tools"),
     };
-  }
   const onAppStateRef = useRef(onAppState);
   onAppStateRef.current = onAppState;
-  // wide window: the watchlist lives in the chart's side panel ONLY (owner: never repeated under the chart, whichever tab or state the panel is in)
   const sideWatch = !!appPage && prefsLoaded && isDesktop;
-  useEffect(() => {
-    // the timeframe the chart can really show for this source (a seconds one saved for a symbol without seconds reads as 1м at once)
-    onAppStateRef.current?.({ interval: shownInterval(prefs.interval, source), delayed: candlesDelayed || quoteDelayedMark, sideWatch, favIntervals: cs.ui.favIntervals, source, windows: winGeo.available ? { count: winCount, canAdd: indicators.canAddWindow() } : undefined, chips: appMac ? macChips : undefined, sheetOpen: !!macSheet });
-  }, [prefs.interval, candlesDelayed, quoteDelayedMark, sideWatch, cs.ui.favIntervals, source, winGeo.available, winCount, indicators, appMac, macChips, macSheet]);
   const handleSelectRef = useRef(handleSelect);
   handleSelectRef.current = handleSelect;
   hotkeyActions.current = { toggleFullscreen, screenshot };
   const scaleModeNow = cs.scale.mode;
   const setScaleMode = (m: ScaleMode) => csApi.update((x) => ({ ...x, scale: { ...x.scale, mode: m } }));
 
-  return (
-    <div ref={wrapRef} data-tv="wrap" className="flex flex-col w-full h-full min-h-0 bg-[var(--tv3-canvas)] text-[var(--tv3-text)] select-none">
-      {/* design v3: floating cards on the canvas: [drawing tools] [chart card: toolbar + chart + bottom bar] [right panel] */}
-      <div data-tv="row" className={`relative flex flex-1 min-h-0 ${embedded ? "" : compact ? "md:gap-2" : "md:gap-2 md:p-2"}`}>
-        {/* drawing tools (the toolbar is its own card; on a phone it is a drawer under the top toolbar) */}
-        <div
-          data-tv="rail"
-          className={`${embedded || zen ? "!hidden " : ""}${toolsOpen ? "flex" : "hidden"} md:flex absolute md:static left-0 ${appPage ? "top-0" : "top-[46px]"} md:top-auto bottom-0 z-30 md:z-auto shrink-0 min-h-0 bg-[var(--tv3-card)] md:bg-transparent border-r border-[var(--tv3-hair)] md:border-0`}
-        >
-          <DrawingToolbar controller={drawings} favoritesHost={favoritesHost} />
-        </div>
-
-        {/* chart card */}
-        <div data-tv="card" className="flex flex-col flex-1 min-w-0 min-h-0 md:rounded-2xl bg-[var(--tv3-card)] overflow-hidden">
-      {(!appPage || appTb) && !zen && (
+  const ownToolbarElement = (
       <TopToolbar
+        indicators={indicators}
         mobileInstruments={mobileInstruments}
         instrument={instrument}
         interval={prefs.interval}
@@ -2373,11 +2388,68 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
         onShare={() => void shareChart()}
         lead={appFull ? appFullLead : undefined}
       />
+  );
+  const ownBottomElement = (
+          <BottomBar
+            source={source}
+            autoScale={autoScale}
+            logScale={scaleModeNow === "log"}
+            onAuto={() => engineRef.current?.setAutoScale(!autoScale)}
+            onLog={() => setScaleMode(scaleModeNow === "log" ? "regular" : "log")}
+            backAdjust={adjusted}
+            onBackAdjust={continuous ? () => update({ backAdjust: !prefs.backAdjust }) : undefined}
+            denseCandles={prefs.denseCandles}
+            onDenseCandles={() => update({ denseCandles: !prefs.denseCandles })}
+            onRange={applyRange}
+            rangeBusy={rangeBusy || replayActive}
+            scaleMode={scaleModeNow}
+            onScaleMode={setScaleMode}
+            tz={cs.tz}
+            zone={resolveZone(cs.tz, source)}
+            onTz={(tz) => csApi.update((x) => ({ ...x, tz }))}
+            onGoToDate={goToDate}
+            gotoSignal={gotoSignal}
+          />
+  );
+  ownControlsRef.current = { toolbar: ownToolbarElement.props, bottom: ownBottomElement, drawings, indicators, alertsApi, calendarZone: resolveZone(cs.tz, source), getEngine, appActions: ownAppActions, appState: { interval: shownInterval(prefs.interval, source), delayed: candlesDelayed || quoteDelayedMark, sideWatch, favIntervals: cs.ui.favIntervals, source, chips: appMac ? macChips : undefined } };
+  const activeControls = (focusWin && windowControls.current.get(focusWin)?.current) || ownControlsRef.current;
+  if (appHandle) appHandle.current = { ...activeControls.appActions, addWindow: ownAppActions.addWindow, toggleDrawTools: ownAppActions.toggleDrawTools, openWatchlist: ownAppActions.openWatchlist, openMacSheet: ownAppActions.openMacSheet };
+  const activeAppState = activeControls.appState;
+  useEffect(() => {
+    onAppStateRef.current?.({ ...activeAppState, sideWatch, windows: winGeo.available ? { count: winCount, canAdd: indicators.canAddWindow() } : undefined, sheetOpen: !!macSheet });
+  }, [activeAppState.interval, activeAppState.delayed, activeAppState.favIntervals, activeAppState.source, activeAppState.chips, sideWatch, winGeo.available, winCount, indicators, macSheet]);
+
+  useEffect(() => { onControlsChanged?.(); }, [onControlsChanged, prefs, cs, source, ticker, name, indCount, compares, alertsApi.activeCount, replay.mode, indOpen, searchOpen, alertsOpen, csOpen, fullscreen, candlesDelayed, quoteDelayedMark, macChips, autoScale, rangeBusy, replayActive, gotoSignal]);
+
+  return (
+    <div ref={wrapRef} data-tv="wrap" className="flex flex-col w-full h-full min-h-0 bg-[var(--tv3-canvas)] text-[var(--tv3-text)] select-none">
+      {/* design v3: floating cards on the canvas: [drawing tools] [chart card: toolbar + chart + bottom bar] [right panel] */}
+      <div data-tv="row" className={`relative isolate flex flex-1 min-h-0 ${embedded ? "" : compact ? "md:gap-2" : "md:gap-2 md:p-2"}`}>
+          {!embedded && !zen && <div ref={setFavoritesHost} className="pointer-events-none absolute inset-0 z-[60]" />}
+        {/* drawing tools (the toolbar is its own card; on a phone it is a drawer under the top toolbar) */}
+        <div
+          data-tv="rail"
+          className={`${embedded || zen ? "!hidden " : ""}${toolsOpen ? "flex" : "hidden"} md:flex absolute md:static left-0 ${appPage ? "top-0" : "top-[46px]"} md:top-auto bottom-0 z-30 md:z-auto shrink-0 min-h-0 bg-[var(--tv3-card)] md:bg-transparent border-r border-[var(--tv3-hair)] md:border-0`}
+        >
+          <DrawingToolbar controller={activeControls.drawings} favoritesHost={favoritesHost} />
+        </div>
+
+        {/* chart card */}
+        <div data-tv="card" className="flex flex-col flex-1 min-w-0 min-h-0 md:rounded-2xl bg-[var(--tv3-card)] overflow-hidden">
+      {!sharedControls && (!appPage || appTb) && !zen && (
+      <TopToolbar {...activeControls.toolbar}
+        windows={ownToolbarElement.props.windows}
+        extra={toolbarExtra}
+        onToggleTools={() => setToolsOpen((v) => !v)} toolsOpen={toolsOpen}
+        onTogglePanel={() => setMobilePanel((v) => !v)} panelOpen={mobilePanel}
+        onFullscreen={focusWin ? () => indicators.toggleMaximize(focusWin) : ownToolbarElement.props.onFullscreen}
+        fullscreen={focusWin ? winGeo.maxId === focusWin : fullscreen}
+        lead={appFull ? appFullLead : undefined} appFull={appFull}
+      />
       )}
 
           {/* chart area: with extra windows the price chart is a floating window too (header to move, edges to resize); with none nothing changes */}
           <div ref={areaRef} data-tv="area" className="relative isolate flex flex-col flex-1 min-h-0">
-          {!embedded && !zen && <div ref={setFavoritesHost} className="pointer-events-none absolute inset-0 z-[60]" />}
           <WindowFrame
             id="main"
             controller={indicators}
@@ -2528,27 +2600,8 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
             </div>
           )}
           </div>
-          {!appPage && !(appFull && !wideApp) && (
-          <BottomBar
-            source={source}
-            autoScale={autoScale}
-            logScale={scaleModeNow === "log"}
-            onAuto={() => engineRef.current?.setAutoScale(!autoScale)}
-            onLog={() => setScaleMode(scaleModeNow === "log" ? "regular" : "log")}
-            backAdjust={adjusted}
-            onBackAdjust={continuous ? () => update({ backAdjust: !prefs.backAdjust }) : undefined}
-            denseCandles={prefs.denseCandles}
-            onDenseCandles={() => update({ denseCandles: !prefs.denseCandles })}
-            onRange={applyRange}
-            rangeBusy={rangeBusy || replayActive}
-            scaleMode={scaleModeNow}
-            onScaleMode={setScaleMode}
-            tz={cs.tz}
-            zone={resolveZone(cs.tz, source)}
-            onTz={(tz) => csApi.update((x) => ({ ...x, tz }))}
-            onGoToDate={goToDate}
-            gotoSignal={gotoSignal}
-          />
+          {!sharedControls && !appPage && !(appFull && !wideApp) && (
+          activeControls.bottom
           )}
           {!embedded && !compact && !appPage && !appFull && (
             <nav className="md:hidden shrink-0 flex items-stretch border-t border-[var(--tv3-hair)] bg-[var(--tv3-card)] pb-[env(safe-area-inset-bottom)]">
@@ -2591,11 +2644,11 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
           onCloseMobile={() => setMobilePanel(false)}
           selected={panelInstrument}
           onSelect={handlePanelSelect}
-          drawings={drawings}
-          indicators={indicators}
-          calendarZone={resolveZone(cs.tz, source)}
-          alertsApi={alertsApi}
-          onOpenAlerts={() => openAlerts(null)}
+          drawings={activeControls.drawings}
+          indicators={activeControls.indicators}
+          calendarZone={activeControls.calendarZone}
+          alertsApi={activeControls.alertsApi}
+          onOpenAlerts={activeControls.toolbar.onOpenAlerts}
           appPage={appPage}
         />
         </div>
@@ -2657,12 +2710,12 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
           seg={macSheet}
           onSeg={setMacSheet}
           onClose={() => setMacSheet(null)}
-          drawings={drawings}
-          indicators={indicators}
-          getEngine={getEngine}
+          drawings={activeControls.drawings}
+          indicators={activeControls.indicators}
+          getEngine={activeControls.getEngine}
           onAddIndicator={() => {
             setMacSheet(null);
-            setIndOpen(true);
+            activeControls.toolbar.onOpenIndicators();
           }}
         />
       )}

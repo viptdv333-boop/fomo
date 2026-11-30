@@ -482,7 +482,7 @@ export default function IndicatorLegend({ controller, getEngine, hostRef, mainTo
 
   return (
     <>
-      <div ref={rootRef} className="pointer-events-none absolute inset-0 z-20 select-none overflow-hidden text-[var(--tv3-text2)]">
+      <div ref={rootRef} className="pointer-events-none absolute inset-0 z-20 select-none overflow-hidden text-[var(--tv3-text2)] md:hidden">
         {showPill && (
           <div data-lg-main className="absolute left-1 flex max-w-[calc(100%-80px)] flex-col items-start gap-[3px]" style={{ top: mainTop, bottom: 44, transform: off.x || off.y ? `translate(${off.x}px, ${off.y}px)` : undefined }}>
             {/* design v3: a collapsible "Indicators ( N )" pill, the list opens under it */}
@@ -551,6 +551,7 @@ export default function IndicatorLegend({ controller, getEngine, hostRef, mainTo
         )}
         {menuUid && fixedPos && <PopupPortal>{renderMenu(menuUid, "pointer-events-auto fixed z-[60] overflow-y-auto overscroll-contain", { left: fixedPos.left, top: fixedPos.top, bottom: fixedPos.bottom, maxHeight: Math.max(160, fixedPos.maxH) })}</PopupPortal>}
       </div>
+      {!winId && trailing && <div className="pointer-events-auto absolute left-1 z-20 hidden max-w-[calc(100%-80px)] flex-wrap items-center gap-1 md:flex" style={{ top: mainTop }}>{trailing}</div>}
       <IndicatorSettingsDialog controller={controller} uid={settingsUid} onClose={() => setSettingsUid(null)} onEditSource={setEditScript} />
       <IndicatorEditor controller={controller} scriptId={editScript} onClose={() => setEditScript(null)} />
     </>

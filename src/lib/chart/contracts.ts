@@ -52,6 +52,8 @@ export interface IndicatorStyle {
   pane?: "main" | "own";
   /** false = no labels of this indicator on the price scale at all (lines, levels, flags). Missing = shown. */
   scaleLabels?: boolean;
+  /** Captions over the plot, independent of numeric scale flags. Missing = shown. */
+  lineCaptions?: boolean;
 }
 
 export interface IndicatorInstance {

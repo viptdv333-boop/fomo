@@ -22,6 +22,7 @@ with sync_playwright() as p:
  ctx.add_init_script("""
  if (!localStorage.getItem('workspace-fixture')) {
   localStorage.setItem('workspace-fixture','1');
+  localStorage.setItem('fomo-chart-indicators:cw-w2',JSON.stringify([{id:'macd',params:{},visible:true}]));
   localStorage.setItem('fomo-terminal-last-v1',JSON.stringify({source:'moex',dataTicker:'SBER'}));
   localStorage.setItem('fomo-terminal-watchlist-v1',JSON.stringify(['SBER','GAZP','LKOH','ROSN'].map(t=>({ticker:t,dataTicker:t,source:'moex',name:t,emoji:''}))));
   localStorage.setItem('fomo-chart-indicators',JSON.stringify([{ws:{v:2,wins:[
@@ -32,18 +33,55 @@ with sync_playwright() as p:
  }
  """)
  page = ctx.new_page(); errors = []; page.on('pageerror',lambda e:errors.append(str(e)))
+ def focus_chart(wid):
+  head=page.locator('[data-chart-window="'+wid+'"] [data-win-head]').first
+  head.click(position={'x':head.bounding_box()['width']/2,'y':12})
  def workspace(): return page.evaluate("JSON.parse(localStorage.getItem('fomo-chart-indicators')).find(x=>x.ws).ws.wins")
  def symbol(wid): return next(w.get('tk') for w in workspace() if w['id']==wid)
  def wait_symbol(wid,tk): page.wait_for_function("([id,tk])=>JSON.parse(localStorage.getItem('fomo-chart-indicators')).find(x=>x.ws).ws.wins.some(w=>w.id===id&&w.tk===tk)",arg=[wid,tk])
  page.goto(base+'/terminal',wait_until='domcontentloaded',timeout=120000)
  page.locator('[data-chart-window="w2"]').wait_for(timeout=90000)
  if page.get_by_role('button',name='Понятно',exact=True).count(): page.get_by_role('button',name='Понятно',exact=True).click()
- page.locator('[data-chart-window="w1"] [data-win-head]').first.click(position={'x':8,'y':10})
+ focus_chart('w1')
  page.get_by_text('GAZP',exact=True).last.click()
  wait_symbol('w1','GAZP')
  assert symbol('w2')=='ROSN'
  assert page.evaluate("JSON.parse(localStorage.getItem('fomo-terminal-last-v1')).dataTicker")=='SBER'
  print('PASS watchlist: changes active extra chart, leaves main and other chart untouched',flush=True)
+ # Shared controls act on w1, while both other charts retain their own state.
+ assert page.locator('[data-tv=toolbar]').count()==1
+ page.locator('[data-tv=toolbar] .tb-ind').click()
+ page.get_by_role('button',name='Все индикаторы…',exact=True).click()
+ page.get_by_role('dialog').get_by_text('Скользящая Арно Легу (ALMA)',exact=True).first.click()
+ page.keyboard.press('Escape')
+ page.wait_for_function("JSON.parse(localStorage.getItem('fomo-chart-indicators:cw-w1')||'[]').some(i=>i.id==='alma')")
+ assert not page.evaluate("JSON.parse(localStorage.getItem('fomo-chart-indicators')||'[]').some(i=>i.id==='alma')")
+ print('PASS shared indicator catalogue targets the active extra chart',flush=True)
+ page.get_by_role('button',name='Линии: Трендовая линия',exact=True).click()
+ canvas=page.locator('[data-chart-window="w1"] canvas').last.bounding_box()
+ page.mouse.move(canvas['x']+75,canvas['y']+90);page.mouse.down();page.mouse.move(canvas['x']+170,canvas['y']+130,steps=8);page.mouse.up()
+ page.wait_for_function("JSON.parse(localStorage.getItem('fomo-chart-drawings:moex:GAZP')||'{\"drawings\":[]}').drawings.some(d=>d.tool==='trend')")
+ assert not page.evaluate("JSON.parse(localStorage.getItem('fomo-chart-drawings:moex:SBER')||'{\"drawings\":[]}').drawings.length")
+ print('PASS shared drawing toolbar draws in the active extra chart only',flush=True)
+ page.locator('[data-tv=toolbar] .tb-set').click()
+ page.get_by_role('dialog').get_by_label('Объём',exact=True).uncheck()
+ page.get_by_role('dialog').get_by_role('button',name='Готово',exact=True).click()
+ page.wait_for_function("JSON.parse(localStorage.getItem('fomo-chart-prefs-v1:cw-w1')).showVolume===false")
+ assert page.evaluate("(JSON.parse(localStorage.getItem('fomo-chart-prefs-v1'))?.showVolume??true)")
+ print('PASS shared chart settings change the active extra chart only',flush=True)
+ page.locator('[data-tv=toolbar]').get_by_role('button',name='1ч',exact=True).click()
+ page.wait_for_function("JSON.parse(localStorage.getItem('fomo-chart-prefs-v1:cw-w1')).interval==='60'")
+ assert page.evaluate("(JSON.parse(localStorage.getItem('fomo-chart-prefs-v1'))?.interval??'D')==='D'")
+ auto=page.locator('[data-tv=bottom]').get_by_role('button',name='Авто',exact=True)
+ auto.click();expect(auto).to_have_attribute('aria-pressed','false');auto.click();expect(auto).to_have_attribute('aria-pressed','true')
+ print('PASS shared timeframe and scale buttons target the active chart and refresh immediately',flush=True)
+ page.get_by_role('button',name='Дерево объектов',exact=True).click()
+ expect(page.get_by_text('Скользящая Арно Легу (ALMA)',exact=False).first).to_be_visible()
+ focus_chart('w2')
+ expect(page.get_by_text('MACD (12, 26, 9)',exact=False).first).to_be_visible()
+ focus_chart('w1')
+ page.get_by_role('button',name='Список наблюдения',exact=True).click()
+ print('PASS shared layers follow chart focus while keeping independent indicators',flush=True)
  page.evaluate("window.originalChartCanvases=[...document.querySelectorAll('[data-chart-window]')].map(w=>[w.dataset.chartWindow,w.querySelector('canvas')])")
  page.get_by_role('button',name='Раскладка графиков',exact=True).first.click()
  page.get_by_role('button',name='Три графика',exact=True).click()
@@ -63,13 +101,13 @@ with sync_playwright() as p:
  page.reload(wait_until='domcontentloaded');page.locator('[data-chart-window="w2"]').wait_for(timeout=60000)
  assert symbol('w1')=='GAZP' and symbol('w2')=='ROSN' and len(workspace())==3
  print('PASS one/three layouts and reload preserve workspace',flush=True)
- page.locator('[data-chart-window="main"] [data-win-head]').first.click(position={'x':8,'y':10})
+ focus_chart('main')
  page.get_by_text('LKOH',exact=True).last.click()
  page.wait_for_function("JSON.parse(localStorage.getItem('fomo-terminal-last-v1')).dataTicker==='LKOH'")
  assert symbol('w1')=='GAZP' and symbol('w2')=='ROSN'
  print('PASS main selection works after focus returns',flush=True)
  # Synchronization is explicit; independent selection remains the default.
- page.locator('[data-chart-window="w2"] [data-win-head]').first.click(position={'x':8,'y':10})
+ focus_chart('w2')
  page.get_by_role('button',name='Раскладка графиков',exact=True).first.click()
  page.get_by_label('Инструмент',exact=True).check()
  page.keyboard.press('Escape')

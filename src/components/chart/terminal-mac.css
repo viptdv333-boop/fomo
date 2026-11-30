@@ -1334,3 +1334,9 @@ html.dark .tvmac [data-fav-bar] .fav-b[data-c="5"] { --rc: #de96a0; }
 .tvmac [data-fav-bar] .fav-grip { cursor: grab; }
 .tvmac [data-fav-bar] .fav-b:has(> .mg) > svg:not(.mg) { display: none !important; }
 .tvmac [data-fav-bar] .fav-b .mg { width: 28px; height: 28px; }
+
+@media (min-width: 768px) {
+  .tvmac [data-fav-bar][data-compact] .fav-b { width: 28px; height: 28px; border-radius: 8px; }
+  .tvmac [data-fav-bar][data-compact] .fav-b svg, .tvmac [data-fav-bar][data-compact] .fav-b .mg { width: 19px; height: 19px; }
+  .tvmac [data-fav-bar][data-compact] .fav-grip, .tvmac [data-fav-bar][data-compact] .fav-x { height: 28px; }
+}

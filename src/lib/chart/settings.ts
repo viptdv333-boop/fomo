@@ -85,6 +85,7 @@ export interface ChartSettings {
   crosshair: CrosshairOptions;
   navButtons: "always" | "hover" | "never";
   sessionBreaks: boolean;
+  showBrand: boolean;
   baselinePercent: number;
   transform: TransformParams;
   /** Footprint chart type: display mode, imbalances, colours. */
@@ -136,6 +137,7 @@ export const DEFAULT_SETTINGS: ChartSettings = {
   crosshair: { width: 1, style: "dashed", priceLabel: true, timeLabel: true },
   navButtons: "always",
   sessionBreaks: false,
+  showBrand: true,
   baselinePercent: 50,
   transform: DEFAULT_TRANSFORM,
   footprint: DEFAULT_FOOTPRINT,
@@ -306,6 +308,7 @@ export function settingsToEngine(s: ChartSettings, siteDark: boolean): Partial<E
     crosshair: s.crosshair,
     status: s.status,
     sessionBreaks: s.sessionBreaks,
+    showBrand: s.showBrand,
     baselinePercent: s.baselinePercent,
     transform: s.transform,
     footprint: s.footprint,

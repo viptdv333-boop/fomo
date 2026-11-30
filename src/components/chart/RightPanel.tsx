@@ -11,6 +11,9 @@ import { cleanWatchItems } from "@/lib/chart/watchlist-items";
 import { MAIN_WATCHLIST_KEY as WL_KEY, readMainWatchlist, editMainWatchlist, refreshMainWatchlist } from "@/lib/chart/watchlist-main-sync";
 import { WATCHLIST_CHANGED as WL_EVENT, readWatchlistPins as pinsRead, writeWatchlistPins as pinsWrite, startWatchlistPins, refreshWatchlistPins } from "@/lib/chart/watchlist-pins";
 export { cleanWatchItems } from "@/lib/chart/watchlist-items";
+import WatchlistViewOptions, { useWatchColumns, type WatchColumns } from "./WatchlistViewOptions";
+import WatchlistPicker from "./WatchlistPicker";
+import WatchlistSplitPane from "./WatchlistSplitPane";
 import RuNews from "@/components/instruments/RuNews";
 import CalendarPanel from "./calendar/CalendarPanel";
 import { panelTabIcon, ui } from "./icons";
@@ -245,7 +248,9 @@ const WatchRow = memo(function WatchRow({
   rowKey,
   pinned,
   onMenu,
+  columns,
 }: {
+  columns: WatchColumns;
   rowKey: string;
   pinned: boolean;
   /** the icon was pressed: open the row menu under it */
@@ -332,19 +337,20 @@ const WatchRow = memo(function WatchRow({
             </span>
           </span>
         </span>
-        <Spark values={spark} color={sparkUp ? "var(--tv3-up)" : "var(--tv3-down)"} />
-        <span className="w-[86px] shrink-0 text-right">
-          <span
+        {columns.spark && <span title={tr("audit.spark")}><Spark values={spark} color={sparkUp ? "var(--tv3-up)" : "var(--tv3-down)"} /></span>}
+        {(columns.price || columns.change || columns.percent) && <span className="w-[86px] shrink-0 text-right" title={tr(inst.source === "bybit" || inst.source === "binance" ? "audit.rolling24h" : "audit.session")} >
+          {columns.price && <span
             className={`block rounded-sm px-0.5 text-[14px] font-semibold leading-tight tabular-nums transition-colors duration-500 ${
               flash === "up" ? "bg-[var(--tv3-up)]/25" : flash === "down" ? "bg-[var(--tv3-down)]/25" : "bg-transparent"
             } ${q ? "text-[var(--tv3-text)]" : "text-[var(--tv3-muted)]"}`}
           >
             {q ? fmtPrice(q.price, locale, priceDigits(inst)) : "…"}
-          </span>
-          <span className="block text-[12px] font-semibold leading-tight tabular-nums" style={{ color }}>
-            {q ? `${fmtSigned(q.changePercent, 2, locale)}%` : ""}
-          </span>
-        </span>
+          </span>}
+          {columns.change && <span className="block text-[12px] font-semibold leading-tight tabular-nums" style={{ color }}>{q ? fmtSigned(q.change, priceDigits(inst) ?? chgDigits(q.price), locale) : ""}</span>}
+          {columns.percent && <span className="block text-[12px] font-semibold leading-tight tabular-nums" style={{ color }}>
+            {q ? <>{fmtSigned(q.changePercent, 2, locale)}% <span className="text-[9px] font-normal opacity-60">{tr(inst.source === "bybit" || inst.source === "binance" ? "audit.24h" : "audit.dayShort")}</span></> : ""}
+          </span>}
+        </span>}
       </button>
       <button
         data-no-drag
@@ -378,6 +384,8 @@ export interface WatchList {
 interface WatchLists {
   active: string;
   mainName: string;
+  order?: string[];
+  colors?: Record<string, string>;
   lists: WatchList[];
 }
 const EMPTY_LISTS: WatchLists = { active: WLS_MAIN, mainName: "", lists: [] };
@@ -395,7 +403,10 @@ function parseLists(raw: string | null): WatchLists {
       if (lists.length >= WLS_MAX_LISTS) break;
     }
     const active = typeof j?.active === "string" && (j.active === WLS_MAIN || ids.has(j.active)) ? j.active : WLS_MAIN;
-    return { active, mainName: typeof j?.mainName === "string" ? j.mainName.trim().slice(0, 40) : "", lists };
+    return { active, mainName: typeof j?.mainName === "string" ? j.mainName.trim().slice(0, 40) : "", lists,
+      order: Array.isArray(j?.order) ? [...new Set<string>(j.order.filter((id: unknown): id is string => typeof id === "string" && (id === WLS_MAIN || ids.has(id))))] : [],
+      colors: j?.colors && typeof j.colors === "object" ? Object.fromEntries(Object.entries(j.colors).filter(([id, color]) => (id === WLS_MAIN || ids.has(id)) && typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color))) as Record<string, string> : {},
+    };
   } catch {
     return EMPTY_LISTS;
   }
@@ -405,6 +416,7 @@ function packLists(s: WatchLists): string {
     v: 1,
     active: s.active,
     mainName: s.mainName,
+    order: s.order, colors: s.colors,
     lists: s.lists.map((l) => ({ id: l.id, name: l.name, items: l.items.map((i) => ({ source: i.source, ticker: i.ticker, dataTicker: i.dataTicker, name: i.name })) })),
   });
 }
@@ -438,7 +450,7 @@ function getListsChannel(): Channel {
       isEmpty: (j) => {
         if (!j) return true;
         const parsed = parseLists(j);
-        return parsed.lists.length === 0 && !parsed.mainName;
+        return parsed.lists.length === 0 && !parsed.mainName && !parsed.order?.length && !Object.keys(parsed.colors ?? {}).length;
       },
       emptyJson: "",
     });
@@ -510,6 +522,11 @@ export function useWatchlist() {
     if (activeExt) commitExt({ ...ext, lists: ext.lists.map((l) => (l.id === activeExt.id ? { ...l, items: next } : l)) });
     else commit(next);
   };
+  const lists = [{ id: WLS_MAIN, name: ext.mainName, count: items.length }, ...ext.lists.map(l => ({ id: l.id, name: l.name, count: l.items.length }))]
+    .map(l => ({ ...l, color: ext.colors?.[l.id] })).sort((a, b) => {
+      const rank = (id: string) => { const i = ext.order?.indexOf(id) ?? -1; return i < 0 ? 100 : i; };
+      return rank(a.id) - rank(b.id);
+    });
   return {
     items: shownItems,
     add: (inst: TerminalInstrument) => {
@@ -584,7 +601,13 @@ export function useWatchlist() {
       pinsWrite(lid, set);
     },
     /** all lists: the main one first, then the user's own */
-    lists: [{ id: WLS_MAIN, name: ext.mainName, count: items.length }, ...ext.lists.map((l) => ({ id: l.id, name: l.name, count: l.items.length }))],
+    lists,
+    colorList: (id: string, color: string) => { if (lists.some(l => l.id === id) && /^#[0-9a-f]{6}$/i.test(color)) commitExt({ ...ext, colors: { ...ext.colors, [id]: color } }); },
+    moveList: (id: string, to: number) => {
+      const next = lists.map(l => l.id); const from = next.indexOf(id);
+      if (from < 0 || to < 0 || to >= next.length) return;
+      next.splice(from, 1); next.splice(to, 0, id); commitExt({ ...ext, order: next });
+    },
     activeId: activeExt ? activeExt.id : WLS_MAIN,
     selectList: (id: string) => {
       if (id === ext.active || (id !== WLS_MAIN && !ext.lists.some((l) => l.id === id))) return;
@@ -594,7 +617,7 @@ export function useWatchlist() {
       const clean = name.trim().slice(0, 40);
       if (!clean || ext.lists.length >= WLS_MAX_LISTS) return null;
       const id = `l${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
-      commitExt({ active: id, mainName: ext.mainName, lists: [...ext.lists, { id, name: clean, items: [] }] });
+      commitExt({ ...ext, active: id, mainName: ext.mainName, lists: [...ext.lists, { id, name: clean, items: [] }] });
       return id;
     },
     renameList: (id: string, name: string) => {
@@ -605,7 +628,7 @@ export function useWatchlist() {
     },
     deleteList: (id: string) => {
       if (!ext.lists.some((l) => l.id === id)) return;
-      commitExt({ active: ext.active === id ? WLS_MAIN : ext.active, mainName: ext.mainName, lists: ext.lists.filter((l) => l.id !== id) });
+      commitExt({ ...ext, active: ext.active === id ? WLS_MAIN : ext.active, mainName: ext.mainName, lists: ext.lists.filter((l) => l.id !== id) });
     },
   };
 }
@@ -620,13 +643,8 @@ export function ListSwitch({ wl }: { wl: ReturnType<typeof useWatchlist> }) {
   const [sure, setSure] = useState(false);
   const [clearSure, setClearSure] = useState(false);
   const moreRef = useRef<HTMLButtonElement | null>(null);
-  const tabDrag = useRef<{ id: number; x: number; left: number; moved: boolean } | null>(null);
-  const suppressTabClick = useRef(0);
   const atLimit = wl.lists.length > WLS_MAX_LISTS;
-  const tabsRef = useRef<HTMLDivElement | null>(null);
-  const name = (l: { id: string; name: string }) => (l.id === "main" ? l.name || t("wl.main") : l.name);
   const cur = wl.lists.find((l) => l.id === wl.activeId) ?? wl.lists[0];
-  const tab = "tv3-press h-7 shrink-0 max-w-[150px] truncate rounded-full px-3 text-[12.5px] font-semibold cursor-pointer";
   const finish = () => {
     const v = value.trim();
     if (adding && v) wl.createList(v);
@@ -660,72 +678,10 @@ export function ListSwitch({ wl }: { wl: ReturnType<typeof useWatchlist> }) {
     setClearSure(false);
   };
   const item = "tv3-press tv3-hov flex h-9 w-full items-center gap-2 px-3.5 text-left text-[13.5px] cursor-pointer";
-  useEffect(() => {
-    const el = tabsRef.current;
-    const active = el?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
-    if (!el || !active) return;
-    const left = active.offsetLeft;
-    const right = left + active.offsetWidth;
-    if (left < el.scrollLeft) el.scrollTo({ left, behavior: "smooth" });
-    else if (right > el.scrollLeft + el.clientWidth) el.scrollTo({ left: right - el.clientWidth, behavior: "smooth" });
-  }, [wl.activeId, wl.lists.length]);
   return (
     <div className="mb-1.5 flex items-center gap-1.5">
-      <div ref={tabsRef} role="tablist" data-wl-tabs data-no-swipe aria-label={t("wl.lists")} className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        onPointerDown={(e) => {
-          if (e.pointerType !== "mouse" || e.button !== 0 || e.currentTarget.scrollWidth <= e.currentTarget.clientWidth) return;
-          tabDrag.current = { id: e.pointerId, x: e.clientX, left: e.currentTarget.scrollLeft, moved: false };
-        }}
-        onPointerMove={(e) => {
-          const drag = tabDrag.current;
-          if (!drag || drag.id !== e.pointerId) return;
-          const dx = e.clientX - drag.x;
-          if (!drag.moved && Math.abs(dx) < 4) return;
-          if (!drag.moved) e.currentTarget.setPointerCapture(e.pointerId);
-          drag.moved = true;
-          e.preventDefault();
-          e.currentTarget.scrollLeft = drag.left - dx;
-        }}
-        onPointerUp={(e) => {
-          if (!tabDrag.current || tabDrag.current.id !== e.pointerId) return;
-          if (tabDrag.current.moved) suppressTabClick.current = Date.now() + 500;
-          tabDrag.current = null;
-        }}
-        onPointerCancel={() => { tabDrag.current = null; }}
-        onClickCapture={(e) => {
-          if (Date.now() < suppressTabClick.current) {
-            e.preventDefault();
-            e.stopPropagation();
-            suppressTabClick.current = 0;
-          }
-        }}
-        onWheel={(e) => {
-          const el = e.currentTarget;
-          if (el.scrollWidth <= el.clientWidth) return;
-          const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-          if (delta && ((delta < 0 && el.scrollLeft > 0) || (delta > 0 && el.scrollLeft + el.clientWidth < el.scrollWidth - 1))) {
-            e.preventDefault();
-            el.scrollLeft += delta;
-          }
-        }}>
-        {wl.lists.map((l) =>
-          renaming && l.id === wl.activeId ? (
-            <span key={l.id}>{input}</span>
-          ) : (
-            <button
-              key={l.id}
-              type="button"
-              role="tab"
-              aria-selected={l.id === wl.activeId}
-              data-wl-tab
-              title={`${name(l)} · ${l.count}`}
-              onClick={() => wl.selectList(l.id)}
-              className={`${tab} ${l.id === wl.activeId ? "bg-[var(--tv3-accent-soft)] text-[var(--tv3-accent)]" : "bg-[var(--tv3-fill)] text-[var(--tv3-text2)] hover:bg-[var(--tv3-fill2)]"}`}
-            >
-              {name(l)}
-            </button>
-          ),
-        )}
+      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+        {renaming ? input : <WatchlistPicker wl={wl} />}
         {adding ? (
           input
         ) : (
@@ -838,6 +794,7 @@ function Watchlist({
 }) {
   const { t, locale } = useT();
   const [filter, setFilter] = useState("");
+  const [columns, setColumns] = useWatchColumns();
   const [adding, setAdding] = useState(false);
   // badges (текущий / следующий / вечный ...) of the exact futures contracts in the list; the answer only has contracts
   const [contractInfo, setContractInfo] = useState<Record<string, ContractBadgeInfo>>({});
@@ -876,7 +833,7 @@ function Watchlist({
   const openRowMenu = (inst: TerminalInstrument, r: DOMRect) =>
     setRowMenu({ inst, top: Math.min(r.bottom + 4, window.innerHeight - 260), left: Math.max(6, Math.min(r.left, window.innerWidth - 236)), sub: false, naming: false });
 
-  const sparks = useSparklines(shown, visible);
+  const sparks = useSparklines(shown, visible && columns.spark);
   // drag and drop (mouse and touch): only on the whole list, not on a filtered one.
   // the view is pinned-first, so a drag index belongs to `shown`; map it back to the stored order before moving.
   const boxRef = useRef<HTMLDivElement | null>(null);
@@ -890,7 +847,7 @@ function Watchlist({
     <div className="flex flex-col min-h-0 flex-1">
       <div className="relative px-2.5 pb-2 shrink-0">
         <ListSwitch wl={wl} />
-        <div className="relative min-w-0">
+        <div className="flex items-center gap-1.5"><div className="relative min-w-0 flex-1">
             <svg className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--tv3-muted)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
               <circle cx="11" cy="11" r="7" />
               <path d="M20 20l-3.5-3.5" strokeLinecap="round" />
@@ -902,7 +859,7 @@ function Watchlist({
               aria-label={t("shell.watch.filter")}
               className="w-full h-8 pl-8 pr-2 rounded-[10px] bg-[var(--tv3-fill)] text-[13px] text-[var(--tv3-text)] outline-none"
             />
-        </div>
+        </div><WatchlistViewOptions value={columns} onChange={setColumns} /></div>
         <button
           type="button"
           onClick={() => {
@@ -953,6 +910,7 @@ function Watchlist({
           <WatchRow
             key={qKey(inst)}
             rowKey={qKey(inst)}
+            columns={columns}
             inst={inst}
             q={quotes[qKey(inst)]}
             spark={sparks[qKey(inst)]}
@@ -1412,7 +1370,9 @@ export default function RightPanel({ open, mobileOpen, visible, tab: tabProp, on
               </div>
 
               {tab === "watchlist" && (
+                <WatchlistSplitPane orderbook={!!algoAllowed} render={lower => lower === "calendar" ? <CalendarPanel zone={calendarZone ?? "UTC"} visible={visible} /> : lower === "orderbook" ? <OrderBookPanel inst={selected} visible={visible} last={quote?.price} dayChange={quote?.change} panelWidth={widthPx} onPanelWidth={setWidth} /> : <div className="[&>div]:shadow-none [&>div]:p-3 [&_h2]:text-sm"><RuNews category={CATEGORY_NEWS[cat?.name ?? ""] ?? "general"} title={t("shell.tab.news")} /></div>}>
                 <Watchlist wl={watchlist} items={watchlist.items} onAdd={watchlist.add} onRemove={watchlist.remove} quotes={quotes} selected={selected} onSelect={onSelect} visible={visible && tab === "watchlist"} />
+                </WatchlistSplitPane>
               )}
               {tab === "info" && (
                 <div className="flex-1 min-h-0 overflow-y-auto">
