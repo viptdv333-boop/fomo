@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
@@ -8,7 +8,7 @@ import { canAccessRoom, channelPathForRoom } from "@/lib/channel-access";
 import { notifyChannelTelegramSubscribers } from "@/lib/telegram";
 import { getT } from "@/lib/i18n/server";
 import { imageUrlsFromAttachments, toPlainText } from "@/lib/notify-text";
-import { claimClientRequest } from "@/lib/client-request";
+import { claimClientRequest, parseClientId } from "@/lib/client-request";
 import { ROOM_HISTORY_ORDER } from "@/lib/room-message-history";
 
 const globalForIO = globalThis as unknown as { io: any };
@@ -132,7 +132,8 @@ export async function POST(req: NextRequest) {
   }
 
   // Offline outbox: the same clientId again (a lost reply, a retry) is answered with the first result, nothing is created or notified twice.
-  const claim = await claimClientRequest(session.user.id!, (body as { clientId?: unknown }).clientId, "room_message");
+  const clientId = parseClientId((body as { clientId?: unknown }).clientId);
+  const claim = await claimClientRequest(session.user.id!, clientId, "room_message");
   if (claim.kind === "duplicate") return NextResponse.json({ duplicate: true, id: claim.resourceId });
   if (claim.kind === "busy") return NextResponse.json({ error: "Request in progress" }, { status: 409 });
 
@@ -166,13 +167,16 @@ export async function POST(req: NextRequest) {
     throw e;
   }
   await claim.attach(message.id);
+  const outgoing = { ...message, ...(clientId ? { clientId } : {}) };
 
   // Emit via Socket.IO to room
   const io = globalForIO.io;
   if (io) {
-    io.to(parsed.data.roomId).emit("new_message", message);
+    io.to(parsed.data.roomId).emit("new_message", outgoing);
   }
 
+  // Delivery runs after acknowledgement; slow external channels cannot delay the sender.
+  after(async () => {
   // Paid-channel chat rooms (ChatRoom.channelTariff set) forward every
   // message — owner's manual trade/order updates included — to subscribers
   // who opted into Telegram forwarding for that channel.
@@ -288,5 +292,6 @@ export async function POST(req: NextRequest) {
     full // recipients are access-checked inside notifyRoomSubscribers
   ).catch(() => {});
 
-  return NextResponse.json(message);
+  });
+  return NextResponse.json(outgoing);
 }

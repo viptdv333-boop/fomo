@@ -80,6 +80,7 @@ interface ReplyTo {
 interface Message {
   id: string;
   roomId?: string;
+  clientId?: string;
   text: string;
   fileUrl: string | null;
   fileName: string | null;
@@ -304,12 +305,20 @@ export default function ChatRoom({ roomId, roomName, isClosed, isArchived, onOpe
   const outboxTarget = `room:${roomId}`;
   const serverIds = useMemo(() => new Set(messages.map((m) => m.id)), [messages]);
   const queued = useOutboxItems(outboxTarget, serverIds);
+  const [sendingMessages, setSendingMessages] = useState<Message[]>([]);
+  const activeRoomRef = useRef(roomId);
+  activeRoomRef.current = roomId;
   const myId = session?.user?.id;
   const myName = (session?.user as { displayName?: string; name?: string | null } | undefined)?.displayName || session?.user?.name || "";
   const myImage = (session?.user as { image?: string | null; avatarUrl?: string | null } | undefined)?.avatarUrl ?? (session?.user as { image?: string | null } | undefined)?.image ?? null;
   const shown = useMemo(
-    () => (queued.length && myId ? [...messages, ...queued.map((it) => pendingToMessage(it, { id: myId, displayName: myName, avatarUrl: myImage }))] : messages),
-    [messages, queued, myId, myName, myImage]
+    () => {
+      const acknowledged = new Set(messages.map(m => m.clientId).filter(Boolean));
+      const queuedIds = new Set(queued.map(it => it.clientId));
+      const pending = sendingMessages.filter(m => m.roomId === roomId && !acknowledged.has(m.clientId) && !queuedIds.has(m.clientId!));
+      return [...messages, ...(myId ? queued.map(it => pendingToMessage(it, { id: myId, displayName: myName, avatarUrl: myImage })) : []), ...pending];
+    },
+    [messages, queued, sendingMessages, roomId, myId, myName, myImage]
   );
   const [input, setInput] = useState("");
   const [replyTo, setReplyTo] = useState<Message | null>(null);
@@ -427,7 +436,7 @@ export default function ChatRoom({ roomId, roomName, isClosed, isArchived, onOpe
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+  }, [shown]);
 
   /* ── Mention logic ── */
   const uniqueUsers = useCallback(() => {
@@ -510,6 +519,23 @@ export default function ChatRoom({ roomId, roomName, isClosed, isArchived, onOpe
 
     const replyToSend = replyTo;
     const attachmentToSend = pendingAttachment;
+    const clientId = crypto.randomUUID();
+    setSendingMessages(prev => [...prev, {
+      id: `pending:${clientId}`, clientId, roomId, text: textToSend,
+      fileUrl: attachmentToSend?.url ?? null, fileName: attachmentToSend?.name ?? null,
+      fileType: attachmentToSend?.fileType ?? null, createdAt: new Date().toISOString(),
+      user: { id: session.user.id, displayName: myName, avatarUrl: myImage },
+      replyToId: replyToSend?.id ?? null, replyTo: replyToSend ? { id: replyToSend.id, text: replyToSend.text, user: replyToSend.user } : null,
+      reactions: null, pending: "queued",
+    }]);
+    const restoreDraft = () => {
+      if (activeRoomRef.current !== roomId) return;
+      setInput(value => value || textToSend);
+      if (inputRef.current && !inputRef.current.textContent?.trim()) inputRef.current.textContent = textToSend;
+      setReplyTo(value => value ?? replyToSend);
+      setPendingAttachment(value => value ?? attachmentToSend);
+      showToast(t("appui.chat.sendFailed"));
+    };
     setInput("");
     if (inputRef.current) inputRef.current.innerHTML = "";
     setReplyTo(null);
@@ -520,6 +546,7 @@ export default function ChatRoom({ roomId, roomName, isClosed, isArchived, onOpe
       // offline outbox: sent now, or kept (IndexedDB) and sent when the network is back, once
       const r = await sendOrQueue({
         kind: "room_message",
+        clientId,
         target: outboxTarget,
         url: "/api/chat/messages",
         body: {
@@ -538,10 +565,11 @@ export default function ChatRoom({ roomId, roomName, isClosed, isArchived, onOpe
           if (history.current.live(roomId, msg.id)) setMessages((prev) => prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]);
         }
         else loadMessages();
-      } else if (r.state === "queued" && !isOnline()) {
-        showToast(t("offline.queuedToast"));
-      }
-    } catch {}
+      } else if (r.state === "queued") {
+        if (!isOnline()) showToast(t("offline.queuedToast"));
+      } else restoreDraft();
+    } catch { restoreDraft(); }
+    finally { setSendingMessages(prev => prev.filter(m => m.clientId !== clientId)); }
   }
 
   /* ── File attachment ── */

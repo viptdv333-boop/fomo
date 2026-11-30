@@ -31,7 +31,7 @@ export async function sendOrQueue(input: EnqueueInput): Promise<QueueResult> {
   // not signed in (or the outbox is not started): the plain request, nothing to queue
   if (!uid) {
     try {
-      const res = await fetch(input.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: body(input.body) });
+      const res = await fetch(input.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: body({ ...input.body, ...(input.clientId ? { clientId: input.clientId } : {}) }) });
       const data = await readJson(res);
       return res.ok ? { state: "sent", res, data } : { state: "rejected", res, data, error: String(data?.error || res.status) };
     } catch (e) {
@@ -46,7 +46,7 @@ export async function sendOrQueue(input: EnqueueInput): Promise<QueueResult> {
 
   if (!isOnline() || hasBacklog(input.target)) return queue();
 
-  const clientId = core.newClientId();
+  const clientId = input.clientId || core.newClientId();
   try {
     const res = await rawFetch(input.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: body({ ...input.body, clientId }) });
     const data = await readJson(res);

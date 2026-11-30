@@ -124,7 +124,7 @@ export default function DrawingToolbar({ controller, className, favoritesHost }:
 
   const [favs, setFavs] = useState<string[]>([]);
   const [favPos, setFavPos] = useState<Point | null>(null);
-  const [favOn, setFavOn] = useState(true);
+  const [favOn, setFavOn] = useState(false);
   const [favCompact, setFavCompact] = useState(false);
   const favRef = useRef<HTMLDivElement | null>(null);
   const favDrag = useRef<{ pointerId: number; grab: Point; position: Point | null } | null>(null);
@@ -198,7 +198,7 @@ export default function DrawingToolbar({ controller, className, favoritesHost }:
           ? p.ids.filter((x): x is string => typeof x === "string" && (!!getToolDef(x) || isCursorTool(x)))
           : [];
         setFavs(ids);
-        setFavOn(p?.on !== false);
+        setFavOn(p?.on !== false && (ids.length > 0 || p?.on === true));
         setFavCompact(p?.compact === true);
         setFavPos(ids.length && p?.pos && Number.isFinite(p.pos.x) && Number.isFinite(p.pos.y) ? p.pos : null);
       } catch {
@@ -343,7 +343,7 @@ export default function DrawingToolbar({ controller, className, favoritesHost }:
       className={`flex w-[66px] shrink-0 select-none flex-col items-center overflow-y-auto overflow-x-hidden rounded-2xl bg-[var(--tv3-card)] py-1.5 ${className ?? ""}`}
       style={{ scrollbarWidth: "none" }}
     >
-      {favTools.length > 0 && <><button type="button" title={t(favOn ? "audit.favHide" : "audit.favShow")} aria-label={t(favOn ? "audit.favHide" : "audit.favShow")} aria-pressed={favOn} className={`${btnBase} text-[#cc9446]`} onClick={() => saveFav(favs, favPos, !favOn)}>{starIcon(favOn)}</button>{GAP}</>}
+      {<><button data-rk="favorites" type="button" title={t(favOn ? "audit.favHide" : "audit.favShow")} aria-label={t(favOn ? "audit.favHide" : "audit.favShow")} aria-pressed={favOn} className={`${btnBase} text-[#cc9446]`} onClick={() => saveFav(favs, favPos, !favOn)}>{starIcon(favOn)}</button>{GAP}</>}
       {/* icons are spread evenly over the card height: flexible spacers shrink to 2px on short screens and the rail scrolls */}
       {GAP}
       {RAIL.map((slot) => {
@@ -480,7 +480,7 @@ export default function DrawingToolbar({ controller, className, favoritesHost }:
       </button>
       {GAP}
 
-      {favoritesHost && favOn && favTools.length > 0 && createPortal(
+      {favoritesHost && favOn && createPortal(
         <div
           role="toolbar"
           aria-label={t("draw.fav.panel")}
@@ -506,6 +506,7 @@ export default function DrawingToolbar({ controller, className, favoritesHost }:
             </svg>
           </span>
           <div className="flex min-w-0 items-center gap-0.5 overflow-x-auto overscroll-x-contain p-0.5 [scrollbar-width:none]">
+          {favTools.length === 0 && <button type="button" onClick={(e) => openFlyout("lines", e.currentTarget)} className="h-8 px-2 text-xs text-[var(--tv3-muted)]">{t("draw.fav.add")}</button>}
           {favTools.map((f, fi) => {
             const on = activeTool === f.id || (f.groupId === "cursors" && activeTool === null && ctl.getCursorStyle?.() === f.id);
             return (
