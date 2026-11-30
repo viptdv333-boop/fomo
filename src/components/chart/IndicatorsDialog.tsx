@@ -12,7 +12,6 @@ import { isSignedInForUserData, listUserData, saveUserData } from "@/lib/chart/u
 import { createDraftScript, deleteScript, ensureScriptsLoaded, isPersisted, listScripts, parseImported, subscribeScripts } from "@/lib/chart/scripts/store";
 import { BLANK_SCRIPT, SCRIPT_TEMPLATES } from "@/lib/chart/scripts/templates";
 import IndicatorEditor from "./IndicatorEditor";
-import IndicatorsPopover from "./IndicatorsPopover";
 import { TV3 } from "./tv3-ui";
 import IndicatorSettingsDialog from "./IndicatorSettingsDialog";
 import { IND_ICONS } from "./icons";
@@ -133,16 +132,10 @@ function matchesQuery(q: string, haystack: string): boolean {
 export default function IndicatorsDialog(props: Props) {
   // the script editor lives here (not in the dialog body) so that it stays open when the dialog closes
   const [editScript, setEditScript] = useState<string | null>(null);
-  // Terminal v3: opening shows the compact popover under the «Индикаторы» button; «All indicators…» (and phones) go to the full catalog
-  const [catalog, setCatalog] = useState(false);
   const { controller, onClose } = props;
-  useEffect(() => {
-    if (props.open) setCatalog(phoneCatalog());
-  }, [props.open]);
   return (
     <>
-      {props.open && !catalog && <IndicatorsPopover controller={controller} onClose={onClose} onOpenCatalog={() => setCatalog(true)} windowId={props.windowId} />}
-      {props.open && catalog && (
+      {props.open && (
         <ModalPortal>
           <DialogBody
             {...props}
