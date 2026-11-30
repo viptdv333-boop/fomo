@@ -2586,7 +2586,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
         theme={composeTheme(cs, siteDark)}
         autoScale={autoScale}
         onAutoScale={(a) => engineRef.current?.setAutoScale(a)}
-        toggles={{ showVolume: prefs.showVolume, showGrid: prefs.showGrid, showWatermark: prefs.showWatermark }}
+        toggles={{ showVolume: prefs.showVolume, showGrid: prefs.showGrid, showWatermark: prefs.showWatermark, denseCandles: prefs.denseCandles }}
         onToggle={(k, v) => update({ [k]: v } as Partial<Prefs>)}
         initialTab={csTab}
       />

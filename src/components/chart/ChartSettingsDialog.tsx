@@ -13,7 +13,7 @@ import type { ChartTheme, PriceSource, ScaleMode } from "@/lib/chart/types";
 import type { ChartSettingsApi } from "./useChartSettings";
 
 export type SettingsTab = "symbol" | "status" | "scales" | "canvas";
-export type SettingsToggleKey = "showVolume" | "showGrid" | "showWatermark";
+export type SettingsToggleKey = "showVolume" | "showGrid" | "showWatermark" | "denseCandles";
 
 interface Props {
   open: boolean;
@@ -181,6 +181,9 @@ export default function ChartSettingsDialog({ open, onClose, api, theme, autoSca
   const symbolTab = (
     <>
       <Section>{t("cs.sec.candles")}</Section>
+      <Row label={t("chart.denseCandles")} hint={t("chart.denseCandles.tip")}>
+        <Toggle checked={toggles.denseCandles} onChange={(v) => onToggle("denseCandles", v)} label={t("chart.denseCandles")} sm />
+      </Row>
       <Check checked={cs.byPrevClose} onChange={(v) => setCandle("byPrevClose", v)} label={t("cs.byPrevClose")} />
       <Check checked={cs.bodyOn} onChange={(v) => setCandle("bodyOn", v)} label={t("cs.body")}>
         {sw(eff(cs.upBody, theme.up), (c) => setCandle("upBody", c), false)}
