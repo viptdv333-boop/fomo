@@ -4,6 +4,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import {parseQuoteRequests,quoteRequestBatches,LIST_QUOTE_POLL_MS} from "../src/lib/quote-requests";
 import {publishLiveQuote,subscribeLiveQuotes,liveQuoteKey,currentLiveQuote,withLiveQuote,listQuoteTime,newerListQuote,sameListQuote,type ListQuote} from "../src/lib/chart/live-quotes";
+import {delayedNow} from "../src/lib/chart/algopack/delayed";
 
 assert.deepEqual(parseQuoteRequests("yahoo:NG=F,yahoo:GC=F,moex:PLD1!,moex:PDZ6,forex:EURUSD,yahoo:^GSPC"),[
   {source:"yahoo",ticker:"NG=F"},{source:"yahoo",ticker:"GC=F"},{source:"moex",ticker:"PLD1!"},{source:"moex",ticker:"PDZ6"},{source:"forex",ticker:"EURUSD"},{source:"yahoo",ticker:"^GSPC"},
@@ -20,11 +21,11 @@ function declaration(file:string,name:string):string {
   assert.ok(node,name);
   return ts.transpileModule(node.getText(ast).replace(/^export /,""),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
 }
-function chartTickProducer():string {
+function chartTickProducer(name="flush"):string {
   const source=readFileSync("src/components/chart/TradingChart.tsx","utf8"),ast=ts.createSourceFile("chart.tsx",source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
   let producer:ts.Expression|undefined;
   const visit=(n:ts.Node)=> {
-    if(ts.isVariableDeclaration(n) && n.name.getText(ast)==="flush" && n.initializer?.getText(ast).includes("publishLiveQuote")) producer=n.initializer;
+    if(ts.isVariableDeclaration(n) && n.name.getText(ast)===name && n.initializer?.getText(ast).includes("publishLiveQuote")) producer=n.initializer;
     ts.forEachChild(n,visit);
   };
   visit(ast);assert.ok(producer,"the accepted chart tick must be wired to the list");
@@ -53,6 +54,7 @@ async function main(){
   await flush();
   assert.equal(state["moex:PDZ6"].price,100,"MOEX is displayed while the other provider is still waiting");
   const tickAt=Date.now();
+  let historyDelayed=true,quoteDelayed=true;
   // Exercise the actual chart producer, including the continuous/exact-contract aliases.
   const chartContext=vm.createContext({
     frame:undefined,acc:{price:102,hi:102,lo:102,vol:1},stopped:false,
@@ -61,10 +63,28 @@ async function main(){
     gateQuote:()=>({accept:true,pending:0}),shiftRef:{current:{tzMs:0,offsetMs:0}},
     liveTarget:()=>({kind:"same",t:1}),mergeQuote:(_last:unknown,t:number,c:number)=>({t,c,h:c,l:c,v:0}),
     liveMemoRef:{current:null},remember:()=>null,tickAtRef:{current:0},
+    realtimeTailRef:{current:{key:"",at:0}},setCandlesDelayed:(v:boolean)=>{historyDelayed=v;},setQuoteDelayedMark:(v:boolean)=>{quoteDelayed=v;},
     liveTickers:new Set(["PLD1!","PDZ6"]),source:"moex",ticker:"PLD1!",iv:"15",
     publishLiveQuote,tabQuoteRef:{current:()=>{}},lastInd:0,refreshInd:()=>{},Date,
   });
   vm.runInContext(chartTickProducer(),chartContext);
+  assert.equal(historyDelayed,false,"a real-time trade clears a delayed history badge");
+  assert.equal(quoteDelayed,false,"a real-time trade clears a stale ISS quote badge");
+  const delayedBar=tickAt-16*60000,offset=3*3600000;
+  assert.equal(delayedNow("moex",true,delayedBar+offset,offset,"15",tickAt),true,"ISS alone remains honestly labelled delayed");
+  assert.equal(delayedNow("moex",true,delayedBar+offset,offset,"15",tickAt,tickAt-1000),false,"an old history refresh does not restore the badge over live trades");
+  assert.equal(delayedNow("moex",true,delayedBar+offset,offset,"15",tickAt,tickAt-30*60000),true,"newer delayed data after a real-time outage still shows the badge");
+  let staleBadgeWrites=0;
+  const stalePollContext=vm.createContext({
+    stopped:false,quoteBusy:false,engineRef:{current:{}},document:{hidden:false},dataKeyRef:{current:"PDZ6"},dataKey:"PDZ6",continuous:false,
+    tickAtRef:{current:0},refCloseRef:{current:0},source:"moex",ticker:"PLD1!",Date,
+    realtimeTailRef:{current:{key:"PDZ6",at:tickAt}},quoteMoment:(trade:number)=>trade,
+    fetch:async()=>({ok:true,json:async()=>({price:99,delayed:true,lagSec:900,tradeTime:new Date(tickAt-900000).toISOString()})}),
+    setQuoteDelayedMark:()=>{staleBadgeWrites++;},
+  });
+  await vm.runInContext(chartTickProducer("pollQuote"),stalePollContext);
+  assert.equal(staleBadgeWrites,0,"a rejected stale ISS response must not turn on the delayed badge");
+  assert.equal(stalePollContext.quoteBusy,false);
   assert.equal(state["moex:PDZ6"].price,102,"the accepted chart tick updates the list synchronously");
   assert.equal(state["moex:PDZ6"].change,7,"session change follows the same previous close");
   publishLiveQuote({source:"yahoo",ticker:"PDZ6",price:1,time:tickAt});

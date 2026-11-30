@@ -301,6 +301,8 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
   const sleepingBars = useRef<{ key: string; res: BarsResult; stored: number | null } | null>(null);
   /** the last quote drawn into the newest bar (the server's refresh of that bar keeps its price) */
   const liveMemoRef = useRef<LiveMemo | null>(null);
+  /** Actual real-time trade already drawn, scoped to this symbol / interval. */
+  const realtimeTailRef = useRef({ key: "", at: 0 });
   /** the live poll of the current chart: called when new bars were put on the chart, so the newest bar gets the live price at once */
   const livePokeRef = useRef<((key: string) => void) | null>(null);
   /** failed live loads in a row for the chart key (the pause before the next try grows) */
@@ -978,6 +980,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
       dataKeyRef.current = key;
       sleepingBars.current = { key: dataKeyRef.current, res, stored };
       liveMemoRef.current = null;
+      realtimeTailRef.current = { key, at: 0 };
       refreshInd();
       setEmpty(candles.length === 0);
       setEmptyWhy(candles.length === 0 && (continuous || source === "twelvedata" || source === "databento") ? err ?? null : null);
@@ -1172,6 +1175,10 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
         const q = await r.json();
         const price: unknown = q?.price;
         if (typeof price !== "number" || !Number.isFinite(price) || price <= 0 || stopped || dataKeyRef.current !== dataKey) return;
+        const now = Date.now();
+        const at = source === "moex" ? quoteMoment(Date.parse(q?.tradeTime ?? q?.time), now) : now;
+        // In-flight ISS / REST answers older than the drawn real-time trade cannot change its price or delayed badge.
+        if (realtimeTailRef.current.key === dataKey && at < realtimeTailRef.current.at) return;
         // the public ISS quote is 15 minutes behind: say so on every interval, not only where the bars themselves are known to be late
         setQuoteDelayedMark(source === "moex" && q?.delayed === true && quoteDelayed(q?.lagSec));
         // the newest bar as it is NOW: the bar refresh or the previous quote may have replaced it while this request was on its way
@@ -1184,9 +1191,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
         badQuoteRef.current = gate.pending;
         if (!gate.accept) return;
         const { tzMs, offsetMs: off } = shiftRef.current;
-        const now = Date.now();
         // a MOEX quote belongs to the bar of its last trade (the delayed feed: the delayed bar); the others are live
-        const at = source === "moex" ? quoteMoment(Date.parse(q?.tradeTime ?? q?.time), now) : now;
         const target = liveTarget({ interval: iv, source, now: at, tzMs, offsetMs: off, last });
         if (target.kind === "reload") {
           // an aggregated interval and a new day: the bars are anchored to the first candle of the day, which only the server knows. Load them again
@@ -1207,6 +1212,9 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
         liveMemoRef.current = remember(liveMemoRef.current, bar, price, now);
         refCloseRef.current = Number.isFinite(Number(q?.change)) ? price - Number(q.change) : -1;
         if (q?.delayed !== true) {
+          realtimeTailRef.current = { key: dataKey, at };
+          setCandlesDelayed(false);
+          setQuoteDelayedMark(false);
           publishLiveQuote({source,ticker,price,time:at});
           if (typeof q?.ticker === "string" && q.ticker !== ticker) publishLiveQuote({source,ticker:q.ticker,price,time:at});
         }
@@ -1225,7 +1233,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
       try {
         const { candles, delayed } = await fetchBars(source, ticker, iv, 3, undefined, adjusted);
         if (stopped || dataKeyRef.current !== dataKey) return;
-        if (delayed !== undefined) setCandlesDelayed(delayedNow(source, delayed, engine.getCandles().at(-1)?.t, shiftRef.current.offsetMs, iv));
+        if (delayed !== undefined) setCandlesDelayed(delayedNow(source, delayed, candles.at(-1)?.t, shiftRef.current.offsetMs, iv, Date.now(), realtimeTailRef.current.key === dataKey ? realtimeTailRef.current.at : 0));
         const plan = intervalPlan(iv, source);
         const now = Date.now();
         // the last few bars: the newest one is replaced, the one that closed a moment ago gets its final numbers; the newest keeps the live price
@@ -1297,6 +1305,9 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
       engine.upsertCandle(bar);
       liveMemoRef.current = remember(liveMemoRef.current, bar, a.price, now);
       tickAtRef.current = now;
+      realtimeTailRef.current = { key: dataKey, at: now };
+      setCandlesDelayed(false);
+      setQuoteDelayedMark(false);
       for(const liveTicker of liveTickers) publishLiveQuote({source,ticker:liveTicker,price:a.price,time:now});
       tabQuoteRef.current(a.price);
       // the indicators follow the newest bar a few times a second, not on every trade
