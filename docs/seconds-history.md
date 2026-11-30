@@ -1,4 +1,41 @@
-# Seconds history (local implementation; not deployed)
+# Seconds history
+
+## Primary ALGOPACK tape
+
+Authorized ALGOPACK access is the primary source of seconds. Socket.IO subscriptions
+read every current-session trade via the authenticated REST tape, using exact
+RECNO (FORTS) / TRADENO (shares) cursors and `next_trade=1`. Broker prices do not
+enter this recorder. Separate socket keys/rooms isolate the T-Invest fallback;
+the client periodically retries the primary provider after a fallback.
+
+Raw trades are kept under `.data/trades/<provider-key-hash/instrument>/<day>.jsonl`
+(or `TRADES_ARCHIVE_DIR`): cursor, trade number, UTC timestamp, price, quantity,
+buy/sell and off-market flag. A durable checkpoint records committed bytes and
+cursor. Restart replay ignores an uncommitted crash tail, rebuilds OHLCV and
+continues from the last committed ID. Late exchange prints rebuild old seconds
+from the journal, retaining their previous volume. Exact IDs remain strings.
+
+The OHLC archive has a separate provider/key namespace. A delayed or failed
+fallback cannot overwrite primary candles. The journal has no tick-count-sized
+RAM index; live OHLC keeps roughly one hour. Raw replay is streamed, with at most
+one exchange day's populated seconds folded in memory, and only two recorder
+jobs run concurrently. Directories are per application process; do not configure
+the two production processes to write the same archive directory.
+
+The existing DataShop API key is used only in Authorization headers. Subscription
+and private-key permissions match HTTP provider access. No broker key is required
+when authorized ALGOPACK access exists. Source labels identify ALGOPACK / T-Invest.
+
+MOEX documents REST market-data refreshes around ten seconds; polling delivers
+all trades in those batches, with seconds formed by exchange trade times. The
+latest fifteen seconds are not certified as final archive coverage. Current-day
+history backfills and live charts share the same recorder and cursor walk.
+Historical days not previously recorded still require an available historical
+tape; incomplete/repeated upstream pages are not treated as complete history.
+
+Checks: `scripts/check-algopack-seconds.ts` covers multi-page ingestion, 64-bit
+identities, all five OHLCV intervals, restart/crash replay, late prints, provider
+isolation, fallback, permissions and subscriber release.
 
 MOEX 1s / 5s / 10s / 15s / 30s use real trades. The one-hour `SecondBook`
 limit is now only the hot RAM window, not archive retention. No old archive

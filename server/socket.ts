@@ -3,6 +3,10 @@ import { Server as HTTPServer } from "http";
 import { PrismaClient } from "@prisma/client";
 import { priceStreamer } from "./price-streamer";
 import { moexSeconds } from "./moex-trades";
+import { algopackSeconds } from "./algopack-seconds";
+import { algopackPublicFlag } from "../src/lib/algopack";
+import { decryptKey } from "../src/lib/data/crypto";
+import { subscribeSeconds } from "./seconds-router";
 import { startAlertScheduler } from "./alert-scheduler";
 import { startSubscriptionExpiryNotices } from "./subscription-expiry";
 import { startSubscriptionSweep } from "./subscription-sweep";
@@ -15,6 +19,21 @@ import { toPlainText } from "../src/lib/notify-text";
 import { isTerminalSite, siteUrl } from "../src/lib/site-mode";
 
 const prisma = new PrismaClient();
+const secondsKeys = new Map<string, { at: number; ap: string; broker: boolean }>();
+async function secondsAccess(userId: string) {
+  const hit = secondsKeys.get(userId); if (hit && Date.now() - hit.at < 15000) return hit;
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+  const admin = user?.role === "ADMIN" || user?.role === "OWNER";
+  const ownOnly = process.env.MOEX_OWN_KEYS_ONLY === "1";
+  const connections = await prisma.dataConnection.findMany({ where: { userId, enabled: true, provider: { in: ["algopack", "tinvest"] } }, select: { provider: true, keyEnc: true } });
+  const ownAp = connections.find((r) => r.provider === "algopack");
+  let ap = admin || !ownOnly ? process.env.ALGOPACK_KEY || "" : "";
+  if (!admin && ownAp) ap = decryptKey(ownAp.keyEnc) || ap;
+  const value = { at: Date.now(), ap: admin || algopackPublicFlag() ? ap : "", broker: admin || !ownOnly || connections.some((r) => r.provider === "tinvest" && !!decryptKey(r.keyEnc)) };
+  secondsKeys.set(userId, value);
+  if (secondsKeys.size > 2000) secondsKeys.delete(secondsKeys.keys().next().value!);
+  return value;
+}
 
 /**
  * Live MOEX data over the socket (second candles) goes to every signed-in user, as before. MOEX_OWN_KEYS_ONLY=1 limits it to people who
@@ -59,6 +78,7 @@ export function initSocket(httpServer: HTTPServer) {
   // Store globally
   globalForIO.io = io;
   moexSeconds.attach(io);
+  algopackSeconds.attach(io);
 
   io.use(async (socket, next) => {
     const userId = socket.handshake.auth.userId;
@@ -122,8 +142,8 @@ export function initSocket(httpServer: HTTPServer) {
       if (secCalls.length >= 10) return ack({ ok: false, reason: "limit" });
       secCalls.push(now);
       try {
-        if (!(await moexEntitled(uid))) return ack({ ok: false, reason: "token" });
-        ack(await moexSeconds.subscribe(socket, payload?.ticker));
+        const access = await secondsAccess(uid);
+        ack(await subscribeSeconds(socket, payload?.ticker, access, algopackSeconds, moexSeconds));
       } catch (e) {
         console.warn("[moex-seconds] subscribe failed:", (e as Error)?.name ?? "error");
         ack({ ok: false, reason: "error" });
@@ -132,6 +152,7 @@ export function initSocket(httpServer: HTTPServer) {
 
     socket.on("seconds_unsubscribe", (payload: { key?: unknown } | undefined) => {
       moexSeconds.unsubscribe(socket, payload?.key);
+      algopackSeconds.unsubscribe(socket, payload?.key);
     });
 
     // Watchlists share the trade stream but do not download an hour of history per row.
@@ -262,6 +283,7 @@ export function initSocket(httpServer: HTTPServer) {
     socket.on("disconnect", () => {
       console.log(`User disconnected: ${socket.data.displayName}`);
       moexSeconds.dropSocket(socket.id);
+      algopackSeconds.dropSocket(socket.id);
       // Cleanup price subscriptions
       if (subscribedTickers.size > 0) {
         priceStreamer.unsubscribe(socket.id, [...subscribedTickers]);

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getViewer, PRIVATE_HEADERS } from "@/lib/algopack-access";
+import { getViewer, getAlgopackAccess, PRIVATE_HEADERS } from "@/lib/algopack-access";
 import { moexSecondsOn } from "@/lib/moex-seconds";
 import { tinkoffToken } from "@/lib/data/moex-keys";
 import { withMoexKeys } from "@/lib/data/moex-access";
@@ -21,8 +21,9 @@ export async function GET() {
 async function handle() {
   const headers = { ...PRIVATE_HEADERS };
   if (!moexSecondsOn()) return NextResponse.json({ enabled: false, reason: "off" }, { headers });
-  if (!tinkoffToken()) return NextResponse.json({ enabled: false, reason: "token" }, { headers });
   const v = await getViewer();
   if (!v.signedIn) return NextResponse.json({ enabled: false, reason: "guest" }, { headers });
-  return NextResponse.json({ enabled: true }, { headers });
+  const ap = (await getAlgopackAccess()).allowed;
+  if (!ap && !tinkoffToken()) return NextResponse.json({ enabled: false, reason: "token" }, { headers });
+  return NextResponse.json({ enabled: true, source: ap ? "algopack" : "tinkoff" }, { headers });
 }

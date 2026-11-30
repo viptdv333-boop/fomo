@@ -36,6 +36,9 @@ export const MOEX_STREAM_TICKER = /^(?:[A-Za-z0-9_.-]{1,24}|[A-Za-z]{1,8}[12]!)$
 
 export interface SecSnapshot {
   ok: true;
+  source?: "algopack" | "tinkoff";
+  fallback?: boolean;
+  instrumentKey?: string;
   /** room / instrument key ("SBER_TQBR") */
   key: string;
   /** server clock, UTC ms */

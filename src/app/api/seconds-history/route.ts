@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getViewer, PRIVATE_HEADERS, ipOf, overLimit } from "@/lib/algopack-access";
+import { getViewer, getAlgopackAccess, PRIVATE_HEADERS, ipOf, overLimit } from "@/lib/algopack-access";
 import { withMoexKeys } from "@/lib/data/moex-access";
-import { tinkoffToken } from "@/lib/data/moex-keys";
+import { tinkoffToken, algopackKey } from "@/lib/data/moex-keys";
 import { resolveMoex } from "@/lib/moex-resolve";
 import { MOEX_STREAM_TICKER, moexSecondsOn, MSK_MS } from "@/lib/moex-seconds";
 import { secondsIntervalMs, SECOND_INTERVALS } from "@/lib/chart/timeframes";
@@ -15,7 +15,9 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) { return withMoexKeys(() => handle(req)); }
 async function handle(req: NextRequest) {
   const headers = PRIVATE_HEADERS;
-  if (!moexSecondsOn() || !tinkoffToken() || !(await getViewer()).signedIn) return NextResponse.json({ error: "forbidden" }, { status: 403, headers });
+  if (!moexSecondsOn() || !(await getViewer()).signedIn) return NextResponse.json({ error: "forbidden" }, { status: 403, headers });
+  const secret = (await getAlgopackAccess()).allowed ? algopackKey() : undefined;
+  if (!secret && !tinkoffToken()) return NextResponse.json({ error: "forbidden" }, { status: 403, headers });
   if (overLimit(`seconds-history:${ipOf(req)}`, 120, 60000)) return NextResponse.json({ error: "limit" }, { status: 429, headers });
   const p = req.nextUrl.searchParams, ticker = p.get("ticker") || "", iv = p.get("interval") || "";
   const to = p.has("to") ? Number(p.get("to")) : Date.now() + MSK_MS;
@@ -39,12 +41,12 @@ async function handle(req: NextRequest) {
         continue;
       }
       const exact = segment ? { ...sec, secid: segment.contract.secid } : sec;
-      const key = archiveKey(exact), bound = Math.min(to, dayStart(day) + 86400000 + MSK_MS - 1);
+      const key = archiveKey(exact, secret), bound = Math.min(to, dayStart(day) + 86400000 + MSK_MS - 1);
       let rows = (await secondsArchive.page(key, secondsIntervalMs(iv), bound, limit - candles.length)).filter((b) => exchangeDay(b.t - MSK_MS) === day);
       // Full prior pages need no upstream call. A sparse / missing day is backfilled, never replaced with flat candles.
       if (rows.length < limit - candles.length) {
         const period = secondsIntervalMs(iv);
-        state = await ensureSecondsDay(exact, day, (Math.floor((bound - MSK_MS) / period) + 1) * period);
+        state = await ensureSecondsDay(exact, day, (Math.floor((bound - MSK_MS) / period) + 1) * period, secret);
         if (state === "ready") rows = (await secondsArchive.page(key, secondsIntervalMs(iv), bound, limit - candles.length)).filter((b) => exchangeDay(b.t - MSK_MS) === day);
       }
       let shift = 0;

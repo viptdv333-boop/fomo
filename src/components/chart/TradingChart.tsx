@@ -344,6 +344,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
   const online = useOnline();
   /** live seconds: the state of the trade stream (null on every other interval) */
   const [secState, setSecState] = useState<StreamState | null>(null);
+  const [secSource, setSecSource] = useState<"algopack" | "tinkoff" | null>(null);
   /** live seconds: the first trade has opened a bar */
   const [secBars, setSecBars] = useState(false);
   /** MOEX seconds: what to tell instead of / next to the bars (i18n key): loading, no trades in the last hour, the server's refusal */
@@ -1450,6 +1451,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
     const periodMs = secondsIntervalMs(iv);
     const dataKey = `${source}|${ticker}|${iv}|${adjusted}|${continuous ? chainDay : ""}`;
     const agg = new SecondsAgg(periodMs, secondsBasis(source).offsetMs);
+    setSecSource(null);
     const archiveAbort = new AbortController();
     let archiveLoading = false;
     let stopped = false;
@@ -1501,6 +1503,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
     const feed = new MoexSecondsFeed(ticker, sessionUserId, {
       onSnapshot: (snap) =>
         whenReady((engine) => {
+          setSecSource(snap.source ?? "tinkoff");
           agg.setSince(snap.since);
           const bars = agg.apply(snap.bars);
           const cs = engine.getCandles();
@@ -1537,6 +1540,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
           refreshSoon();
         }),
       onState: setSecState,
+      onQuote: (quote) => { publishLiveQuote({ source: "moex", ticker, price: quote.price, time: quote.time }); },
       onRefused: (reason: SecReason) => {
         if (stopped) return;
         // switched off / not for this viewer: the group goes away and the chart returns to one minute
@@ -2566,8 +2570,9 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
             )}
             {isSecondsInterval(prefs.interval) && secondsSupported(source) && !loading && (
               <>
-                <div className={`absolute ${appPage ? "bottom-8" : "top-7"} left-1/2 -translate-x-1/2 z-10 pointer-events-none rounded bg-[var(--tv3-fill2)] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-[var(--tv3-muted)] whitespace-nowrap`} data-seconds-note>
+                <div className={`absolute ${appPage ? "bottom-8" : "top-7"} left-1/2 -translate-x-1/2 z-10 pointer-events-none rounded bg-[var(--tv3-fill2)] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-[var(--tv3-muted)] whitespace-nowrap`} data-seconds-note data-seconds-source={source === "moex" ? secSource ?? undefined : undefined}>
                   {t(source === "moex" ? "chart.sec.noteMoex" : "chart.sec.note")}
+                  {source === "moex" && secSource ? ` · ${secSource === "algopack" ? "ALGOPACK" : "T-Invest"}` : ""}
                   {secState === "error" ? ` · ${t("chart.sec.offline")}` : secState === "connecting" ? ` · ${t("chart.sec.connecting")}` : ""}
                   {secBars && secMsg ? ` · ${t(secMsg)}` : ""}
                 </div>

@@ -6,10 +6,11 @@ import { ruCaFetch } from "./algopack-tls";
 import { secondsArchive, exchangeDay, dayStart } from "./seconds-archive";
 import { type SecWire } from "./moex-seconds";
 import type { MoexSecurity } from "./moex-resolve";
+import { algopackArchiveKey, getAlgopackRecorder } from "./algopack-recorder";
 
 type Block = { columns: string[]; data: unknown[][] };
 export type TapeFetch = (url: string) => Promise<{ trades: Block }>;
-export const archiveKey = (s: Pick<MoexSecurity, "secid" | "classCode">) => `moex_${s.secid}_${s.classCode}`;
+export const archiveKey = (s: Pick<MoexSecurity, "secid" | "classCode">, secret?: string) => secret ? algopackArchiveKey(s, secret) : `moex_${s.secid}_${s.classCode}`;
 
 /** Keep exchange int64 identities exact; Number-rounded FORTS IDs can collapse distinct trades. */
 export function parseTapeJson(text: string): { trades: Block } {
@@ -88,9 +89,9 @@ const g = globalThis as unknown as { __secondsBackfills?: Map<string, { task: Pr
 const jobs = (g.__secondsBackfills ??= new Map());
 
 /** A bounded shared job per contract/day. Caller can poll without holding an HTTP request for minutes. */
-export async function ensureSecondsDay(sec: MoexSecurity, day: string, until = Infinity): Promise<"ready" | "loading" | "unavailable"> {
-  const key = archiveKey(sec), begin = dayStart(day);
-  const end = Math.min(begin + 86400000, until, Math.floor((Date.now() - 16 * 60000) / 1000) * 1000);
+export async function ensureSecondsDay(sec: MoexSecurity, day: string, until = Infinity, secret?: string): Promise<"ready" | "loading" | "unavailable"> {
+  const key = archiveKey(sec, secret), begin = dayStart(day);
+  const end = Math.min(begin + 86400000, until, Math.floor((Date.now() - (secret ? 15000 : 16 * 60000)) / 1000) * 1000);
   if (end <= begin) return "ready";
   if (await secondsArchive.covers(key, begin, end)) return "ready";
   const jobKey = `${key}|${day}`, hit = jobs.get(jobKey);
@@ -103,6 +104,11 @@ export async function ensureSecondsDay(sec: MoexSecurity, day: string, until = I
   const job = { task: Promise.resolve(), at: Date.now(), error: undefined as string | undefined };
   jobs.set(jobKey, job);
   job.task = (async () => {
+    if (secret) {
+      await getAlgopackRecorder(sec, secret, day).sync();
+      if (!(await secondsArchive.covers(key, begin, end))) throw new Error("Archived session is not complete for this range");
+      return;
+    }
     const fetchTape: TapeFetch = async (url) => {
       const r = await ruCaFetch(url, { cache: "no-store", signal: AbortSignal.timeout(20000) });
       if (!r.ok) throw new Error(`ISS history HTTP ${r.status}`);

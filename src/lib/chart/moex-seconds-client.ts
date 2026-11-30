@@ -66,7 +66,10 @@ export class MoexSecondsFeed {
     if (u && u.key === this.key && Array.isArray(u.bars)) this.h.onBars(u.bars);
   };
   private readonly onSrvState = (u: { key?: string; state?: SecState }) => {
-    if (u && u.key === this.key && u.state) this.h.onState(u.state);
+    if (u && u.key === this.key && u.state) {
+      this.h.onState(u.state);
+      if (u.state === "error" && !this.timer) this.timer = setTimeout(() => this.subscribe(), 8000);
+    }
   };
   private readonly onQuote = (q: MoexQuoteTick) => {
     if (!this.stopped && q?.key === this.key) this.h.onQuote?.(q);
@@ -99,6 +102,7 @@ export class MoexSecondsFeed {
   stop() {
     this.stopped = true;
     clearTimeout(this.timer);
+    this.timer = undefined;
     const s = this.socket;
     s.off("seconds_bars", this.onUpdate);
     s.off("seconds_state", this.onSrvState);
@@ -112,6 +116,7 @@ export class MoexSecondsFeed {
   private subscribe() {
     if (this.stopped) return;
     clearTimeout(this.timer);
+    this.timer = undefined;
     const my = ++this.seq;
     this.h.onState("connecting");
     this.socket.timeout(50_000).emit("seconds_subscribe", { ticker: this.ticker }, (err: unknown, res?: SecSnapshot | { ok: false; reason: SecReason }) => {
@@ -121,6 +126,7 @@ export class MoexSecondsFeed {
         this.key = res.key;
         this.h.onSnapshot(res);
         this.h.onState(res.state);
+        if (res.fallback) this.timer = setTimeout(() => this.subscribe(), 30000);
         return;
       }
       this.again(res.reason);
