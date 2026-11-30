@@ -3,7 +3,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { createNotification } from "@/lib/notifications";
 import { imageUrlsFromAttachments, toPlainText } from "@/lib/notify-text";
-import { claimClientRequest } from "@/lib/client-request";
+import { claimClientRequest, parseClientId } from "@/lib/client-request";
 
 const globalForIO = globalThis as unknown as { io: any };
 
@@ -71,6 +71,13 @@ export async function GET(
   const hasMore = messages.length > limit;
   if (hasMore) messages.pop();
 
+  const ownIds = messages.filter(m => m.senderId === userId).map(m => m.id);
+  const requests = ownIds.length ? await prisma.clientRequest.findMany({
+    where: { userId, kind: "dm_message", resourceId: { in: ownIds } },
+    select: { resourceId: true, clientId: true },
+  }) : [];
+  const clientIds = new Map(requests.map(r => [r.resourceId, r.clientId]));
+
   // Update lastReadAt. ?peek=1 (the background warm-up of the offline mode) only looks ahead: it must not mark the conversation as read.
   if (searchParams.get("peek") !== "1") {
     await prisma.directConversationParticipant.update({
@@ -82,7 +89,7 @@ export async function GET(
   }
 
   return NextResponse.json({
-    messages: messages.reverse(),
+    messages: messages.reverse().map(m => ({ ...m, ...(clientIds.has(m.id) ? { clientId: clientIds.get(m.id) } : {}) })),
     hasMore,
     nextCursor: hasMore ? messages[0]?.id : null,
     // where the reader stopped BEFORE this request marked the conversation read (the app's «Новые сообщения» divider)
@@ -114,7 +121,8 @@ export async function POST(
     return NextResponse.json({ error: "Not a participant" }, { status: 403 });
   }
 
-  const { text, replyToId, fileUrl, fileName, fileType, clientId } = await request.json();
+  const { text, replyToId, fileUrl, fileName, fileType, clientId: rawClientId } = await request.json();
+  const clientId = parseClientId(rawClientId);
   if ((!text || typeof text !== "string" || text.trim().length === 0) && !fileUrl) {
     return NextResponse.json({ error: "Text or file required" }, { status: 400 });
   }
@@ -185,9 +193,10 @@ export async function POST(
   });
 
   // Emit via Socket.IO to conversation room
+  const outgoing = { ...message, ...(clientId ? { clientId } : {}) };
   const io = globalForIO.io;
   if (io) {
-    io.to(`conv_${conversationId}`).emit("new_dm", message);
+    io.to(`conv_${conversationId}`).emit("new_dm", outgoing);
   }
 
   // Notify other participants about new message
@@ -224,5 +233,5 @@ export async function POST(
     }
   });
 
-  return NextResponse.json(message, { status: 201 });
+  return NextResponse.json(outgoing, { status: 201 });
 }

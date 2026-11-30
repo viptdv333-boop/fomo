@@ -16,6 +16,7 @@ export function pendingToView(it: OutboxItem): ViewMsg {
   const p = (it.preview || {}) as MessagePreview;
   return {
     id: "pending:" + it.clientId,
+    clientId: it.clientId,
     createdAt: new Date(it.createdAt).toISOString(),
     mine: true,
     who: null,

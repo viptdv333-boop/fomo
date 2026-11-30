@@ -33,7 +33,7 @@ async def main():
    page=await ctx.new_page();errors=[];page.on('pageerror',lambda e:(errors.append(str(e)),print('PAGE_ERROR',str(e),flush=True)))
    await page.goto(BASE+'/messages?conversation=fixture-conv&appui='+('1' if mobile else '0'),wait_until='domcontentloaded')
    if await page.get_by_role('button',name='Понятно',exact=True).count():await page.get_by_role('button',name='Понятно',exact=True).click()
-   editor=page.get_by_role('textbox').last;await editor.wait_for(timeout=60000)
+   editor=page.locator('[contenteditable="true"][role="textbox"]').last;await editor.wait_for(timeout=60000)
    await editor.fill('Instant optimistic DM fixture')
    await page.wait_for_timeout(100)
    assert not errors,errors

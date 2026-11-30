@@ -13,6 +13,7 @@ import { useMessageScroll } from "@/components/chat/useMessageScroll";
 /** A message of either kind (болталка room or personal conversation) in the shape the bubbles draw. */
 export interface ViewMsg {
   id: string;
+  clientId?: string;
   createdAt: string;
   mine: boolean;
   /** name printed above the text (the design prints it for the others in a room; not in a dialog) */
