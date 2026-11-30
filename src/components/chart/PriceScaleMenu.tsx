@@ -16,6 +16,10 @@ interface Props {
   autoScale: boolean;
   onAuto: (auto: boolean) => void;
   onSettings: () => void;
+  denseCandles?: boolean;
+  onDenseCandles?: () => void;
+  backAdjust?: boolean;
+  onBackAdjust?: () => void;
 }
 
 function Item({ checked, radio, onClick, children }: { checked?: boolean; radio?: boolean; onClick: () => void; children: ReactNode }) {
@@ -45,7 +49,7 @@ function Submenu({ title, open, onClick, children }: { title: string; open: bool
 const Sep = () => <div className="my-1 h-px bg-[var(--tv3-hair)]" />;
 
 /** TradingView-style context menu opened from the control under the price scale. */
-export default function PriceScaleMenu({ pos, paneId, onClose, api, autoScale, onAuto, onSettings }: Props) {
+export default function PriceScaleMenu({ pos, paneId, onClose, api, autoScale, onAuto, onSettings, denseCandles, onDenseCandles, backAdjust, onBackAdjust }: Props) {
   const { t } = useT();
   const ref = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
@@ -103,6 +107,8 @@ export default function PriceScaleMenu({ pos, paneId, onClose, api, autoScale, o
             {t(`cs.mode.${m}`)}
           </Item>
         ))}
+        {isMainPane && onDenseCandles && <Item checked={!!denseCandles} onClick={() => { onDenseCandles(); onClose(); }}>{t("chart.denseCandles")}</Item>}
+        {isMainPane && onBackAdjust && <Item checked={!!backAdjust} onClick={() => { onBackAdjust(); onClose(); }}><span title={t("chart.backAdjust")}>B-ADJ</span></Item>}
         <Sep />
         <Item onClick={() => { setScale("side", sc.side === "right" ? "left" : "right"); onClose(); }}>
           {sc.side === "right" ? t("cs.moveLeft") : t("cs.moveRight")}

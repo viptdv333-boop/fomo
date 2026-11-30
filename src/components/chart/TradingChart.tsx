@@ -50,6 +50,7 @@ import ReplayControls, { useReplay } from "@/components/chart/ReplayControls";
 import ChartContextMenu, { type ChartMenuState } from "@/components/chart/ChartContextMenu";
 import ChartSettingsDialog, { type SettingsTab } from "@/components/chart/ChartSettingsDialog";
 import PriceScaleMenu from "@/components/chart/PriceScaleMenu";
+import ScaleSettingsButton from "@/components/chart/ScaleSettingsButton";
 import ShortcutsDialog from "@/components/chart/ShortcutsDialog";
 import CompareLegend, { type CompareItem } from "@/components/chart/CompareLegend";
 import { useChartSettings } from "@/components/chart/useChartSettings";
@@ -621,7 +622,14 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
 
     setSiteDark(dark);
     engine.onBaselineChange = (pct) => csRef.current.update((x) => ({ ...x, baselinePercent: Math.round(pct) }));
-    engine.onPriceAxisMenu = ({ clientX, clientY, paneId }) => setScaleMenu({ x: clientX, y: clientY, paneId });
+    engine.onPriceAxisMenu = ({ clientX, clientY, paneId, touch }) => {
+      if (!touch) { setScaleMenu({ x: clientX, y: clientY, paneId }); return; }
+      const y = (clientY - hostRef.current!.getBoundingClientRect().top) / appDisplayScale();
+      const price = paneId === "main" ? engine.yToPrice("main", y) : NaN;
+      setMenu({ clientX, clientY, local: null, drawingId: null,
+        price: Number.isFinite(price) ? price : null,
+        priceText: Number.isFinite(price) ? formatPrice(price, engine.getPrecision(), engine.opts.locale) : "", time: null });
+    };
     setEngineReady(true);
     onEngineRef.current?.(engine);
 
@@ -1665,6 +1673,8 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
     const host = hostRef.current;
     if (!host) return;
     let lastOpen = 0;
+    let lastPointerType = "mouse";
+    const onPointer = (e: PointerEvent) => { lastPointerType = e.pointerType || "mouse"; };
     const open = (clientX: number, clientY: number, forcedId?: string | null, pointerType = "mouse") => {
       const engine = engineRef.current;
       if (!engine) return;
@@ -1692,18 +1702,22 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
     };
     const onCtx = (e: MouseEvent) => {
       e.preventDefault();
+      if ((e as PointerEvent).pointerType === "touch" || lastPointerType === "touch") return;
       // a touch long press fires both the controller callback and this event: keep the first
       if (Date.now() - lastOpen < 900) return;
       open(e.clientX, e.clientY, undefined, (e as PointerEvent).pointerType || "mouse");
     };
     host.addEventListener("contextmenu", onCtx);
+    host.addEventListener("pointerdown", onPointer, true);
     drawings.setContextMenuHandler(({ x, y, id }) => {
+      if (lastPointerType === "touch") return;
       const r = host.getBoundingClientRect();
       const scale = appDisplayScale();
       open(r.left + ((engineRef.current?.getPlotOffsetX() ?? 0) + x) * scale, r.top + y * scale, id);
     });
     return () => {
       host.removeEventListener("contextmenu", onCtx);
+      host.removeEventListener("pointerdown", onPointer, true);
       drawings.setContextMenuHandler(null);
     };
   }, [drawings]);
@@ -2416,37 +2430,11 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
             {hasSelection && <DrawingStyleBar controller={drawings} onCreateAlert={openAlertFromDrawing} />}
             {!isTransformedType(prefs.chartType) && <IndicatorLegend controller={indicators} getEngine={getEngine} hostRef={hostRef} ready={engineReady} onAlert={(uid) => setIndAlertUi({ uid, editId: null })} trailing={compareItems.length > 0 ? compareLegend(true) : undefined} />}
             {isTransformedType(prefs.chartType) && compareLegend(false)}
-            <div className={`absolute bottom-0 z-30 flex items-center gap-1 ${cs.scale.side === "right" ? "right-0" : "left-0 flex-row-reverse"}`}>
-            {continuous && (appPage || (appFull && !wideApp)) && (
-              <button type="button" data-back-adjust aria-pressed={adjusted}
-                title={t("chart.backAdjust")}
-                onClick={() => update({ backAdjust: !prefs.backAdjust })}
-                className={`h-7 px-2 rounded-md border text-[11px] font-semibold cursor-pointer ${adjusted ? "bg-[var(--tv3-accent)] text-white border-transparent" : "bg-[var(--tv3-card)] text-[var(--tv3-text)] border-[var(--tv3-hair)]"}`}>
-                B-ADJ
-              </button>
-            )}
-            {!appPage && !(appFull && !wideApp) && (
-              <div className="flex w-16 shrink-0 justify-center">
-                <button
-                  type="button"
-                  data-price-scale-settings
-                  title={t("cs.scaleMenuTitle")}
-                  aria-label={t("cs.scaleMenuTitle")}
-                  aria-haspopup="menu"
-                  onClick={(e) => {
-                    const r = e.currentTarget.getBoundingClientRect();
-                    setScaleMenu({ x: r.right, y: r.top, paneId: "main", anchor: true });
-                  }}
-                  className="flex h-8 w-8 items-center justify-center border-0 bg-transparent text-[#338bd0] hover:text-[#176eb6] cursor-pointer"
-                >
-                  <svg viewBox="0 0 32 32" className="h-8 w-8 drop-shadow-[0_2px_3px_rgba(51,139,208,0.35)]" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M14 7H6a2 2 0 0 0-2 2v12h24v-8M2 24h28a2 2 0 0 1-2 3H4a2 2 0 0 1-2-3Z" />
-                    <path d="M23 3a6 6 0 0 0-5.3 8.8L13 16.5a2 2 0 0 0 2.8 2.8l4.7-4.7A6 6 0 0 0 28 7l-3.6 3.2-2.9-.7-.7-2.9L24 3.1A6 6 0 0 0 23 3Z" />
-                  </svg>
-                </button>
+            {(appPage || (appFull && !wideApp) || !isDesktop) && (
+              <div className={`absolute bottom-0 z-50 flex w-16 justify-center ${cs.scale.side === "right" ? "right-0" : "left-0"}`}>
+                <ScaleSettingsButton onOpen={(p) => setScaleMenu({ ...p, paneId: "main", anchor: true })} />
               </div>
             )}
-            </div>
             {false && cs.navButtons !== "never" && !(appFull && !wideApp) && (
               <div
                 className={`tv3-pop absolute bottom-2.5 z-10 flex items-center overflow-hidden rounded-xl shadow-[0_2px_12px_rgba(0,0,0,.14)] transition-opacity ${
@@ -2505,6 +2493,9 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
             onLog={() => setScaleMode(scaleModeNow === "log" ? "regular" : "log")}
             backAdjust={adjusted}
             onBackAdjust={continuous ? () => update({ backAdjust: !prefs.backAdjust }) : undefined}
+            denseCandles={prefs.denseCandles}
+            onDenseCandles={() => update({ denseCandles: !prefs.denseCandles })}
+            onScaleSettings={(p) => setScaleMenu({ ...p, paneId: "main", anchor: true })}
             onRange={applyRange}
             rangeBusy={rangeBusy || replayActive}
             scaleMode={scaleModeNow}
@@ -2598,6 +2589,10 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
         autoScale={autoScale}
         onAuto={(a) => engineRef.current?.setAutoScale(a)}
         onSettings={() => openSettings("scales")}
+        denseCandles={prefs.denseCandles}
+        onDenseCandles={() => update({ denseCandles: !prefs.denseCandles })}
+        backAdjust={adjusted}
+        onBackAdjust={continuous ? () => update({ backAdjust: !prefs.backAdjust }) : undefined}
       />
       <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       {!embedded && <CalendarRemindersHost />}

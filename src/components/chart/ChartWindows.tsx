@@ -280,7 +280,7 @@ export function WindowFrame({ id, controller, rect, size, z, maximized = false, 
         </div>
       ) : null}
       {children}
-      {rect && !maximized && !locked ? (
+      {rect && !maximized && !locked && !(id === MAIN_ID && isPhoneArea(size.w)) ? (
         <>
           {HANDLES.map(([mode, cls]) => (
             <div key={mode} className={`absolute z-40 touch-none ${cls}`} onPointerDown={(e) => startDrag(e, mode)} />

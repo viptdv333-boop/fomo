@@ -239,7 +239,8 @@ export class ChartEngine {
   /** Layout of the last footprint frame (cell step, level of detail), used by the crosshair tooltip. */
   private fpFrame: FootprintFrame = NO_FRAME;
   /** Right click on a price scale (client coordinates); when set the browser menu is suppressed there. */
-  onPriceAxisMenu: ((info: { clientX: number; clientY: number; paneId: string }) => void) | null = null;
+  onPriceAxisMenu: ((info: { clientX: number; clientY: number; paneId: string; touch?: boolean }) => void) | null = null;
+  private lastPointerType = "mouse";
   /** Runs `fn` with `ctx.lineWidth` clamped to the user's thickest-line setting (the volume profile, the swings, anything that sets its own widths). */
   private withLineCap(ctx: CanvasRenderingContext2D, fn: () => void) {
     const cap = this.opts.maxLineWidth;
@@ -3192,6 +3193,12 @@ export class ChartEngine {
   /* ───────────── interaction ───────────── */
 
   private onContextMenu = (e: MouseEvent) => {
+    // Touch inspection belongs to the crosshair. The axis has its own long-press timer.
+    if ((e as PointerEvent).pointerType === "touch" || this.lastPointerType === "touch") {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     if (!this.onPriceAxisMenu) return;
     const { x, y } = this.local(e);
     const { region, pane } = this.regionAt(x, y);
@@ -3268,6 +3275,7 @@ export class ChartEngine {
   }
 
   private onPointerDown = (e: PointerEvent) => {
+    this.lastPointerType = e.pointerType || "mouse";
     this.over.setPointerCapture(e.pointerId);
     const { x, y } = this.local(e);
     this.pointers.set(e.pointerId, { x, y });
@@ -3317,9 +3325,13 @@ export class ChartEngine {
       if (this.longPress) clearTimeout(this.longPress);
       this.longPress = setTimeout(() => {
         if (this.drag && !this.drag.moved) {
-          this.touchCrosshair = true;
           this.drag = null;
-          this.setHover(x, y, pane);
+          if (region === "priceAxis") {
+            this.onPriceAxisMenu?.({ clientX: e.clientX, clientY: e.clientY, paneId: pane?.id ?? "main", touch: true });
+          } else if (region === "plot") {
+            this.touchCrosshair = true;
+            this.setHover(x, y, pane);
+          }
         }
       }, 380);
     }

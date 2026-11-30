@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import MenuPopover from "./MenuPopover";
+import ScaleSettingsButton from "./ScaleSettingsButton";
 import { CS_ICONS } from "./icons-cs";
 import { tzLabel } from "./tz";
 import { TIME_ZONES } from "@/lib/chart/settings";
@@ -21,6 +22,9 @@ interface Props {
   onLog: () => void;
   backAdjust?: boolean;
   onBackAdjust?: () => void;
+  denseCandles?: boolean;
+  onDenseCandles?: () => void;
+  onScaleSettings?: (anchor: { x: number; y: number }) => void;
   onRange: (r: RangeId) => void;
   rangeBusy: boolean;
   /* optional: time zone, go to date and the % scale toggle */
@@ -110,12 +114,12 @@ function GoToDate({ btn, onGo, signal }: { btn: string; onGo: (d: string) => voi
   );
 }
 
-export default function BottomBar({ source, autoScale, logScale, onAuto, onLog, backAdjust, onBackAdjust, onRange, rangeBusy, scaleMode, onScaleMode, tz, zone, onTz, onGoToDate, gotoSignal }: Props) {
+export default function BottomBar({ source, autoScale, logScale, onAuto, onLog, backAdjust, onBackAdjust, denseCandles, onDenseCandles, onScaleSettings, onRange, rangeBusy, scaleMode, onScaleMode, tz, zone, onTz, onGoToDate, gotoSignal }: Props) {
   const { t, locale } = useT();
   const clock = useExchangeClock(source, zone);
 
   // design v3: grey pills (segmented ranges + tiny buttons), the active toggle is tinted green
-  const btn = "tv3-press px-3 py-1 rounded-[9px] text-[13px] font-medium shrink-0 cursor-pointer text-[var(--tv3-text)] bg-[var(--tv3-fill2)] hover:brightness-95 dark:hover:brightness-110";
+  const btn = "tv3-press inline-flex h-6 items-center px-3 rounded-[9px] text-[13px] font-medium shrink-0 cursor-pointer text-[var(--tv3-text)] bg-[var(--tv3-fill2)] hover:brightness-95 dark:hover:brightness-110";
   const seg = "tv3-press px-2.5 py-1 rounded-[9px] text-[13px] font-medium shrink-0 cursor-pointer text-[var(--tv3-text)] hover:bg-[var(--tv3-card)] hover:shadow-[0_1px_3px_rgba(0,0,0,.18)]";
   const on = "!bg-[var(--tv3-accent-soft)]"; // design: only the tint (rgba(30,158,74,.18)), the label keeps its colour
 
@@ -177,6 +181,7 @@ export default function BottomBar({ source, autoScale, logScale, onAuto, onLog, 
           {clock.zone && <span className="ml-1.5">{clock.zone}</span>}
         </span>
       )}
+      <div className="hidden md:flex items-center gap-2 shrink-0" data-scale-controls>
       {onScaleMode && (
         <button
           onClick={() => onScaleMode(scaleMode === "percent" ? "regular" : "percent")}
@@ -194,6 +199,9 @@ export default function BottomBar({ source, autoScale, logScale, onAuto, onLog, 
       <button onClick={onAuto} title={t("shell.autoTip")} aria-pressed={autoScale} className={`${btn} ${autoScale ? on : ""}`}>
         {t("chart.auto")}
       </button>
+      {onDenseCandles && <button type="button" data-dense-candles onClick={onDenseCandles} title={t("chart.denseCandles.tip")} aria-pressed={!!denseCandles} className={`${btn} ${denseCandles ? on : ""}`}>{t("chart.denseCandles")}</button>}
+      {onScaleSettings && <ScaleSettingsButton onOpen={onScaleSettings} />}
+      </div>
     </div>
   );
 }
