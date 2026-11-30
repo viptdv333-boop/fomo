@@ -1,0 +1,95 @@
+# Browser regression for the mobile chart. Requires Python Playwright; CHECK_URL selects a local preview or the public guest terminal.
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+import json,os,time,math,tempfile
+base=os.environ.get('CHECK_URL','http://127.0.0.1:8330')
+out=Path(os.environ.get('CHECK_ARTIFACTS', str(Path(tempfile.gettempdir())/'fomo-mobile-chart-check')));out.mkdir(parents=True,exist_ok=True)
+def fake_bars(route):
+ if 'to=' in route.request.url: data=[]
+ else:
+  end=int(time.time()*1000)//86400000*86400000
+  data=[dict(timestamp=end-(220-i)*86400000,open=100+math.sin(i/8)*5,close=100+math.sin((i+1)/8)*5,high=106,low=94,volume=1000+i) for i in range(220)]
+ route.fulfill(status=200,content_type='application/json',body=json.dumps({'candles':data,'serverTzOffsetMin':0,'delayed':False}))
+with sync_playwright() as p:
+ options={'headless':True}
+ if os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE'):options['executable_path']=os.environ['PLAYWRIGHT_CHROMIUM_EXECUTABLE']
+ b=p.chromium.launch(**options)
+ ctx=b.new_context(viewport={'width':390,'height':844},is_mobile=True,has_touch=True)
+ if base.startswith('http://127.'):
+  ctx.route('**/api/**',lambda r:r.fulfill(status=401,content_type='application/json',body='{"error":"Local guest fixture"}'))
+ ctx.route('**/api/auth/session',lambda r:r.fulfill(status=200,content_type='application/json',body='null'))
+ if base.startswith('http://127.'):
+  ctx.route('**/api/klines?**',fake_bars)
+  ctx.route('**/api/quote?**',lambda r:r.fulfill(status=200,content_type='application/json',body='{"price":100,"change":0,"changePercent":0}'))
+  ctx.route('**/api/quotes?**',lambda r:r.fulfill(status=200,content_type='application/json',body='{}'))
+ ctx.add_init_script("""localStorage.setItem('fomo-terminal-watchlist-v1',JSON.stringify(['SBER','GAZP','LKOH'].map(t=>({ticker:t,dataTicker:t,source:'moex',name:t,emoji:''}))));window.shared=[];navigator.canShare=()=>false;navigator.share=async d=>{window.shared.push(d)};""")
+ page=ctx.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+ page.goto(base+'/terminal?appui=1',wait_until='domcontentloaded',timeout=120000)
+ page.locator('.app-mac-rows').get_by_text('SBER',exact=True).click(timeout=90000)
+ bar=page.locator('[data-mobile-chart-bar]');bar.wait_for(timeout=30000)
+ if page.get_by_role('button',name='Понятно',exact=True).count():page.get_by_role('button',name='Понятно',exact=True).click()
+ assert bar.locator(':scope > button').count()==6,bar.inner_text()
+ assert bar.evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
+ assert bar.bounding_box()['height']<=50,bar.bounding_box()
+ assert 'Тема' not in bar.inner_text()
+ wheel=bar.locator('[data-ticker-wheel]');wheel.focus();page.keyboard.press('ArrowDown');page.wait_for_timeout(400)
+ assert wheel.locator('.current').inner_text()=='GAZP',wheel.inner_text()
+ cdp=ctx.new_cdp_session(page);box=wheel.bounding_box();x=box['x']+box['width']/2;y=box['y']+box['height']-4
+ cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x,'y':y}]})
+ cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':x,'y':y-28}]})
+ cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});page.wait_for_timeout(600)
+ assert wheel.locator('.current').inner_text()=='LKOH',wheel.inner_text()
+ assert page.locator('[data-search-screen]').count()==0,'Swipe unexpectedly opened search'
+ page.screenshot(path=str(out/'compact.png'))
+ wheel.click();screen=page.get_by_role('region',name='Добавить инструмент');screen.wait_for();page.wait_for_timeout(300)
+ assert screen.bounding_box()['height']>=800,screen.bounding_box()
+ assert page.get_by_role('dialog',name='Поиск символа').count()==0
+ assert not page.get_by_role('combobox',name='Ищите по инструменту, названию, тикеру или ISIN').evaluate('(e)=>document.activeElement===e'),'Search forced keyboard'
+ page.screenshot(path=str(out/'search-page.png'))
+ page.go_back(wait_until='domcontentloaded');page.wait_for_timeout(700)
+ assert screen.count()==0 and bar.is_visible(),'Back did not return to chart'
+ bar.locator('[data-ph=tf]').click();page.locator('[data-mobile-timeframe-picker]').wait_for();page.keyboard.press('Escape');page.wait_for_timeout(250)
+ bar.get_by_role('button',name='Объекты рисования',exact=True).click()
+ sheet=page.get_by_role('dialog',name='Объекты рисования');sheet.wait_for()
+ assert abs(sheet.bounding_box()['y']+sheet.bounding_box()['height']-844)<3, sheet.bounding_box()
+ buttons=sheet.locator('[data-drawing-grid] > button');assert buttons.count()>9
+ coords=buttons.evaluate_all('(es)=>es.slice(0,3).map(e=>e.getBoundingClientRect().y)');assert max(coords)-min(coords)<2,coords
+ page.screenshot(path=str(out/'drawings.png'))
+ sheet.get_by_role('searchbox').fill('Горизонт');page.wait_for_timeout(100)
+ assert buttons.count()>=2 and all('Горизонт' in s for s in buttons.all_inner_texts())
+ buttons.filter(has_text='Горизонтальная линия').first.click();page.wait_for_timeout(100)
+ assert sheet.count()==0
+ assert page.evaluate("JSON.stringify(localStorage.getItem('fomo-draw-last-v1'))").find('hline')>=0
+ bar.get_by_role('button',name='Ещё',exact=True).click();more=page.get_by_role('dialog',name='Всё для теханализа');more.wait_for()
+ assert 'Тема' not in more.inner_text()
+ assert 'mobile.chart.' not in more.inner_text() and 'shell.compare' not in more.inner_text()
+ for text in ['Индикаторы','Тип графика','Оповещения','Настройки','Макеты и шаблоны графика','Таблица','Скриншот']:
+  assert text in more.inner_text(),text
+ page.screenshot(path=str(out/'more.png'))
+ more.get_by_role('button',name='Макеты и шаблоны графика',exact=True).click()
+ page.wait_for_timeout(200)
+ template=page.locator('.tv3-pop').filter(has=page.locator('input')).last
+ assert template.is_visible()
+ bounds=template.bounding_box();assert bounds['y']>=0 and bounds['y']+bounds['height']<=845,bounds
+ page.mouse.click(2,50);page.wait_for_timeout(100)
+ more.get_by_role('button',name='Тип графика',exact=True).click();more.get_by_role('button',name='Линия',exact=True).click();page.wait_for_timeout(200)
+ assert more.count()==0
+ page.set_viewport_size({'width':320,'height':740});assert bar.evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
+ page.set_viewport_size({'width':390,'height':844})
+ bar.get_by_role('button',name='Поделиться',exact=True).click();page.wait_for_timeout(500);assert len(page.evaluate('window.shared'))==1
+ before=page.evaluate('!!document.fullscreenElement');bar.get_by_role('button',name='На весь экран',exact=True).click();page.wait_for_timeout(500)
+ assert page.evaluate('!!document.fullscreenElement')!=before
+ print('PASS mobile: compact 6 controls, wheel swipe, fullscreen search/back, timeframe picker, drawing grid/search/selection, all actions, share',flush=True)
+ page.screenshot(path=str(out/'final.png'))
+ print('ERRORS',errors,flush=True)
+ assert not errors,errors
+ desktop=b.new_context(viewport={'width':1500,'height':1000});dp=desktop.new_page()
+ dp.goto(base+'/terminal?appui=1&appdesktop=1',wait_until='domcontentloaded',timeout=120000)
+ gear=dp.locator('[data-price-scale-settings]:visible');gear.wait_for(timeout=90000)
+ row=dp.locator('[data-tv=bottom]:visible');row.wait_for()
+ assert gear.bounding_box()['y']+gear.bounding_box()['height']<=row.bounding_box()['y']+1
+ assert gear.locator('svg').get_attribute('viewBox')=='0 0 24 24'
+ dp.screenshot(path=str(out/'desktop-gear.png'))
+ print('PASS desktop: larger gear above bottom controls',flush=True)
+ b.close()
+

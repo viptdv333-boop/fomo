@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import MenuPopover from "./MenuPopover";
-import ScaleSettingsButton from "./ScaleSettingsButton";
 import { CS_ICONS } from "./icons-cs";
 import { tzLabel } from "./tz";
 import { TIME_ZONES } from "@/lib/chart/settings";
@@ -24,7 +23,6 @@ interface Props {
   onBackAdjust?: () => void;
   denseCandles?: boolean;
   onDenseCandles?: () => void;
-  onScaleSettings?: (anchor: { x: number; y: number }) => void;
   onRange: (r: RangeId) => void;
   rangeBusy: boolean;
   /* optional: time zone, go to date and the % scale toggle */
@@ -114,7 +112,7 @@ function GoToDate({ btn, onGo, signal }: { btn: string; onGo: (d: string) => voi
   );
 }
 
-export default function BottomBar({ source, autoScale, logScale, onAuto, onLog, backAdjust, onBackAdjust, denseCandles, onDenseCandles, onScaleSettings, onRange, rangeBusy, scaleMode, onScaleMode, tz, zone, onTz, onGoToDate, gotoSignal }: Props) {
+export default function BottomBar({ source, autoScale, logScale, onAuto, onLog, backAdjust, onBackAdjust, denseCandles, onDenseCandles, onRange, rangeBusy, scaleMode, onScaleMode, tz, zone, onTz, onGoToDate, gotoSignal }: Props) {
   const { t, locale } = useT();
   const clock = useExchangeClock(source, zone);
 
@@ -200,7 +198,6 @@ export default function BottomBar({ source, autoScale, logScale, onAuto, onLog, 
         {t("chart.auto")}
       </button>
       {onDenseCandles && <button type="button" data-dense-candles onClick={onDenseCandles} title={t("chart.denseCandles.tip")} aria-pressed={!!denseCandles} className={`${btn} ${denseCandles ? on : ""}`}>{t("chart.denseCandles")}</button>}
-      {onScaleSettings && <ScaleSettingsButton onOpen={onScaleSettings} />}
       </div>
     </div>
   );

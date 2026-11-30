@@ -19,6 +19,7 @@ interface Props {
   /** The phone's icon row: its own trigger (glyph + caption) and key. */
   phoneTrigger?: ReactNode;
   phKey?: string;
+  up?: boolean;
 }
 
 const field = "h-8 flex-1 min-w-0 rounded-[9px] border border-[#e5e5ea] dark:border-[#3a3a3c] bg-transparent px-2 text-[13px] outline-none focus:border-[var(--tv3-accent)]";
@@ -138,7 +139,7 @@ function Panel({ close, getTemplate, applyTemplate, getLayout, applyLayout, appl
 }
 
 /** Save / open chart layouts (symbol + interval + look) and templates (look only). */
-export default function TemplatesMenu({ btn, phoneTrigger, phKey, ...rest }: Props) {
+export default function TemplatesMenu({ btn, phoneTrigger, phKey, up, ...rest }: Props) {
   const { t } = useT();
   return (
     <MenuPopover
@@ -146,6 +147,7 @@ export default function TemplatesMenu({ btn, phoneTrigger, phKey, ...rest }: Pro
       className={btn}
       width={290}
       align="right"
+      up={up}
       phKey={phKey}
       dataPh={phKey}
       trigger={

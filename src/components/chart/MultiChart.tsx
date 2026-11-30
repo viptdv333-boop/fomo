@@ -120,6 +120,7 @@ const GRID: Record<LayoutId, string> = {
 };
 
 interface Props {
+  mobileInstruments?: TerminalInstrument[];
   ticker: string;
   source: ChartSource;
   name?: string;
@@ -270,6 +271,7 @@ export default function MultiChart(props: Props) {
         return (
           <div key={i} className={cellCls(i)} onPointerDownCapture={() => setActive(i)}>
             <TradingChart
+              mobileInstruments={props.mobileInstruments}
               ticker={sym.ticker}
               source={sym.source}
               name={i === 0 ? name : instName(inst, t)}

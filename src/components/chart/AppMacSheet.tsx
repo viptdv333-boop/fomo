@@ -13,6 +13,7 @@ import { DrawIcon } from "./icons";
 import IndicatorSettingsDialog from "./IndicatorSettingsDialog";
 import MacSvg from "./MacSvg";
 import { RAIL_GLYPHS, type Glyph } from "./mac-glyph-data";
+import MobileDrawingSheet from "./MobileDrawingSheet";
 
 /* The bottom sheet «Инструменты и индикаторы» of the phone version of the macOS look (design "FOMO Terminal Mobile", screen 3). It runs the SAME
    controllers as the classic drawing rail and indicator legend (DrawingToolbar.tsx / IndicatorLegend.tsx): every tile does what its classic twin does. */
@@ -80,6 +81,7 @@ interface Props {
 
 export default function AppMacSheet(props: Props) {
   if (props.seg === null || typeof document === "undefined") return null;
+  if (props.seg === "tools") return <MobileDrawingSheet controller={props.drawings} onClose={props.onClose} />;
   return createPortal(<Sheet {...props} seg={props.seg} />, document.body);
 }
 

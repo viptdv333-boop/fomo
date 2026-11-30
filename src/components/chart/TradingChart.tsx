@@ -82,6 +82,7 @@ export type { ChartSource } from "@/lib/terminal-data";
 import type { ChartSource } from "@/lib/terminal-data";
 
 interface Props {
+  mobileInstruments?: TerminalInstrument[];
   ticker: string;
   source: ChartSource;
   name?: string;
@@ -241,7 +242,7 @@ interface CompareState {
 
 const RANGE_DAYS: Partial<Record<RangeId, number>> = { "1d": 1, "5d": 5, "1m": 30, "3m": 91, "6m": 182, "1y": 365, "5y": 1826 };
 
-export default function TradingChart({ ticker, source, name, onSelectSymbol, embedded, compact, storageId, active, toolbarExtra, hub, syncInterval, onIntervalChange, appPage, appHandle, onAppState, appFull, appFullLead, appExpand, appMac, onEngine, searchSignal, onSearchHandled }: Props) {
+export default function TradingChart({ ticker, source, name, onSelectSymbol, embedded, compact, storageId, active, toolbarExtra, hub, syncInterval, onIntervalChange, appPage, appHandle, onAppState, appFull, appFullLead, appExpand, appMac, onEngine, searchSignal, onSearchHandled, mobileInstruments }: Props) {
   const { t, locale } = useT();
   const prefsKey = storageId ? `${PREFS_KEY}:${storageId}` : PREFS_KEY;
   const indKey = storageId ? `${INDICATORS_KEY}:${storageId}` : INDICATORS_KEY;
@@ -2274,6 +2275,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
         <div data-tv="card" className="flex flex-col flex-1 min-w-0 min-h-0 md:rounded-2xl bg-[var(--tv3-card)] overflow-hidden">
       {(!appPage || appTb) && !zen && (
       <TopToolbar
+        mobileInstruments={mobileInstruments}
         instrument={instrument}
         interval={prefs.interval}
         onInterval={(id) => {
@@ -2430,11 +2432,9 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
             {hasSelection && <DrawingStyleBar controller={drawings} onCreateAlert={openAlertFromDrawing} />}
             {!isTransformedType(prefs.chartType) && <IndicatorLegend controller={indicators} getEngine={getEngine} hostRef={hostRef} ready={engineReady} onAlert={(uid) => setIndAlertUi({ uid, editId: null })} trailing={compareItems.length > 0 ? compareLegend(true) : undefined} />}
             {isTransformedType(prefs.chartType) && compareLegend(false)}
-            {(appPage || (appFull && !wideApp) || !isDesktop) && (
               <div className={`absolute bottom-0 z-50 flex w-16 justify-center ${cs.scale.side === "right" ? "right-0" : "left-0"}`}>
                 <ScaleSettingsButton onOpen={(p) => setScaleMenu({ ...p, paneId: "main", anchor: true })} />
               </div>
-            )}
             {false && cs.navButtons !== "never" && !(appFull && !wideApp) && (
               <div
                 className={`tv3-pop absolute bottom-2.5 z-10 flex items-center overflow-hidden rounded-xl shadow-[0_2px_12px_rgba(0,0,0,.14)] transition-opacity ${
@@ -2495,7 +2495,6 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
             onBackAdjust={continuous ? () => update({ backAdjust: !prefs.backAdjust }) : undefined}
             denseCandles={prefs.denseCandles}
             onDenseCandles={() => update({ denseCandles: !prefs.denseCandles })}
-            onScaleSettings={(p) => setScaleMenu({ ...p, paneId: "main", anchor: true })}
             onRange={applyRange}
             rangeBusy={rangeBusy || replayActive}
             scaleMode={scaleModeNow}
@@ -2598,7 +2597,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, emb
       {!embedded && <CalendarRemindersHost />}
       <InstrumentSearchDialog open={comparePick} mode="compare" onClose={() => setComparePick(false)} onPick={addCompare} current={{ source, ticker }} />
       <DrawingSettingsDialog controller={drawings} id={settingsId} onClose={() => setSettingsId(null)} />
-      <InstrumentSearchDialog open={searchOpen} mode="symbol" onClose={() => setSearchOpen(false)} onPick={handleSelect} current={{ source, ticker }} />
+      <InstrumentSearchDialog open={searchOpen} fullScreen={phoneFs || (!!appPage && !isDesktop)} mode="symbol" onClose={() => setSearchOpen(false)} onPick={handleSelect} current={{ source, ticker }} />
       {alertEdit && (() => {
         const a = allAlerts.find((x) => x.id === alertEdit.id);
         return a ? (

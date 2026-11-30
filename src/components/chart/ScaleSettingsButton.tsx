@@ -7,11 +7,11 @@ export default function ScaleSettingsButton({ onOpen }: { onOpen: (anchor: { x: 
   const { t } = useT();
   return (
     <button type="button" data-price-scale-settings title={t("cs.scaleMenuTitle")} aria-label={t("cs.scaleMenuTitle")} aria-haspopup="menu"
-      className="tv3-press flex h-6 w-7 shrink-0 items-center justify-center rounded-[9px] bg-[var(--tv3-fill2)] text-[#338bd0] hover:text-[#176eb6] cursor-pointer"
+      className="tv3-press flex h-7 w-8 shrink-0 items-center justify-center rounded-[9px] bg-[var(--tv3-fill2)] text-[var(--tv3-text)] hover:text-[var(--tv3-accent)] cursor-pointer"
       onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onOpen({ x: r.right, y: r.top }); }}>
-      <svg viewBox="0 0 32 32" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M14 7H6a2 2 0 0 0-2 2v12h24v-8M2 24h28a2 2 0 0 1-2 3H4a2 2 0 0 1-2-3Z" />
-        <path d="M23 3a6 6 0 0 0-5.3 8.8L13 16.5a2 2 0 0 0 2.8 2.8l4.7-4.7A6 6 0 0 0 28 7l-3.6 3.2-2.9-.7-.7-2.9L24 3.1A6 6 0 0 0 23 3Z" />
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="m9.5 3-.6 2.3-1.7 1L5 5.7 2.5 10l1.7 1.7v2L2.5 15.4 5 19.7l2.2-.6 1.7 1 .6 2.3h5l.6-2.3 1.7-1 2.2.6 2.5-4.3-1.7-1.7v-2L21.5 10 19 5.7l-2.2.6-1.7-1L14.5 3Z" transform="translate(0 -1)" />
+        <circle cx="12" cy="11.7" r="3.2" />
       </svg>
     </button>
   );

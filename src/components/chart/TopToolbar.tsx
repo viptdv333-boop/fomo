@@ -1,8 +1,8 @@
 "use client";
 
 import MacGlyph from "./MacGlyph";
-import MacSvg from "./MacSvg";
-import { RAIL_GLYPHS, TB_GLYPHS, type Glyph } from "./mac-glyph-data";
+import MobileChartToolbar from "./MobileChartToolbar";
+import { TB_GLYPHS } from "./mac-glyph-data";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useTheme } from "@/lib/theme";
 import { useT } from "@/lib/i18n/client";
@@ -60,6 +60,7 @@ export const CHART_TYPES: { id: ChartType; key: string }[] = [
 export type ToggleKey = "showVolume" | "showGrid" | "showWatermark";
 
 interface Props {
+  mobileInstruments?: TerminalInstrument[];
   instrument: TerminalInstrument;
   interval: string;
   onInterval: (id: string) => void;
@@ -132,6 +133,8 @@ interface Props {
   onExportCsv?: () => void;
   onShare?: () => void;
 }
+
+export type TopToolbarProps = Props;
 
 /* icons live in ./icons */
 const I = UI_ICONS;
@@ -231,97 +234,7 @@ export default function TopToolbar(p: Props) {
     ["compare", "indicators", "window", "alerts", "events", "replay", "type", "density", "back", "forward", "templates", "layout", "settings", "keys", "screen", "shot", "skin"].map((k) => [`--tbl-${k}`, JSON.stringify(k === "density" ? t("chart.denseCandles") : t(`mac.lbl.${k}`))]),
   ) as CSSProperties;
 
-  if (p.phone) {
-    const G = (g: Glyph) => <MacSvg d={g[2]} fl={g[3]} light={g[0]} stroke={g[1]} size={28} alpha="55" width={1.8} />;
-    const ph = "tv3-press ph-btn";
-    const cap = (s: string) => <span className="ph-cap">{s}</span>;
-    const GLYPH_TABLE: Glyph = ["#7CC29B", "#4F9A74", "M12 4v11M7 11l5 5 5-5M5 20h14", ""];
-    const GLYPH_SHARE: Glyph = ["#7DB0D6", "#5B8FC0", "M12 15V3M8 7l4-4 4 4M5 12v8h14v-8", ""];
-    return (
-      <div
-        data-tv="toolbar"
-        onPointerDownCapture={(e) => {
-          const k = (e.target as HTMLElement).closest("[data-ph]")?.getAttribute("data-ph");
-          if (k) window.dispatchEvent(new CustomEvent("fomo:ph-open", { detail: k }));
-        }}
-        className="ph-tb flex items-stretch gap-1 px-1.5 shrink-0 overflow-x-auto bg-[var(--tv3-card)] whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        <div className="tb-market-group">
-        <button data-ph="asset" onClick={p.onOpenSearch} title={t("shell.symbol.searchTitle")} className={`tv3-press ph-sym ${p.phOpen === "asset" ? "ph-on" : ""}`}>
-          <InstIcon inst={p.instrument} size={30} />
-          <span className="ph-sym-t">
-            <b>{instrumentFamily(p.instrument)?.name ?? ctTicker ?? p.instrument.ticker}</b>
-            <small>{exchangeLabel(p.instrument.source)}</small>
-          </span>
-        </button>
-        {p.onPickInstrument && <ContractPicker instrument={p.instrument} onPick={p.onPickInstrument} btn="tv3-press ph-btn ph-ct" onShown={setCtTicker} marketLabel />}
-        </div>
-        {p.favIntervals && p.onFavIntervals && (
-          <IntervalControl interval={p.interval} onInterval={p.onInterval} favorites={p.favIntervals} onFavorites={p.onFavIntervals} btn={btn} btnOn={btnOn} source={p.instrument.source} single />
-        )}
-        <button data-ph="tools" onClick={p.onToggleTools} title={t("shell.drawTools")} aria-label={t("shell.drawTools")} aria-pressed={p.toolsOpen} className={`${ph} ${p.toolsOpen ? "ph-on" : ""}`}>
-          {G(RAIL_GLYPHS.brush)}
-          {cap(t("mac.m.tabTools"))}
-        </button>
-        <button data-ph="ind" onClick={p.onOpenIndicators} title={t("shell.indicators")} aria-label={t("shell.indicators")} className={`${ph} ${p.phOpen === "ind" ? "ph-on" : ""}`}>
-          {G(TB_GLYPHS.indicators)}
-          {cap(t("mac.lbl.indicators"))}
-        </button>
-        <Menu phKey="type" title={t("shell.chartType")} className={ph} width={220} trigger={<>{G(TB_GLYPHS.type)}{cap(t("mac.lbl.type"))}</>}>
-          {(close) =>
-            CHART_TYPES.map((c, ci) => (
-              <button
-                key={c.id}
-                aria-current={p.chartType === c.id ? "true" : undefined}
-                onClick={() => {
-                  p.onChartType(c.id);
-                  close();
-                }}
-                className={`tv3-press tv3-hov mx-1 h-10 w-[calc(100%-8px)] rounded-[10px] px-3 flex items-center gap-2.5 text-sm text-left cursor-pointer ${
-                  p.chartType === c.id ? "text-[var(--tv3-accent)] font-semibold bg-[var(--tv3-accent-soft)]" : "font-medium text-[var(--tv3-text)]"
-                }`}
-              >
-                {typeIcon[c.id]}
-                <MacGlyph set="type" k={String(ci)} />
-                {t(c.key)}
-              </button>
-            ))
-          }
-        </Menu>
-        <button data-ph="alerts" onClick={p.onOpenAlerts} disabled={!p.onOpenAlerts} title={t("shell.alerts")} aria-label={t("shell.alerts")} className={`${ph} ${p.phOpen === "alerts" ? "ph-on" : ""}`}>
-          {G(TB_GLYPHS.alerts)}
-          {cap(t("mac.lbl.alerts"))}
-        </button>
-        {p.onOpenSettings && (
-          <button data-ph="settings" onClick={p.onOpenSettings} title={t("chart.settings")} aria-label={t("chart.settings")} className={`${ph} ${p.phOpen === "settings" ? "ph-on" : ""}`}>
-            {G(TB_GLYPHS.settings)}
-            {cap(t("mac.lbl.settings"))}
-          </button>
-        )}
-        <button type="button" onClick={toggleTheme} title={themeLabel} aria-label={themeLabel} className={ph}>
-          {G(TB_GLYPHS[themeGlyph])}
-          {cap(t("common.theme"))}
-        </button>
-        {p.templates && <TemplatesMenu btn={ph} phKey="tpl" phoneTrigger={<>{G(TB_GLYPHS.templates)}{cap(t("mac.lbl.templates"))}</>} {...p.templates} />}
-        {p.onExportCsv && (
-          <button data-ph="csv" onClick={p.onExportCsv} title={t("appui.fs.table")} aria-label={t("appui.fs.table")} className={ph}>
-            {G(GLYPH_TABLE)}
-            {cap(t("appui.fs.table"))}
-          </button>
-        )}
-        <button data-ph="shot" onClick={p.onScreenshot} title={t("chart.screenshot")} aria-label={t("chart.screenshot")} className={ph}>
-          {G(TB_GLYPHS.shot)}
-          {cap(t("mac.lbl.shot"))}
-        </button>
-        {p.onShare && (
-          <button data-ph="share" onClick={p.onShare} title={t("appui.fs.share")} aria-label={t("appui.fs.share")} className={ph}>
-            {G(GLYPH_SHARE)}
-            {cap(t("appui.fs.share"))}
-          </button>
-        )}
-      </div>
-    );
-  }
+  if (p.phone) return <MobileChartToolbar {...p} types={CHART_TYPES} />;
 
   return (
     <div data-tv="toolbar" style={macLabels} className={`@container flex items-center gap-x-2 gap-y-1.5 px-2.5 py-[7px] shrink-0 overflow-x-auto ${p.appFull ? "" : "md:overflow-visible md:flex-wrap"} border-b-[0.5px] border-[var(--tv3-hair)] bg-[var(--tv3-card)] whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}>

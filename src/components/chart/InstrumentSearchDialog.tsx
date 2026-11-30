@@ -12,6 +12,8 @@ import { buildDisplayRows, selectableRows, type DisplayRow } from "@/lib/instrum
 import { fmpSymbol } from "@/lib/fmp-alias";
 import { getRecent, pushRecent, recentFor } from "@/lib/recent-instruments";
 import ModalPortal from "./ModalPortal";
+import { useBackLayer } from "@/components/app/useBackLayer";
+import "./mobile-chart-controls.css";
 import Flag from "./Flag";
 import InstIcon from "./InstIcon";
 import { ContractBadge } from "./ContractPicker";
@@ -30,6 +32,7 @@ import "./terminal-v3.css";
 export type SearchMode = "watchlist" | "symbol" | "compare";
 
 interface Props {
+  fullScreen?: boolean;
   open: boolean;
   mode: SearchMode;
   onClose: () => void;
@@ -276,7 +279,19 @@ const OpenRow = memo(function OpenRow({ rid, inst, active, onAct, onHover }: { r
 
 /* ───────────── the dialog ───────────── */
 
-function Dialog({ mode, onClose, onPick, existing, onRemove, current, initialQuery = "" }: Omit<Props, "open">) {
+function Dialog({ mode, onClose, onPick, existing, onRemove, current, initialQuery = "", fullScreen = false }: Omit<Props, "open">) {
+  useBackLayer(fullScreen, onClose, "screen");
+  const screenClose = useRef(onClose); screenClose.current = onClose;
+  useEffect(() => {
+    if (!fullScreen) return;
+    const id = `symbol-${Date.now()}-${Math.random()}`;
+    let pushed = false;
+    // Defer to keep React's effect replay from leaving duplicate history entries.
+    const timer = setTimeout(() => { history.pushState({ ...history.state, fomoSymbolSearch: id }, ""); pushed = true; }, 0);
+    const back = () => { if (pushed && history.state?.fomoSymbolSearch !== id) { pushed = false; screenClose.current(); } };
+    window.addEventListener("popstate", back);
+    return () => { clearTimeout(timer); window.removeEventListener("popstate", back); if (pushed && history.state?.fomoSymbolSearch === id) history.back(); };
+  }, [fullScreen]);
   const { t } = useT();
   const [q, setQ] = useState(initialQuery);
   const [tab, setTab] = useState<GroupTab>("all");
@@ -294,7 +309,8 @@ function Dialog({ mode, onClose, onPick, existing, onRemove, current, initialQue
 
   /* focus the search box; the page behind does not scroll while a phone shows the dialog full screen */
   useEffect(() => {
-    inputRef.current?.focus();
+    if (!fullScreen || window.matchMedia?.("(hover: hover)").matches) inputRef.current?.focus();
+    else rootRef.current?.focus({ preventScroll: true });
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
@@ -475,21 +491,23 @@ function Dialog({ mode, onClose, onPick, existing, onRemove, current, initialQue
   const remaining = Math.max(0, search.total - search.items.length);
 
   return (
-    <div className="app-sd-wrap fixed inset-0 z-[80] flex items-stretch justify-center bg-black/40 sm:items-center sm:p-6" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div data-search-screen={fullScreen || undefined} className="app-sd-wrap fixed inset-0 z-[80] flex items-stretch justify-center bg-black/40 sm:items-center sm:p-6" style={fullScreen ? { padding: 0, alignItems: "stretch", background: "var(--tv3-card)" } : undefined} onMouseDown={(e) => !fullScreen && e.target === e.currentTarget && onClose()}>
       <div
         ref={rootRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
+        role={fullScreen ? "region" : "dialog"}
+        aria-modal={fullScreen ? undefined : true}
+        aria-label={fullScreen ? t("mobile.chart.selectInstrument") : title}
+        data-search-page={fullScreen || undefined}
+        tabIndex={fullScreen ? -1 : undefined}
         onKeyDown={onRootKey}
         className="app-sd-card flex h-[100dvh] w-full flex-col overflow-hidden bg-[var(--tv3-card)] text-[var(--tv3-text)] shadow-[var(--tv3-shadow-pop)] sm:h-[min(80vh,760px)] sm:w-[820px] sm:max-w-full sm:rounded-2xl"
       >
         {/* sticky head: title, search, chips, filters */}
         <div className="shrink-0 border-b border-[var(--tv3-hair)]">
           <div className="flex h-12 items-center justify-between px-4 sm:px-5">
-            <h2 className="text-[18px] font-bold">{title}</h2>
-            <button type="button" onClick={onClose} aria-label={t("shell.close")} title={t("shell.close")} className="tv3-press -mr-2 flex h-9 w-9 cursor-pointer items-center justify-center rounded-[10px] text-[var(--tv3-text2)] hover:bg-[var(--tv3-fill)]">
-              {ICON.close}
+            <h2 className="flex-1 text-[18px] font-bold">{fullScreen ? t("mobile.chart.selectInstrument") : title}</h2>
+            <button type="button" onClick={onClose} aria-label={t(fullScreen ? "mobile.chart.backToChart" : "shell.close")} title={t(fullScreen ? "mobile.chart.backToChart" : "shell.close")} style={fullScreen ? { order: -1, marginRight: 10 } : undefined} className="tv3-press -mr-2 flex h-9 w-9 cursor-pointer items-center justify-center rounded-[10px] text-[var(--tv3-text2)] hover:bg-[var(--tv3-fill)]">
+              {fullScreen ? <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m14 5-7 7 7 7M7 12h14"/></svg> : ICON.close}
             </button>
           </div>
           <div className="app-sd-head max-h-[52dvh] overflow-y-auto sm:max-h-none sm:overflow-visible">
