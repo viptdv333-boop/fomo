@@ -80,24 +80,25 @@ async function main() {
     assert.equal(snapshot.instrumentKey, "PDZ6_SPBFUT"); assert(!JSON.stringify(snapshot).includes("test-secret-not-real"));
     assert(rooms.has(`seconds_${snapshot.key}`));
     assert(emitted.some((e) => e.event === "seconds_bars" && e.value.source === "algopack"));
-    let brokerCalls = 0;
-    const primary: any = { subscribe: async () => snapshot, unsubscribeInstrument: () => {} };
-    const backup: any = { subscribe: async () => { brokerCalls++; return { ...snapshot, key: "PDZ6_SPBFUT" }; }, unsubscribe: () => {} };
-    assert.equal((await subscribeSeconds(socket, "PLD1!", { ap: "secret", broker: true }, primary, backup) as SecSnapshot).source, "algopack");
-    assert.equal(brokerCalls, 0, "primary success never calls broker or mixes its trades");
-    primary.subscribe = async () => ({ ok: false, reason: "quota" });
-    const fallback = await subscribeSeconds(socket, "PLD1!", { ap: "secret", broker: true }, primary, backup);
-    assert(fallback.ok); assert.equal(fallback.source, "tinkoff"); assert.equal(fallback.fallback, true);
-    assert.notEqual(fallback.key, snapshot.key, "failover has its own cumulative-second identity");
+    let brokerCalls = 0, restCalls = 0, detached = "";
+    const primary: any = { subscribe: async () => { restCalls++; return snapshot; }, unsubscribeInstrument: (_s: unknown, key: string) => { detached = key; } };
+    const backup: any = { subscribe: async () => { brokerCalls++; return { ...snapshot, key: "PDZ6_SPBFUT" }; } };
+    const live = await subscribeSeconds(socket, "PLD1!", { ap: "secret", broker: true }, primary, backup);
+    assert(live.ok); assert.equal(live.source, "tinkoff"); assert.equal(live.fallback, false);
+    assert.equal(detached, "PDZ6_SPBFUT", "old batched room is detached after live subscription");
+    assert.equal(restCalls, 0, "an ALGOPACK key never switches the live chart to REST polling");
     const denied = await subscribeSeconds(socket, "PLD1!", { ap: "secret", broker: false }, primary, backup);
-    assert(!denied.ok); assert.equal(brokerCalls, 1, "no unauthorized fallback");
+    assert(!denied.ok); assert.equal(denied.reason, "token"); assert.equal(brokerCalls, 1);
+    backup.subscribe = async () => ({ ok: false, reason: "quota" });
+    const quota = await subscribeSeconds(socket, "PLD1!", { ap: "secret", broker: true }, primary, backup);
+    assert(!quota.ok); assert.equal(quota.reason, "quota"); assert.equal(restCalls, 0, "live errors must not silently fall back to delayed batches");
     service.dropSocket(socket.id); await new Promise((r) => setTimeout(r, 50)); assert.equal(service.watched, 0);
     const broken = new AlgopackRecorder(sec, "bad-test-key", day, raw, candles, async () => { throw new TapeError("quota"); });
     const failing = new AlgopackSeconds(async () => sec, () => broken); failing.attach({ to: () => ({ emit: () => {} }) } as any);
     const error = await failing.subscribe(socket, "PLD1!", "bad-test-key");
     assert(!error.ok); assert.equal(error.reason, "quota", "rate limits are retryable and do not masquerade as empty data");
     failing.dropSocket(socket.id); await new Promise((r) => setTimeout(r, 50));
-    console.log("PASS ALGOPACK primary: all pages, exact raw IDs, OHLCV 1/5/10/15/30s, restart replay, crash tail, isolation, fallback and release.");
+    console.log("PASS raw archive: pages, exact IDs, OHLCV, restart/crash replay; live charts use T-Invest stream only, never ALGOPACK REST fallback.");
   } finally { await rm(root, { recursive: true, force: true }); }
 }
 main().catch((e) => { console.error(e); process.exitCode = 1; });

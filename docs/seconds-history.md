@@ -1,12 +1,16 @@
 # Seconds history
 
-## Primary ALGOPACK tape
+## Live ticks and independent ALGOPACK archive
 
-Authorized ALGOPACK access is the primary source of seconds. Socket.IO subscriptions
-read every current-session trade via the authenticated REST tape, using exact
-RECNO (FORTS) / TRADENO (shares) cursors and `next_trade=1`. Broker prices do not
-enter this recorder. Separate socket keys/rooms isolate the T-Invest fallback;
-the client periodically retries the primary provider after a fallback.
+Second charts subscribe to the T-Invest WebSocket trade stream. Trades update
+current bars through Socket.IO (250 ms transport coalescing), without waiting for
+ALGOPACK REST batches. Live availability requires a permitted broker feed.
+Failures retry the live subscription; they never silently replace it with REST.
+
+ALGOPACK is retained for independent history backfill and the raw-trade archive.
+That path reads every current-session trade using exact RECNO (FORTS) / TRADENO
+(shares) cursors and `next_trade=1`. Provider namespaces stay separate. Historical
+bars are prepended; the live snapshot replaces overlaps instead of summing volumes.
 
 Raw trades are kept under `.data/trades/<provider-key-hash/instrument>/<day>.jsonl`
 (or `TRADES_ARCHIVE_DIR`): cursor, trade number, UTC timestamp, price, quantity,
@@ -22,9 +26,8 @@ one exchange day's populated seconds folded in memory, and only two recorder
 jobs run concurrently. Directories are per application process; do not configure
 the two production processes to write the same archive directory.
 
-The existing DataShop API key is used only in Authorization headers. Subscription
-and private-key permissions match HTTP provider access. No broker key is required
-when authorized ALGOPACK access exists. Source labels identify ALGOPACK / T-Invest.
+The existing DataShop API key is used only in Authorization headers. Archive permissions match HTTP provider access. Live source labels identify
+T-Invest; a standalone ALGOPACK key enables archived history, not the live feed.
 
 MOEX documents REST market-data refreshes around ten seconds; polling delivers
 all trades in those batches, with seconds formed by exchange trade times. The
@@ -35,7 +38,7 @@ tape; incomplete/repeated upstream pages are not treated as complete history.
 
 Checks: `scripts/check-algopack-seconds.ts` covers multi-page ingestion, 64-bit
 identities, all five OHLCV intervals, restart/crash replay, late prints, provider
-isolation, fallback, permissions and subscriber release.
+isolation, live-only routing, permissions and subscriber release.
 
 MOEX 1s / 5s / 10s / 15s / 30s use real trades. The one-hour `SecondBook`
 limit is now only the hot RAM window, not archive retention. No old archive
