@@ -52,8 +52,9 @@ const INSTRUMENT_TYPES = [
 const DATA_SOURCES = [
   { value: "", label: "Не выбрано" },
   { value: "moex", label: "MOEX (Tinkoff)" },
+  { value: "yahoo", label: "Yahoo Finance" },
+  { value: "instaforex", label: "InstaForex" },
   { value: "bybit", label: "Bybit" },
-  { value: "fmp", label: "FMP" },
 ];
 
 function generateSlug(ticker: string) {

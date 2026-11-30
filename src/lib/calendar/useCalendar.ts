@@ -14,7 +14,7 @@ export interface CalData {
   reason: string;
   stale: boolean;
   fetchedAt: number;
-  /** Provider that answered: tradingview | fmp | forexfactory | mock | none. */
+  /** Provider that answered: tradingview | forexfactory | mock | none. */
   source: string;
   /** The Moscow Exchange layer is part of the answer. */
   moex: boolean;

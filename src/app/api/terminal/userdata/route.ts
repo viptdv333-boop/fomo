@@ -1,3 +1,4 @@
+import { migrateMarketData, migratedMarketKey, previousMarketKeys } from "@/lib/retired-market-source";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod/v4";
 import { auth } from "@/lib/auth";
@@ -30,13 +31,15 @@ export async function GET(request: NextRequest) {
   if (RESERVED_KINDS.has(kind.data)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const keyParam = request.nextUrl.searchParams.get("key");
   const rows = await prisma.terminalUserData.findMany({
-    where: { userId: session.user.id, kind: kind.data, ...(keyParam ? { key: keyParam } : {}) },
+    where: { userId: session.user.id, kind: kind.data, ...(keyParam ? {key:{in:previousMarketKeys(keyParam)}} : {}) },
     orderBy: { updatedAt: "desc" },
     take: MAX_PER_KIND,
     select: { key: true, data: true, updatedAt: true },
   });
   // uid: the account the answer belongs to (the chart sync tags its local copies with it, so a shared browser never carries one account's chart to another)
-  return NextResponse.json({ items: rows, uid: session.user.id }, { headers: { "Cache-Control": "no-store" } });
+  const seen=new Set<string>();
+  const items=migrateMarketData(rows).filter(r=>(!keyParam || r.key===migratedMarketKey(keyParam)) && !seen.has(r.key) && !!seen.add(r.key));
+  return NextResponse.json({ items, uid: session.user.id }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function PUT(request: NextRequest) {
@@ -55,7 +58,7 @@ export async function PUT(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: "Invalid input" }, { status: 400 });
   }
-  const parsed = putSchema.safeParse(json);
+  const parsed = putSchema.safeParse(migrateMarketData(json));
   if (parsed.success && RESERVED_KINDS.has(parsed.data.kind)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   if (!parsed.success || parsed.data.data === undefined) return NextResponse.json({ error: "Invalid input" }, { status: 400 });
   const { kind, key, data } = parsed.data;
@@ -76,7 +79,8 @@ export async function DELETE(request: NextRequest) {
   const key = KEY.safeParse(request.nextUrl.searchParams.get("key"));
   if (!kind.success || !key.success) return NextResponse.json({ error: "Invalid input" }, { status: 400 });
   if (RESERVED_KINDS.has(kind.data)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  await prisma.terminalUserData.deleteMany({ where: { userId: session.user.id, kind: kind.data, key: key.data } });
-  mirrorUserData(session.user.id, session.user.email, kind.data, key.data, { at: Date.now(), deleted: true });
+  await prisma.terminalUserData.deleteMany({ where: { userId: session.user.id, kind: kind.data, key: {in:previousMarketKeys(key.data)} } });
+  const at=Date.now();
+  for(const oldKey of previousMarketKeys(key.data)) mirrorUserData(session.user.id, session.user.email, kind.data, oldKey, {at,deleted:true});
   return NextResponse.json({ ok: true });
 }

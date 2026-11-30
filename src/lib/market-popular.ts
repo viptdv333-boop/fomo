@@ -8,7 +8,6 @@ import type { GroupTab, MarketGroup, MarketItem } from "./market-types";
 import { instaItems } from "./instaforex-meta";
 import { pairToItem as cryptoItem, POPULAR_CRYPTO } from "./bybit-spot-search";
 import { FX_PAIRS, pairToItem as fxItem } from "./forex-meta";
-import { allUsFutureItems } from "./us-futures";
 import { arrangeByAsset } from "./futures-assets";
 import { tagItem } from "./instrument-filters";
 import { providerItemsOf as allProviderItems } from "./data/provider-catalog";
@@ -189,7 +188,7 @@ const BRD = (rows: { secid: string; name: string; short: string }[], f: (r: Boar
 /** The «Фьючерсы» list of the chip as the client can build it at once: the curated Russian families and the US table, grouped by asset class (RU first inside a class). */
 function staticFutures(): MarketItem[] {
   const ru = STATIC_FUT.map(([auto, asset, name]) => tagItem({ secid: auto, ticker: auto, name, group: "future", source: "moex", engine: "futures", market: "forts", board: "RFUD", auto: true, asset, kind: "quarterly" } as MarketItem));
-  return arrangeByAsset([...ru, ...allUsFutureItems().map(tagItem), ...providerItemsOf("future").map(tagItem)]);
+  return arrangeByAsset([...ru, ...providerItemsOf("future").map(tagItem)]);
 }
 
 /** Curated lists shown when ISS is unreachable (and instantly on the client before the live list arrives). Every row is tagged (venue / country / category). */

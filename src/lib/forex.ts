@@ -5,15 +5,14 @@
  *   getForexCandles(symbol, interval, from?, to?, n?)  -> OHLC bars, ascending, UTC epoch ms
  *
  * Currency pairs and supported spot metals use the public InstaForex adapter, with a visible source link in the chart.
- * Legacy FMP, Stooq and Yahoo adapters remain for compatibility checks; they are not used for runtime fallback.
+ * Legacy Stooq and Yahoo adapters remain for compatibility checks; they are not used for runtime fallback.
  * Missing provider volume stays zero and is identified as unavailable. Candle timestamps are UTC epoch milliseconds.
  */
 
 import { FX_PAIRS, fxDigits, parseFxSymbol } from "./forex-meta";
 import { getInstaQuote, getInstaCandles } from "./instaforex";
-import { fmpGateCheck, fmpGateReport } from "./fmp-gate";
 
-export type ForexProviderName = "instaforex" | "fmp" | "stooq" | "yahoo";
+export type ForexProviderName = "instaforex" | "stooq" | "yahoo";
 
 export interface FxCandle {
   timestamp: number;
@@ -85,11 +84,9 @@ interface State {
   cache: Map<string, { at: number; ttl: number; v: unknown }>;
   inflight: Map<string, Promise<unknown>>;
   deny: Map<string, number>;
-  fmpDay: string;
-  fmpCalls: number;
 }
 const G = globalThis as unknown as { __fomoForex?: State };
-const S: State = (G.__fomoForex ??= { cache: new Map(), inflight: new Map(), deny: new Map(), fmpDay: "", fmpCalls: 0 });
+const S: State = (G.__fomoForex ??= { cache: new Map(), inflight: new Map(), deny: new Map(),  });
 
 /** Result cache with a shared in-flight request; a stale copy (up to 10 x ttl) is served when the producer fails. */
 async function cached<T>(key: string, ttl: number, produce: () => Promise<T | null>): Promise<T | null> {
@@ -225,7 +222,7 @@ function aggregatePeriods(days: FxCandle[], iv: "W" | "M"): FxCandle[] {
 }
 
 /**
- * FMP daily FX bars follow the New York calendar day: a short bar on Sunday evening (the week's open) and, now and then, a duplicate
+ * Some daily FX feeds follow the New York calendar day: a short bar on Sunday evening (the week's open) and, now and then, a duplicate
  * dated Saturday. The terminal's FX day is Monday-Friday: Sunday is merged into the Monday that follows it, Saturday is dropped.
  */
 export function normalizeFxDaily(rows: FxCandle[]): FxCandle[] {
@@ -250,124 +247,6 @@ export function normalizeFxDaily(rows: FxCandle[]): FxCandle[] {
 function window(rows: FxCandle[], from?: number, to?: number): FxCandle[] {
   return rows.filter((c) => (from === undefined || c.timestamp >= from) && (to === undefined || c.timestamp <= to));
 }
-
-/* ═══════════════════════════ FMP ═══════════════════════════ */
-
-const FMP_BASE = "https://financialmodelingprep.com/stable";
-const FMP_IV: Record<string, string> = { "1": "1min", "5": "5min", "15": "15min", "30": "30min", "60": "1hour", "240": "4hour" };
-/** FMP documents intraday times as US Eastern wall clock (stock convention). NOT verified for FX on a paid plan: scripts/check-forex.ts compares the newest bar with the clock. */
-export const FMP_INTRADAY_TZ = process.env.FOREX_FMP_TZ || "America/New_York";
-
-/** One day's spending is capped, so the terminal can never eat the whole quota that the calendar shares (free plan: 250 a day). */
-function fmpBudget(): boolean {
-  const day = new Date().toISOString().slice(0, 10);
-  if (S.fmpDay !== day) {
-    S.fmpDay = day;
-    S.fmpCalls = 0;
-  }
-  const max = Number(process.env.FOREX_FMP_DAILY_MAX) || 150;
-  if (S.fmpCalls >= max) return false;
-  S.fmpCalls++;
-  return true;
-}
-
-async function fmpGet(path: string): Promise<{ ok: true; json: unknown } | { ok: false; f: Failure }> {
-  const key = process.env.FMP_API_KEY || "";
-  if (!key) return { ok: false, f: { ok: false, reason: "denied", wide: true, ttlMs: 10 * MIN } };
-  // the process-wide FMP memory (fmp-gate.ts: cooldown after a 429, plan denials) is shared with the futures candles and the quotes
-  const kind = path.startsWith("/quote") ? "quote" : path.startsWith("/historical-chart") ? "intraday" : "eod";
-  const gateSym = /[?&]symbol=([^&]+)/.exec(path)?.[1] ?? "*";
-  const blocked = fmpGateCheck(kind, gateSym);
-  if (blocked) return { ok: false, f: blocked.error === "limit" ? { ok: false, reason: "rate", ttlMs: (blocked.retryAfterSec ?? 60) * 1000 } : { ok: false, reason: "denied", ttlMs: Math.min(blocked.retryAfterSec ?? 600, 600) * 1000 } };
-  if (!fmpBudget()) return { ok: false, f: { ok: false, reason: "denied", wide: true, ttlMs: 30 * MIN } };
-  const { status, text } = await http(`${FMP_BASE}${path}${path.includes("?") ? "&" : "?"}apikey=${encodeURIComponent(key)}`);
-  fmpGateReport(kind, gateSym, status, text);
-  if (status === 429) return { ok: false, f: { ok: false, reason: "rate", status } };
-  if (status === 401 || status === 402 || status === 403) {
-    // "Restricted Endpoint": the whole endpoint is not in the plan; "Premium Query Parameter": this symbol is not
-    return { ok: false, f: { ok: false, reason: "denied", status, wide: /Restricted Endpoint/i.test(text) } };
-  }
-  if (status !== 200) return { ok: false, f: { ok: false, reason: "error", status } };
-  try {
-    return { ok: true, json: JSON.parse(text) };
-  } catch {
-    return { ok: false, f: { ok: false, reason: "error", status } };
-  }
-}
-
-/** Daily bars of one pair, newest 5+ years, shared by D / W / M requests for 10 minutes (one FMP call per pair per 10 min). */
-async function fmpDailyRaw(symbol: string): Promise<{ ok: true; rows: FxCandle[] } | Failure> {
-  let fail: Failure | null = null;
-  const rows = await cached<FxCandle[]>(`fmp-eod|${symbol}`, 10 * MIN, async () => {
-    const r = await fmpGet(`/historical-price-eod/full?symbol=${symbol}`);
-    if (!r.ok) {
-      fail = r.f;
-      return null;
-    }
-    const arr = Array.isArray(r.json) ? r.json : (r.json as { historical?: unknown[] })?.historical;
-    if (!Array.isArray(arr) || arr.length === 0) {
-      fail = { ok: false, reason: "denied", ttlMs: 10 * MIN };
-      return null;
-    }
-    const out: FxCandle[] = [];
-    for (const c of arr as Record<string, unknown>[]) {
-      const t = wallToUtc(String(c.date), "UTC");
-      if (Number.isFinite(t)) out.push({ timestamp: t, open: num(c.open), high: num(c.high), low: num(c.low), close: num(c.close), volume: num(c.volume) || 0 });
-    }
-    return out.sort((a, b) => a.timestamp - b.timestamp);
-  });
-  if (rows) return { ok: true, rows };
-  // `fail` is set only for the caller that made the request; a caller that shared its in-flight request reports a plain empty (no deny)
-  return fail ?? { ok: false, reason: "empty" };
-}
-
-const fmpProvider: ForexProvider = {
-  name: "fmp",
-  async quote(symbol) {
-    const r = await fmpGet(`/quote?symbol=${symbol}`);
-    if (!r.ok) return r.f;
-    const it = (Array.isArray(r.json) ? r.json[0] : r.json) as Record<string, unknown> | undefined;
-    const price = num(it?.price);
-    if (!it || !(price > 0)) return { ok: false, reason: "denied", ttlMs: 10 * MIN };
-    const ts = num(it.timestamp);
-    return {
-      ok: true,
-      data: {
-        price,
-        open: num(it.open) || price,
-        high: num(it.dayHigh) || price,
-        low: num(it.dayLow) || price,
-        volume: num(it.volume) || 0,
-        change: num(it.change) || 0,
-        changePercent: num(it.changePercentage ?? it.changesPercentage) || 0,
-        time: ts > 0 ? new Date(ts * 1000).toISOString() : new Date().toISOString(),
-      },
-    };
-  },
-  async candles(symbol, interval, from, to, limit) {
-    if (isDaily(interval)) {
-      const raw = await fmpDailyRaw(symbol);
-      if (!raw.ok) return raw;
-      const days = normalizeFxDaily(raw.rows);
-      const rows = interval === "D" ? days : aggregatePeriods(days, interval as "W" | "M");
-      return { ok: true, data: { candles: window(rows, from, to).slice(-limit), volume: "tick" } };
-    }
-    const iv = FMP_IV[interval];
-    if (!iv) return { ok: false, reason: "unsupported" };
-    const end = to ?? Date.now();
-    const span = Math.max(3 * DAY, ((limit * Number(interval)) / 60 / 24) * 1.6 * DAY + 2 * DAY);
-    const r = await fmpGet(`/historical-chart/${iv}?symbol=${symbol}&from=${ymd(from ?? end - span)}&to=${ymd(end + DAY)}`);
-    if (!r.ok) return r.f;
-    if (!Array.isArray(r.json) || r.json.length === 0) return { ok: false, reason: "empty" };
-    const rows: FxCandle[] = [];
-    for (const c of r.json as Record<string, unknown>[]) {
-      const t = wallToUtc(String(c.date), FMP_INTRADAY_TZ);
-      if (Number.isFinite(t)) rows.push({ timestamp: t, open: num(c.open), high: num(c.high), low: num(c.low), close: num(c.close), volume: num(c.volume) || 0 });
-    }
-    rows.sort((a, b) => a.timestamp - b.timestamp);
-    return { ok: true, data: { candles: window(rows, from, to).slice(-limit), volume: "tick" } };
-  },
-};
 
 /* ═══════════════════════════ Stooq (keyless, daily only) ═══════════════════════════ */
 
@@ -519,7 +398,7 @@ const instaProvider: ForexProvider = {
   },
 };
 
-export const FOREX_PROVIDERS: Record<ForexProviderName, ForexProvider> = { instaforex: instaProvider, fmp: fmpProvider, stooq: stooqProvider, yahoo: yahooProvider };
+export const FOREX_PROVIDERS: Record<ForexProviderName, ForexProvider> = { instaforex: instaProvider, stooq: stooqProvider, yahoo: yahooProvider };
 
 /** The selected public provider is fixed to InstaForex. Legacy adapters stay available for offline checks, not fallback routing. */
 const quoteOrder = () => [instaProvider];

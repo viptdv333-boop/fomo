@@ -8,7 +8,7 @@
  *   - sandbox-invest-public-api.tinkoff.ru    (T-Invest sandbox)
  *   - iss.moex.com                            (public ISS: moved to the same root around 2026-11-20; Node then failed with SELF_SIGNED_CERT_IN_CHAIN
  *                                               and every ISS call — futures spec, guest candles, search — returned an error. Verified on the server.)
- * The fix must not widen trust for the other outbound hosts (Bybit, YooKassa, FMP, mail ...), so NODE_EXTRA_CA_CERTS (process-wide) is NOT used.
+ * The fix must not widen trust for the other outbound hosts (Bybit, YooKassa, Yahoo, mail ...), so NODE_EXTRA_CA_CERTS (process-wide) is NOT used.
  * Instead requests to the exact hosts above (https / wss, port 443) get their own undici Agent (fetch) or a `ca` option (ws) whose CA list is
  * Node's default roots (tls.rootCertificates) + the PEM from the file named by ALGOPACK_CA_FILE (or its alias RU_ROOT_CA_FILE).
  * Every other host keeps the default trust.

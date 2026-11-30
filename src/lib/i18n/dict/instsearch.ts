@@ -1,5 +1,4 @@
 import type { SectionDict } from "./types";
-import { US_FUTURES } from "../../us-futures";
 
 // Instrument search dialog (watchlist «Добавить инструмент», symbol search, compare): title, filters, futures asset chips, hints; names of the US futures.
 // Rows are [key, ru, en, cn].
@@ -43,7 +42,7 @@ const rows: [string, string, string, string][] = [
   ["is.country.NO", "Норвегия", "Norway", "挪威"],
   ["is.country.NZ", "Новая Зеландия", "New Zealand", "新西兰"],
   ["is.sub.RU", "MOEX · срочный рынок FORTS", "MOEX · FORTS derivatives", "MOEX · FORTS 衍生品市场"],
-  ["is.sub.US", "CME Group, ICE US · данные FMP и Databento", "CME Group, ICE US · FMP and Databento data", "CME Group、ICE US · FMP 与 Databento 数据"],
+  ["is.sub.US", "CME Group, ICE US · данные Yahoo Finance и Databento", "CME Group, ICE US · Yahoo Finance and Databento data", "CME Group、ICE US · Yahoo Finance 与 Databento 数据"],
   ["is.sub.DE", "Eurex · Databento", "Eurex · Databento", "Eurex · Databento"],
   ["is.sub.GB", "ICE Europe · Databento", "ICE Europe · Databento", "ICE Europe · Databento"],
   ["is.sub.NL", "ICE Endex · Databento", "ICE Endex · Databento", "ICE Endex · Databento"],
@@ -110,7 +109,6 @@ const rows: [string, string, string, string][] = [
   ["is.add", "Добавить {ticker} в список", "Add {ticker} to the list", "将 {ticker} 加入列表"],
   ["is.remove", "Убрать {ticker} из списка", "Remove {ticker} from the list", "将 {ticker} 从列表移除"],
   ["is.inList", "{ticker}: уже в списке", "{ticker}: already in the list", "{ticker}：已在列表中"],
-  ["is.src.fmp", "Данные FMP: непрерывная серия ближайшего контракта", "FMP data: continuous front-month series", "FMP 数据：近月连续合约"],
   ["is.hint.watchlist", "Shift + Клик или Shift + Enter — добавить инструмент и закрыть диалоговое окно", "Shift + Click or Shift + Enter to add the symbol and close the dialog", "Shift + 点击或 Shift + Enter：添加品种并关闭对话框"],
   ["is.hint.pick", "↑↓ — выбрать, Enter — открыть, → — контракты, Esc — закрыть", "↑↓ to move, Enter to open, → for contracts, Esc to close", "↑↓ 选择，Enter 打开，→ 合约，Esc 关闭"],
 ];
@@ -120,12 +118,6 @@ for (const [key, ru, en, cn] of rows) {
   dict.ru[key] = ru;
   dict.en[key] = en;
   dict.cn[key] = cn;
-}
-// names of the US futures in the watchlist / info card (the Chinese UI shows the exchange's English name)
-for (const f of US_FUTURES) {
-  dict.ru[`instname.${f.symbol}`] = f.ru;
-  dict.en[`instname.${f.symbol}`] = f.en;
-  dict.cn[`instname.${f.symbol}`] = f.en;
 }
 
 export default dict;

@@ -1,5 +1,5 @@
 /**
- * DEV / TEST ONLY fixture in the shape of FMP stable/economic-calendar rows (hand-built from the documented shape, NOT a recording:
+ * DEV / TEST ONLY fixture in the shared calendar input shape (hand-built from the documented shape, NOT a recording:
  * the key available while developing had no access to this endpoint). Served by the API route only when
  * ECON_CALENDAR_MOCK is set AND NODE_ENV is not production; also used by scripts/check-econ-calendar.ts.
  */
@@ -80,8 +80,8 @@ function addDays(date: string, n: number): string {
 
 const round = (v: number, dec: number) => Math.round(v * 10 ** dec) / 10 ** dec;
 
-/** FMP-shaped raw rows for [from, to] (inclusive YYYY-MM-DD, UTC) as of `nowMs`: past releases have an actual, future ones do not. */
-export function mockFmpRows(from: string, to: string, nowMs: number): Record<string, unknown>[] {
+/** Calendar raw rows for [from, to] (inclusive YYYY-MM-DD, UTC) as of `nowMs`: past releases have an actual, future ones do not. */
+export function mockCalendarRows(from: string, to: string, nowMs: number): Record<string, unknown>[] {
   const rows: Record<string, unknown>[] = [];
   let date = from;
   let guard = 0;

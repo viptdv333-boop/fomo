@@ -9,8 +9,8 @@
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.FomoSwRules = api;
 })(typeof self !== "undefined" ? self : this, function () {
-  // v8: the stored pages / build files of v7 may be a mix of two releases (an old page shell with new chunks): every old cache is dropped once
-  var VERSION = "v8";
+  // v9: drop old terminal pages and responses cached for the retired market-data provider.
+  var VERSION = "v9";
   var CACHES = {
     static: "fomo-static-" + VERSION,
     pages: "fomo-pages-" + VERSION,
@@ -185,7 +185,6 @@
     [/^\/api\/market-search$/, 2 * MIN],
     [/^\/api\/futures(\/|$)/, 10 * MIN],
     [/^\/api\/contracts$/, 10 * MIN],
-    [/^\/api\/fmp-stats$/, 10 * MIN],
     [/^\/api\/crypto-stats$/, 5 * MIN],
   ];
 
@@ -215,7 +214,7 @@
     /^\/api\/users\/[^/]+\/followers$/,
   ];
   /** market reads whose stored copy is shown instantly and compared with the network afterwards (the open screens update on a diff) */
-  var LIVE_MARKET_API = [/^\/api\/quotes?$/, /^\/api\/orderbook$/, /^\/api\/orderflow$/, /^\/api\/market-search$/, /^\/api\/futures(\/|$)/, /^\/api\/contracts$/, /^\/api\/fmp-stats$/, /^\/api\/crypto-stats$/];
+  var LIVE_MARKET_API = [/^\/api\/quotes?$/, /^\/api\/orderbook$/, /^\/api\/orderflow$/, /^\/api\/market-search$/, /^\/api\/futures(\/|$)/, /^\/api\/contracts$/, /^\/api\/crypto-stats$/];
   function isLiveChannelApi(pathname, search) {
     for (var i = 0; i < LIVE_CHANNEL_API.length; i++) if (LIVE_CHANNEL_API[i].test(pathname)) return true;
     for (var k = 0; k < LIVE_MARKET_API.length; k++) if (LIVE_MARKET_API[k].test(pathname)) return true;

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { restoredSelection, savedSelection, selectionSource } from "../src/lib/terminal-selection";
 
 const staleSber="?symbol=SBER&source=moex";
-for(const [source,dataTicker] of [["instaforex","XAUUSD"],["instaforex","GOLD.m"],["instaforex","NG"],["yahoo","^GSPC"],["yahoo","0700.HK"],["moex","GL1!"],["bybit","BTCUSDT"],["binance","ETHUSDT"],["forex","EURUSD"],["fmp","GCUSD"],["databento","GC.c.0"],["twelvedata","EURUSD"]]) {
+for(const [source,dataTicker] of [["instaforex","XAUUSD"],["instaforex","GOLD.m"],["instaforex","NG"],["yahoo","^GSPC"],["yahoo","0700.HK"],["moex","GL1!"],["bybit","BTCUSDT"],["binance","ETHUSDT"],["forex","EURUSD"],["yahoo","GC=F"],["databento","GC.c.0"],["twelvedata","EURUSD"]]) {
   const saved=JSON.stringify({source,dataTicker});
   assert.deepEqual(savedSelection(saved),{source,symbol:dataTicker});
   assert.deepEqual(restoredSelection(saved,staleSber),{source,symbol:dataTicker});

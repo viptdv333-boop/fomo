@@ -88,12 +88,12 @@ eq("every default favourite is in the table", DEFAULT_FAVORITE_INTERVALS.every((
   eq("MOEX merged: 2m 3m from 1m; 20m from 10m; 30m 45m from 15m; 2h 3h 6h from 1h; 8h 12h from 4h", ["2", "3", "20", "30", "45", "120", "180", "360", "480", "720"].map((id) => P(id, "moex")), ["1x2", "1x3", "10x2", "15x2", "15x3", "60x2", "60x3", "60x6", "240x2", "240x3"]);
   eq("Bybit native: 1 3 5 15 30 60 120 240 360 720 D W M", ["1", "3", "5", "15", "30", "60", "120", "240", "360", "720", "D", "W", "M"].map((id) => P(id, "bybit")), ["1x1", "3x1", "5x1", "15x1", "30x1", "60x1", "120x1", "240x1", "360x1", "720x1", "Dx1", "Wx1", "Mx1"]);
   eq("Bybit merged: 2m from 1m; 10m 20m from 5m; 45m from 15m; 3h from 1h; 8h from 4h", ["2", "10", "20", "45", "180", "480"].map((id) => P(id, "bybit")), ["1x2", "5x2", "5x4", "15x3", "60x3", "240x2"]);
-  eq("FMP / FX / unknown sources: the common set, the rest merged (30m from 15m, like before)", ["30", "3", "10", "120"].map((id) => P(id, "fmp")), ["15x2", "1x3", "5x2", "60x2"]);
+  eq("Yahoo uses native 30-minute bars and aggregates custom intervals", ["30", "3", "10", "120"].map((id) => P(id, "yahoo")), ["30x1", "1x3", "5x2", "60x2"]);
   eq("the same for forex and an unknown source", [P("30", "forex"), P("30", "xyz"), P("10", "forex")], ["15x2", "15x2", "5x2"]);
   eq("intervalPlan is timeframePlan", intervalPlan("45", "moex"), timeframePlan("45", "moex"));
   eq("a merged plan carries the bar length; a native one 0", [intervalPlan("45", "moex").ms, intervalPlan("5", "moex").ms], [45 * MIN, 0]);
   // for every source and every minute-or-longer timeframe: the base is a native interval of the source, base x ratio = the timeframe
-  for (const source of ["moex", "bybit", "fmp", "forex", "none"]) {
+  for (const source of ["moex", "bybit", "yahoo", "forex", "none"]) {
     const bad: string[] = [];
     for (const id of MENU_INTERVALS) {
       const p = timeframePlan(id, source);
@@ -106,13 +106,13 @@ eq("every default favourite is in the table", DEFAULT_FAVORITE_INTERVALS.every((
     }
     eq(`${source}: every timeframe resolves to a served base`, bad, []);
   }
-  eq("the server's interval sets", [serverIntervals("moex"), serverIntervals("bybit"), serverIntervals("fmp"), serverIntervals("forex")], [
+  eq("the server's interval sets", [serverIntervals("moex"), serverIntervals("bybit"), serverIntervals("yahoo"), serverIntervals("forex")], [
     ["1", "5", "15", "60", "240", "D", "W", "M", "Y", "10"],
     ["1", "3", "5", "15", "30", "60", "120", "240", "360", "720", "D", "W", "M", "Y"],
-    ["1", "5", "15", "60", "240", "D", "W", "M", "Y", "30"],
+    ["1", "5", "15", "30", "60", "240", "D", "W", "M", "Y"],
     ["1", "5", "15", "60", "240", "D", "W", "M", "Y", "30"],
   ]);
-  eq("seconds are not in any server set", ["moex", "bybit", "fmp", "forex"].some((s) => serverIntervals(s).some(isSecondsInterval)), false);
+  eq("seconds are not in any server set", ["moex", "bybit", "yahoo", "forex"].some((s) => serverIntervals(s).some(isSecondsInterval)), false);
   eq("NATIVE_INTERVALS is the common set", NATIVE_INTERVALS, ["1", "5", "15", "60", "240", "D", "W", "M", "Y"]);
 }
 
@@ -120,7 +120,7 @@ eq("every default favourite is in the table", DEFAULT_FAVORITE_INTERVALS.every((
 eq("seconds plan is live", timeframePlan("15s", "bybit"), { base: "15s", ratio: 1, ms: 0, live: true });
 // MOEX seconds depend on the server's answer (/api/moex-seconds): null = not asked yet, false = off / no token / guest, true = served
 eq("MOEX flag starts unknown", getMoexSeconds(), null);
-eq("seconds are offered for Bybit only until the server says MOEX has them", [secondsSupported("bybit"), secondsSupported("moex"), secondsSupported("fmp"), secondsSupported("forex")], [true, false, false, false]);
+eq("seconds are offered for Bybit only until the server says MOEX has them", [secondsSupported("bybit"), secondsSupported("moex"), secondsSupported("yahoo"), secondsSupported("forex")], [true, false, false, false]);
 eq("picker list: Bybit starts with seconds, MOEX does not have them (yet)", [pickerIntervals("bybit").slice(0, 6), pickerIntervals("moex").some(isSecondsInterval), pickerIntervals("moex").length], [["1s", "5s", "10s", "15s", "30s", "1"], false, MENU_INTERVALS.length]);
 eq("a saved seconds timeframe survives the moment the MOEX answer is unknown, and goes back to 1m once the server says no", [usableInterval("15s", "moex"), secondsPending("moex"), secondsPending("bybit")], ["15s", true, false]);
 {
@@ -129,9 +129,9 @@ eq("a saved seconds timeframe survives the moment the MOEX answer is unknown, an
   setMoexSeconds(false);
   eq("server says no: seconds fall back to 1m on MOEX, Bybit unchanged", [usableInterval("15s", "moex"), usableInterval("15s", "bybit"), usableInterval("45", "moex"), secondsSupported("moex"), secondsPending("moex")], ["1", "15s", "45", false, false]);
   setMoexSeconds(true);
-  eq("server says yes: MOEX (and only MOEX besides Bybit) has the seconds group", [secondsSupported("moex"), secondsSupported("fmp"), secondsSupported("forex"), usableInterval("15s", "moex")], [true, false, false, "15s"]);
+  eq("server says yes: MOEX (and only MOEX besides Bybit) has the seconds group", [secondsSupported("moex"), secondsSupported("yahoo"), secondsSupported("forex"), usableInterval("15s", "moex")], [true, false, false, "15s"]);
   eq("picker list for MOEX starts with the seconds, like Bybit", [pickerIntervals("moex").slice(0, 6), pickerIntervals("moex").length], [["1s", "5s", "10s", "15s", "30s", "1"], MENU_INTERVALS.length + SECOND_INTERVALS.length]);
-  eq("typed 30s / 15с are accepted on MOEX, not on FMP", [parseTypedInterval("30s", "moex"), parseTypedInterval("15с", "moex"), parseTypedInterval("30s", "fmp")], ["30s", "15s", null]);
+  eq("typed 30s / 15с are accepted on MOEX, not on Yahoo", [parseTypedInterval("30s", "moex"), parseTypedInterval("15с", "moex"), parseTypedInterval("30s", "yahoo")], ["30s", "15s", null]);
   eq("subscribers were told about each change", ticks, 2);
   setMoexSeconds(true);
   eq("the same answer again does not notify", ticks, 2);

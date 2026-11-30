@@ -1,3 +1,4 @@
+import { migrateMarketData } from "@/lib/retired-market-source";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -49,7 +50,7 @@ export async function GET(
   const related = instrument.relatedFrom.map(r => r.related);
   const { relatedFrom: _, ...rest } = instrument;
 
-  return NextResponse.json({ ...rest, relatedInstruments: related });
+  return NextResponse.json(migrateMarketData({ ...rest, relatedInstruments: related }));
 }
 
 export async function PUT(

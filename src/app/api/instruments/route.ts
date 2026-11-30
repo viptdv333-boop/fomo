@@ -1,3 +1,4 @@
+import { migrateMarketData } from "@/lib/retired-market-source";
 import { NextResponse } from "next/server";
 import { NextRequest } from "next/server";
 import { auth } from "@/lib/auth";
@@ -76,10 +77,10 @@ export async function GET(request: NextRequest) {
       return { inst, score };
     });
     scored.sort((a, b) => b.score - a.score || a.inst.name.localeCompare(b.inst.name));
-    return NextResponse.json(scored.slice(0, 20).map((s) => s.inst));
+    return NextResponse.json(migrateMarketData(scored.slice(0, 20).map((s) => s.inst)));
   }
 
-  return NextResponse.json(instruments);
+  return NextResponse.json(migrateMarketData(instruments));
 }
 
 export async function POST(request: NextRequest) {
@@ -92,7 +93,7 @@ export async function POST(request: NextRequest) {
   }
 
   const body = await request.json();
-  const parsed = createInstrumentSchema.safeParse(body);
+  const parsed = createInstrumentSchema.safeParse(migrateMarketData(body));
   if (!parsed.success) {
     return NextResponse.json(
       { error: "Invalid input", details: parsed.error.issues },

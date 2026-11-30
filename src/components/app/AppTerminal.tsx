@@ -2,13 +2,11 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useT } from "@/lib/i18n/client";
 import type { Locale } from "@/lib/i18n/locale-url";
 import DemoGate from "@/components/shared/DemoGate";
 import { isTerminalSite } from "@/lib/site-mode";
-import { FOMO_COMMUNITY_URL } from "@/lib/fomo-ideas";
 import { FomoSpotBanner } from "@/components/chart/FomoPanel";
 import { localZone } from "@/lib/chart/settings";
 import CalendarPanel from "@/components/chart/calendar/CalendarPanel";
@@ -39,13 +37,11 @@ import {
   showDelayNote,
 } from "@/lib/app-terminal";
 import { useDemoGate } from "@/lib/useDemoGate";
-import { calcTickerFor, calculatorHref } from "@/lib/futures-calc";
 import { isNativeApp, onNativeImmersiveReset, setNativeImmersive } from "@/lib/native-app";
 import { collapseOnPop, fsPushState, fullscreenPlan, isFsHistoryState } from "@/lib/app-fullscreen";
 import { raisesKeyboard } from "@/lib/app-ui";
 import AppIcon from "./AppIcon";
 import { useBackLayer } from "./useBackLayer";
-import { useAppTopToolbar } from "./useAppUi";
 import { holdHtmlClass } from "@/lib/html-class";
 import "./fullscreen.css";
 import "./ios-chart.css";
@@ -95,9 +91,8 @@ export default function AppTerminal({ selected, onSelectSymbol }: { selected: Te
   const guest = status === "unauthenticated";
   const handle = useRef<AppChartHandle | null>(null);
   // wide window with a mouse: the chart brings the web terminal's top toolbar; the phone-style timeframe row / caption / expand icon / alert icon are not repeated
-  const tb = useAppTopToolbar();
-  // the phone version of the new look (design "FOMO Terminal Mobile"): an opt-in skin, never on a wide window with a mouse (that one has the web toolbar)
-  const macSkin = useAppMacSkin(!tb);
+  // the phone version of the new look (design "FOMO Terminal Mobile"): the only mobile layout; wide windows use the desktop page
+  const macSkin = useAppMacSkin();
   const mac = macSkin.on;
   // the phone terminal opens on the watchlist (like TradingView's mobile app): a tap on a row takes that chart full screen, Back returns here.
   // A deep link that names a symbol or a panel opens the chart page instead.
@@ -136,7 +131,7 @@ export default function AppTerminal({ selected, onSelectSymbol }: { selected: Te
 
   // the page owns the edge-to-edge layout of <main> while it is shown
   useLayoutEffect(() => holdHtmlClass(["app-term-on"]), []);
-  // the new look brings its own bottom bar: the app's dock steps aside while this screen wears it (and comes back with the classic look / on leaving)
+  // the new look brings its own bottom bar: the app's dock steps aside while this screen wears it (and comes back on leaving)
   useLayoutEffect(() => (mac ? holdHtmlClass(["app-mac-on"]) : undefined), [mac]);
 
   const inList = !!selected && watchlist.items.some((i) => qKey(i) === qKey(selected));
@@ -400,17 +395,10 @@ export default function AppTerminal({ selected, onSelectSymbol }: { selected: Te
   const tone = changeTone(quote?.changePercent);
   const delayed = !!selected && showDelayNote(selected.source, !!chart?.delayed, guest);
   const tfLabel = chart ? formatInterval(chart.interval, t) : "";
-  const tool = (key: string, icon: "list" | "pulse" | "pen" | "bell" | "sliders" | "windows", label: string, run: () => void, badge?: number) => (
-    <button key={key} type="button" className="app-term-tool" onClick={run}>
-      <AppIcon name={icon} size={22} stroke={1.8} />
-      <span>{label}</span>
-      {badge ? <span className="app-term-tool-n">{badge}</span> : null}
-    </button>
-  );
   const h = handle;
 
   /* ---------- the phone version of the new look: the same chart and the same actions in the design's layout ---------- */
-  if (mac) {
+  {
     const loc = locale as "ru" | "en" | "cn";
     const onMacTab = (id: MacTabId) => {
       const a = macTabAction(id);
@@ -604,208 +592,4 @@ export default function AppTerminal({ selected, onSelectSymbol }: { selected: Te
       </DemoGate>
     );
   }
-
-  return (
-    <DemoGate kind="terminal" path="/terminal" layout="flow">
-      <div className="app-term" data-tb={tb ? "1" : undefined}>
-        <h1 className="sr-only">{t("term2.heading")}</h1>
-
-        <div className="app-term-bar">
-          <button type="button" className="app-term-tick" onClick={() => h.current?.openSearch()} aria-label={t("appui.term.pickTicker")}>
-            {selected?.ticker ?? NO_VALUE}
-            <AppIcon name="chevD" size={14} stroke={2} />
-          </button>
-          <div className="app-term-px">
-            <div className="app-term-price">{selected ? priceText(quote, selected, locale) : NO_VALUE}</div>
-            <div className="app-term-chg" data-tone={tone ?? undefined}>
-              {pctLabel(quote?.changePercent, locale)} · {selected ? instName(selected, t) : ""}
-            </div>
-          </div>
-          <button type="button" className="app-term-ico app-term-star" data-on={inList ? "1" : undefined} onClick={toggleFav} aria-pressed={inList} aria-label={t(inList ? "appui.term.unfav" : "appui.term.fav")}>
-            {inList ? "★" : "☆"}
-          </button>
-          {!tb && (
-            <button type="button" className="app-term-ico" onClick={() => h.current?.openAlerts()} aria-label={t("appui.term.alert")}>
-              <AppIcon name="bell" size={22} stroke={1.8} />
-            </button>
-          )}
-        </div>
-
-        {/* the first screen: sticky symbol bar above; timeframes, chart, range row and tool row fill the whole screen above the dock; the rest is below the fold */}
-        <div className="app-term-first">
-        {!tb && (
-        <ChartErrorBoundary compact>
-          <AppTimeframes
-            interval={chart?.interval ?? APP_TERM_TFS[0]}
-            favs={chart?.favIntervals ?? (APP_TERM_TFS as string[])}
-            source={chart?.source ?? selected?.source ?? ""}
-            onPick={(id) => h.current?.setInterval(id)}
-            onFavs={(list) => h.current?.setFavIntervals(list)}
-          />
-        </ChartErrorBoundary>
-        )}
-
-        {/* the slot keeps the page's height while the chart block is a fixed full-screen layer */}
-        <div className="app-term-slot">
-          <div ref={layerRef} className={`app-term-chart tv3${expanded ? " app-term-fs" : ""}`}>
-            {!expanded && !tb && (
-              <div className="app-term-cap">
-                {selected && (
-                  <span className="app-term-cap-t">
-                    {[selected.ticker, tfLabel, exchangeLabel(selected.source)].filter(Boolean).join(" · ")}
-                  </span>
-                )}
-                {chart?.delayed && <span className="app-term-cap-d">{t("appui.term.delayed")}</span>}
-              </div>
-            )}
-            <div className="app-term-chartbody">{body}</div>
-            {!expanded && !tb && (
-              <button type="button" className="app-term-expand" onClick={openFs} aria-label={t("appui.term.expand")} title={t("appui.term.expand")}>
-                <FsGlyph on={false} />
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="app-term-ranges" role="group" aria-label={t("appui.term.range")}>
-          {APP_TERM_RANGES.map((r) => (
-            <button
-              key={r}
-              type="button"
-              className="app-term-range"
-              data-on={range === r ? "1" : undefined}
-              onClick={() => {
-                setRange(r);
-                h.current?.applyRange(r);
-              }}
-            >
-              {t(`shell.range.${r}`)}
-            </button>
-          ))}
-        </div>
-
-        <div className="app-term-tools" data-n={chart?.windows ? 6 : 5}>
-          {tool("watch", "list", t("appui.term.toolWatch"), () => h.current?.openWatchlist())}
-          {tool("ind", "pulse", t("appui.term.toolInd"), () => h.current?.openIndicators())}
-          {tool("draw", "pen", t("appui.term.toolDraw"), () => h.current?.toggleDrawTools())}
-          {tool("alert", "bell", t("appui.term.toolAlert"), () => h.current?.openAlerts())}
-          {tool("set", "sliders", t("appui.term.toolSet"), () => h.current?.openSettings())}
-          {chart?.windows && tool("win", "windows", t("appui.term.toolWin"), () => h.current?.addWindow(), chart.windows.count)}
-        </div>
-        </div>
-
-        {TERMINAL_SITE && <FomoSpotBanner />}
-
-        {!wide && selected && calcTickerFor(selected.source, selected.dataTicker) && (
-          <Link
-            href={calculatorHref(locale as Locale, { ticker: calcTickerFor(selected.source, selected.dataTicker), entry: quote && Number.isFinite(quote.price) ? quote.price : null, from: "terminal" })}
-            prefetch={false}
-            className="app-term-ideas"
-            data-calc-link
-          >
-            <AppIcon name="calc" size={18} stroke={1.8} />
-            <span className="app-term-ideas-t">
-              {t("nav.calculator")}
-              <span className="app-term-ideas-s">{t("appprof.calcSub")}</span>
-            </span>
-            <AppIcon name="chevR" size={18} stroke={1.8} />
-          </Link>
-        )}
-
-        {/* the chart's own side panel already shows the watchlist (wide window): no second list under the chart; narrow window or panel hidden: this one */}
-        {!hideWatch && (TERMINAL_SITE || algoSegs ? (
-          <div className="app-term-seg" role="tablist" data-n={1 + (TERMINAL_SITE ? 1 : 0) + (algoSegs ? 2 : 0)}>
-            <button type="button" role="tab" aria-selected={effSeg === "watch"} data-on={effSeg === "watch" ? "1" : undefined} onClick={() => setSeg("watch")}>
-              {algoSegs ? t("mnav.watchlist") : t("appui.term.watch")}
-            </button>
-            {TERMINAL_SITE && (
-              <button type="button" role="tab" aria-selected={effSeg === "cal"} data-on={effSeg === "cal" ? "1" : undefined} onClick={() => setSeg("cal")}>
-                {t("nav.calendar")}
-              </button>
-            )}
-            {algoSegs && (
-              <>
-                <button type="button" role="tab" aria-selected={effSeg === "ob"} data-on={effSeg === "ob" ? "1" : undefined} data-seg-ob onClick={() => setSeg("ob")}>
-                  {t("shell.tab.orderbook")}
-                </button>
-                <button type="button" role="tab" aria-selected={effSeg === "algo"} data-on={effSeg === "algo" ? "1" : undefined} data-seg-algo onClick={() => setSeg("algo")}>
-                  {t("ap.seg.algo")}
-                </button>
-              </>
-            )}
-          </div>
-        ) : (
-          <div className="app-term-wtitle">{t("appui.term.watch")}</div>
-        ))}
-        {TERMINAL_SITE && effSeg === "cal" && (
-          <div className="tv3 app-term-cal" data-app-calendar>
-            <CalendarPanel zone={zone} visible />
-          </div>
-        )}
-        {algoSegs && selected && effSeg === "ob" && (
-          <div className="tv3 app-term-cal" data-app-orderbook>
-            <OrderBookPanel inst={selected} visible last={quote?.price} dayChange={quote?.change} />
-          </div>
-        )}
-        {algoSegs && selected && effSeg === "algo" && (
-          <div className="tv3 app-term-cal" data-app-algopack>
-            <AlgoPanel inst={selected} visible />
-          </div>
-        )}
-        {!hideWatch && <div className="app-term-watch" ref={clsRowsRef} hidden={effSeg !== "watch"}>
-          {!mac && effSeg === "watch" && (
-            <div className="app-term-lists">
-              <ListSwitch wl={watchlist} />
-            </div>
-          )}
-          {watchlist.items.length === 0 ? (
-            <div className="app-term-wempty">{t("appui.term.watchEmpty")}</div>
-          ) : (
-            orderedWatchItems.map((i) => {
-              const q = quotes[qKey(i)];
-              const tn = changeTone(q?.changePercent);
-              return (
-                <WatchlistSwipeRow key={qKey(i)} {...swipeProps(i)}>
-                <button type="button" className="app-term-wrow" data-sel={selected && qKey(i) === qKey(selected) ? "1" : undefined} onClick={() => {
-                    onSelectSymbol(i);
-                    // the chart is above the list: bring it into view (the design leaves the scroll as is, but then the tap shows nothing)
-                    document.querySelector("main")?.scrollTo({ top: 0, behavior: "smooth" });
-                  }}>
-                  <span className="app-term-wl">
-                    <span className="app-term-wt">{i.ticker}{watchlist.pinned(i) && <span className="app-wl-ticker-pin" aria-label={t("wl.pin")}><AppIcon name="pin" size={17} stroke={2.2} /></span>}{" "}<WatchlistDelayClock source={i.source} label={t("wl.delayed.tip")} /></span>
-                    <span className="app-term-wn">{instName(i, t)}</span>
-                  </span>
-                  <span className="app-term-wr">
-                    <span className="app-term-wp">{priceText(q, i, locale)}</span>
-                    <span className="app-term-wc" data-tone={tn ?? undefined}>
-                      {pctLabel(q?.changePercent, locale)}
-                    </span>
-                  </span>
-                </button>
-                </WatchlistSwipeRow>
-              );
-            })
-          )}
-        </div>}
-
-        {rowActionsSheet}
-
-        {TERMINAL_SITE && (
-          <a href={FOMO_COMMUNITY_URL} target="_blank" rel="noopener" className="app-term-ideas app-term-comm" data-fomo-community>
-            <AppIcon name="users" size={18} stroke={1.8} />
-            <span className="app-term-ideas-t">
-              {t("termsite.community")}
-              <span className="app-term-ideas-s">{t("termsite.community.sub")}</span>
-            </span>
-            <AppIcon name="chevR" size={18} stroke={1.8} />
-          </a>
-        )}
-
-        <div className="app-term-disc">
-          {t("appui.term.disc")}
-          {delayed ? ` ${t("appui.term.disc15")}` : ""}
-        </div>
-      </div>
-    </DemoGate>
-  );
 }

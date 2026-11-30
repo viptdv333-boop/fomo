@@ -31,7 +31,7 @@ import type { CalReason } from "@/lib/calendar/types";
  *   desc       1 keeps the long event descriptions (otherwise stripped; events carry hasDesc)
  * Returns a plain array of normalised events (see lib/calendar/types). Never throws: on any failure the array is empty and the
  * reason is in X-Calendar-Reason (ok | mock | no-key | restricted | unauthorized | upstream-error | rate-limited | partial | clamped | bad-range | range-unsupported);
- * X-Calendar-Source: tradingview | fmp | forexfactory | mock | none (+ X-Calendar-Tried with what every provider said,
+ * X-Calendar-Source: tradingview | forexfactory | mock | none (+ X-Calendar-Tried with what every provider said,
  * X-Calendar-Layers: moex,commodity,russia,corp (the extra layers present in the answer), X-Calendar-Coverage: "fromMs..toMs" when the provider knows only a window, e.g. Forex Factory);
  * X-Calendar-Stale: 1 marks an old copy served because the refresh failed.
  */

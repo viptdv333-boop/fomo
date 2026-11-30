@@ -164,7 +164,7 @@ function lsSet(key: string, value: string) {
   } catch {}
 }
 
-/** Why the klines API could not serve a symbol (FMP): shown instead of «Нет данных». */
+/** Why the klines API could not serve a symbol (keyed providers): shown instead of «Нет данных». */
 type ProviderError = "limit" | "plan" | "network" | "key" | "symbol";
 
 /** Spot FX facts of a /api/klines answer: who served the bars, what the volume is, a proxy instrument (metals). */
@@ -193,7 +193,7 @@ async function fetchCandles(source: string, ticker: string, interval: string, li
   );
   // `delayed`: the newest bars are the 15-minute delayed ISS ones (no real-time tail was added); absent for scroll-back pages
   const fx: FxInfo | undefined = typeof j.provider === "string" ? { provider: j.provider, volumeKind: String(j.volumeKind ?? "none"), proxy: typeof j.proxy === "string" ? j.proxy : undefined } : undefined;
-  // FMP says why a chart is empty: the request limit is used up, the instrument is not in the plan, the provider does not answer
+  // The keyed provider says why a chart is empty: the request limit is used up, the instrument is not in the plan, the provider does not answer
   // the providers of the user's own key (Twelve Data, Databento) add «the key is not accepted» and «no such symbol»
   const err: ProviderError | undefined = j.error === "limit" || j.error === "plan" || j.error === "network" || j.error === "key" || j.error === "symbol" ? j.error : undefined;
   return { candles, tzMin: typeof j.serverTzOffsetMin === "number" ? j.serverTzOffsetMin : 0, delayed: typeof j.delayed === "boolean" ? j.delayed : undefined, fx, err, resolved: typeof j.ticker === "string" ? j.ticker : undefined };
@@ -290,9 +290,9 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
   const [prefsLoaded, setPrefsLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [empty, setEmpty] = useState(false);
-  /** why an FMP chart is empty (limit / plan / network), null: no reason given */
+  /** why a keyed-provider chart is empty (limit / plan / network), null: no reason given */
   const [emptyWhy, setEmptyWhy] = useState<ProviderError | null>(null);
-  /** bumped to reload the bars of an FMP chart that was empty because of a limit / outage (the server keeps its own cooldown: a retry is free) */
+  /** bumped to reload the bars of a keyed-provider chart that was empty because of a limit / outage (the server keeps its own cooldown: a retry is free) */
   const [reloadTick, setReloadTick] = useState(0);
   /** MOEX bars up to the 15-minute delay of the public ISS (no online feed for this requester) */
   const [candlesDelayed, setCandlesDelayed] = useState(false);
@@ -818,7 +818,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
     }
   }, [prefsLoaded, csApi, cs.scale.mode, prefs.logScale, update]);
 
-  /* an FMP chart emptied by the request limit or an outage tries again by itself */
+  /* a keyed-provider chart emptied by the request limit or an outage tries again by itself */
   useEffect(() => {
     if (emptyWhy !== "limit" && emptyWhy !== "network") return;
     const id = setTimeout(() => setReloadTick((x) => x + 1), 45_000);
@@ -943,7 +943,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
       liveMemoRef.current = null;
       refreshInd();
       setEmpty(candles.length === 0);
-      setEmptyWhy(candles.length === 0 && (continuous || source === "fmp" || source === "twelvedata" || source === "databento") ? err ?? null : null);
+      setEmptyWhy(candles.length === 0 && (continuous || source === "twelvedata" || source === "databento") ? err ?? null : null);
       setStoredAt(stored);
       setLoading(false);
       setTransformBox(engine.getTransformBox());
@@ -980,7 +980,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
         // The first answer is only a window of the history (a synthesised MOEX interval, 15m / 5m, is built from 1-minute rows: ~3 days, ~220 bars),
         // and the rest used to come only while scrolling left: long indicators (ALMA / SMA 200) started a few bars before the end. Load ALL the
         // older history in the background, page after page, until the exchange has no more (or HISTORY_CAP bars); the view stays where it is.
-        // only for the free public feeds: the keyed ones (Twelve Data, Databento, FMP, forex) count every page against a quota, they keep loading on scroll
+        // only for the free public feeds: the keyed ones (Twelve Data, Databento, forex) count every page against a quota, they keep loading on scroll
         if (!continuous && (source === "moex" || source === "bybit" || source === "binance")) void (async () => {
           let pages = 0;
           drawings.setHistoryPending(true);
@@ -2459,7 +2459,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
               </div>
             )}
             {!loading && empty && (
-              <div className="absolute inset-0 flex items-center justify-center text-sm text-[var(--tv3-muted)] pointer-events-none">{t(continuous && emptyWhy ? "chart.chainUnavailable" : source === "forex" ? "fx.noData" : source === "fmp" && emptyWhy && emptyWhy !== "key" && emptyWhy !== "symbol" ? `fmp.err.${emptyWhy}` : (source === "twelvedata" || source === "databento") && emptyWhy ? `pv.err.${emptyWhy}` : "chart.noData")}</div>
+              <div className="absolute inset-0 flex items-center justify-center text-sm text-[var(--tv3-muted)] pointer-events-none">{t(continuous && emptyWhy ? "chart.chainUnavailable" : source === "forex" ? "fx.noData" : (source === "twelvedata" || source === "databento") && emptyWhy ? `pv.err.${emptyWhy}` : "chart.noData")}</div>
             )}
             {hasSelection && <DrawingStyleBar controller={drawings} onCreateAlert={openAlertFromDrawing} />}
             {!isTransformedType(prefs.chartType) && <IndicatorLegend controller={indicators} getEngine={getEngine} hostRef={hostRef} ready={engineReady} onAlert={(uid) => setIndAlertUi({ uid, editId: null })} trailing={compareItems.length > 0 ? compareLegend(true) : undefined} />}

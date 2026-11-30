@@ -1,5 +1,6 @@
 "use client";
 
+import { migrateMarketData } from "@/lib/retired-market-source";
 import MacGlyph from "./MacGlyph";
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { useT } from "@/lib/i18n/client";
@@ -52,6 +53,7 @@ const LS_KEY = "fomo-chart-multi-v1";
 const DEFAULT_STATE: MultiState = { v: 1, at: 0, layout: "1", panes: [null, null, null], sync: { symbol: false, interval: false, crosshair: true, range: false } };
 
 function normalize(raw: unknown): MultiState {
+  raw=migrateMarketData(raw);
   const r = (raw && typeof raw === "object" ? raw : {}) as Partial<MultiState>;
   const layout = LAYOUTS.some((l) => l.id === r.layout) ? (r.layout as LayoutId) : "1";
   const panes = [0, 1, 2].map((i) => {

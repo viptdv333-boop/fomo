@@ -9,7 +9,6 @@ import { getIssJson, labelTail, type Feed } from "@/lib/algopack-feed";
 import { getAlgopackAccess, getViewer, PRIVATE_HEADERS } from "@/lib/algopack-access";
 import { guestRealtimeFlag } from "@/lib/guest-delay";
 import { getForexCandles, type ForexCandlesResult } from "@/lib/forex";
-import { getFmpFuturesCandles, type FmpCandlesResult } from "@/lib/fmp-futures";
 import { aggregateYearly } from "@/lib/kline-aggregate";
 import { isSecondsInterval, serverIntervals } from "@/lib/chart/timeframes";
 import { binanceCandles } from "@/lib/binance";
@@ -557,6 +556,9 @@ async function handle(request: NextRequest) {
   const toParam = searchParams.get("to");
   const toMs = toParam ? parseInt(toParam) : undefined;
 
+  if (!["moex","bybit","binance","forex","instaforex","yahoo","databento","twelvedata"].includes(source)) {
+    return NextResponse.json({error:"unsupported-source"}, {status:400,headers:{"Cache-Control":"no-store"}});
+  }
   if (!ticker || !source) {
     return NextResponse.json({ error: "source and ticker required" }, { status: 400 });
   }
@@ -581,7 +583,6 @@ async function handle(request: NextRequest) {
   let sec: MoexSecurity | undefined;
   let tail: TailResult | undefined;
   let fx: ForexCandlesResult | undefined;
-  let fmp: FmpCandlesResult | undefined;
   /** a feed read with the requester's own provider key: the answer is for him alone */
   let userFeed: { provider: string; error?: TdError | string; errorDetail?: string; live?: string } | undefined;
 
@@ -593,9 +594,8 @@ async function handle(request: NextRequest) {
   const realtime = source === "moex" ? (await getViewer()).realtime : true;
   const feed: Feed = { ap: privileged, apHits: 0, apMiss: 0, apReason: "" };
 
-  // Yearly bars («1Г», "Y") are the monthly bars of the source merged by calendar year, for every source except FMP, whose layer builds
-  // years (and weeks, months) itself from its daily table. The monthly request is sized for `limit` years (+1 for the cut one).
-  const yearly = interval === "Y" && source !== "fmp";
+  // Yearly bars («1Г», "Y") are the monthly bars of the source merged by calendar year, for every source. The monthly request is sized for `limit` years (+1 for the cut one).
+  const yearly = interval === "Y";
   const srcInterval = yearly ? "M" : interval;
   const srcLimit = yearly ? Math.min(Math.max(limit, 1) * 12 + 12, 1500) : limit;
 
@@ -618,11 +618,6 @@ async function handle(request: NextRequest) {
       sec = result.sec;
       tail = result.tail;
     }
-  } else if (source === "fmp") {
-    // FMP (US futures / stocks) through its own layer: native + aggregated intervals, history paging, cache, and an explicit
-    // `error` ("limit" | "plan" | "network") instead of a silent empty answer
-    fmp = await getFmpFuturesCandles(ticker, interval, { to: toMs, limit: Math.min(Math.max(limit, 1), 5000) });
-    candles = fmp.candles;
   } else if (source === "bybit") {
     candles =
       toMs !== undefined
@@ -666,7 +661,7 @@ async function handle(request: NextRequest) {
     fx = { ...data, provider: "instaforex" };
     candles = data.candles;
   } else if (source === "forex") {
-    // spot FX through the provider layer (FMP, then keyless fallbacks): UTC epoch bars, continuous 24x5, tick volume or none
+    // spot FX through the provider layer (InstaForex): UTC epoch bars, continuous 24x5, tick volume or none
     fx = await getForexCandles(ticker, srcInterval, undefined, toMs, Math.min(Math.max(srcLimit, 1), 5000));
     candles = fx.candles;
   }
@@ -694,9 +689,6 @@ async function handle(request: NextRequest) {
       : fx
         ? // FX bars move every second: a shared cache may hold them briefly; an empty answer is not cached at all
           { "Cache-Control": candles.length === 0 ? "no-store" : /^[DWMY]$/.test(interval) ? "public, s-maxage=60, stale-while-revalidate=30" : "public, s-maxage=10, stale-while-revalidate=10" }
-      : fmp
-        ? // a provider failure (limit / plan / network) and stale copies must not sit in a shared cache; intraday FMP bars move every minute
-          { "Cache-Control": fmp.error || fmp.stale || candles.length === 0 ? "no-store" : /^[DWMY]$/.test(interval) ? "public, s-maxage=60, stale-while-revalidate=30" : "public, s-maxage=10, stale-while-revalidate=10" }
       : tail?.tail === "tinkoff"
         ? // a real-time tail must not be served from a shared cache for a minute; and never to a guest (licensing): only with
           // GUEST_REALTIME=1 (everybody is entitled, the old behaviour) may it sit in a shared cache for a moment
@@ -735,17 +727,6 @@ async function handle(request: NextRequest) {
       ...(fx ? { provider: fx.provider, volumeKind: fx.volume, ...(fx.proxy ? { proxy: fx.proxy } : {}) } : {}),
       // data through the user's own provider key: who served it and, when empty, why ("key" | "limit" | "plan" | "symbol" | "network")
       ...(userFeed ? { provider: userFeed.provider, ...(userFeed.live ? { live: userFeed.live } : {}), ...(userFeed.error ? { error: userFeed.error, errorDetail: userFeed.errorDetail } : {}) } : {}),
-      // FMP: why the answer is empty / incomplete ("limit": request limit exhausted, "plan": symbol or endpoint not in the plan, "network"),
-      // `stale`: some bars are cached ones served after a provider failure, `reachedStart`: no older data exists
-      ...(fmp
-        ? {
-            provider: "fmp",
-            session: fmp.session,
-            reachedStart: fmp.reachedStart,
-            ...(fmp.error ? { error: fmp.error, errorDetail: fmp.detail, ...(fmp.retryAfterSec ? { retryAfterSec: fmp.retryAfterSec } : {}) } : {}),
-            ...(fmp.stale ? { stale: true } : {}),
-          }
-        : {}),
       candles,
     },
     { headers }

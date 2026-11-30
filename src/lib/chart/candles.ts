@@ -1,6 +1,6 @@
 import type { Candle } from "./types";
 
-/* Candles reach the chart from outside: the klines API (MOEX ISS / Bybit / FMP), live quotes, the replay.
+/* Candles reach the chart from outside: the klines API (MOEX ISS / Bybit / Yahoo / InstaForex), live quotes, the replay.
    Whatever comes in must be drawable, because the engine draws a body from `o` to `c` and a wick from `l` to `h`:
    a bar with `o = null` is `o = 0` for the canvas, i.e. a solid body from the close down to the bottom of the pane,
    while the auto-scale (which only looks at `l` and `h`) does not move at all. The same happens for `o = 0`. */

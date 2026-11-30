@@ -1,5 +1,5 @@
 /**
- * Universal market search: FORTS futures (our own classified list: families + exact contracts, perpetuals included), the US futures table (FMP),
+ * Universal market search: FORTS futures (our own classified list: families + exact contracts, perpetuals included), Yahoo futures,
  * MOEX indices and everything else ISS knows (shares of all boards, OFZ / corporate bonds, ETFs and mutual funds, depositary receipts,
  * currency pairs and metals), plus Bybit spot and the forex pairs. Results are tagged (venue / country / category), filtered, ordered and paged here.
  * No Next / DB imports.
@@ -16,7 +16,6 @@ import { getBybitSpotList, looksLikeCoin, pairToItem, POPULAR_CRYPTO, searchCryp
 import { bondItem, currencyItem, fundItem, mixAll, optionItem, parseBoard, pickBonds, pickCurrency, pickFunds, pickOptions, pickStocks, staticPopular, stockItem, type BoardRow } from "./market-popular";
 import { applyFilters, computeFacets, hasFilters, NO_FILTERS, tagItem, type Filters } from "./instrument-filters";
 import { arrangeByAsset, classBoost, FUT_ASSETS, moexAssetOrder } from "./futures-assets";
-import { allUsFutureItems, fmpCatalogOn, scoreUsFutures, usFutureBySymbol, usFutureItem } from "./us-futures";
 import { getIndexRows, indexItem, popularIndexRows, searchIndexRows } from "./moex-indices";
 import { lookupProviderItem, providerItemsOf, searchProviderItems } from "./data/provider-catalog";
 import { searchYahoo, lookupYahoo, yahooPopularFor } from "./yahoo-search";
@@ -263,8 +262,7 @@ async function buildCandidates(q: string, group: GroupTab): Promise<MarketItem[]
   if (group === "future") {
     // Russian and US futures by relevance (RU first on a tie), then the classes ordered by their best hit, RU before US inside a class
     const fut = scoreFutures(await getFortsFamilies(), q);
-    const us = fmpCatalogOn() ? scoreUsFutures(q) : [];
-    const merged = [...fut, ...us]
+    const merged = [...fut]
       .map((x, i) => {
         const item = tagItem(x.item);
         return { item, s: x.s + classBoost(q, item.fgroup), i };
@@ -284,9 +282,8 @@ async function buildCandidates(q: string, group: GroupTab): Promise<MarketItem[]
   ]);
   const fut = all ? scoreFutures(families, q).slice(0, CANDIDATES).map((x) => x.item) : [];
   const exactFut = fut.filter((f) => norm(f.secid) === norm(q));
-  const us = all && fmpCatalogOn() ? scoreUsFutures(q).slice(0, 30).map((x) => x.item) : [];
   const idx = all ? searchIndexRows(indices, q, 20).map(indexItem) : [];
-  const rest = rank([...fut.filter((f) => !exactFut.includes(f)), ...us, ...idx, ...cash], q);
+  const rest = rank([...fut.filter((f) => !exactFut.includes(f)), ...idx, ...cash], q);
   // an exact secid always on top; otherwise futures, indices and cash groups interleave by relevance
   const items = [...exactFut, ...rest].slice(0, CANDIDATES);
   if (all) {
@@ -329,7 +326,7 @@ export function futuresCatalog(families: ContractFamily[], provs: readonly strin
   const ru = families
     .map((f) => tagItem(famItem(refreshDays(f))))
     .sort((a, b) => moexAssetOrder(a.asset ?? "") - moexAssetOrder(b.asset ?? "") || (a.asset ?? "").localeCompare(b.asset ?? ""));
-  return arrangeByAsset([...ru, ...(fmpCatalogOn() ? allUsFutureItems() : []).map(tagItem), ...providerItemsOf("future", provs).map(tagItem)]);
+  return arrangeByAsset([...ru, ...providerItemsOf("future", provs).map(tagItem)]);
 }
 
 type LiveGroup = "stock" | "bond" | "fund" | "currency" | "future" | "option" | "index";
@@ -466,7 +463,7 @@ export function pageOf(list: MarketItem[], group: GroupTab, opts: PageOpts = {})
 
 /** US shares and commodities use InstaForex; international shares/indices keep their existing feed. */
 function withInsta(base: MarketItem[], group: GroupTab, query = ""): MarketItem[] {
-  const kept = base.filter(i => i.source !== "twelvedata" && i.source !== "forex" && !(i.source === "yahoo" && (i.group === "future" || (i.group === "stock" && i.country === "US"))));
+  const kept = base.filter(i => i.source !== "twelvedata" && i.source !== "forex" && !(i.source === "yahoo" && (i.group === "stock" && i.country === "US")));
   const extra = instaItems(group, query).map(tagItem);
   const aliases = base.filter(i=>i.source==="forex").flatMap(i=>{
     const row=instaInstrument(i.secid);
@@ -519,8 +516,6 @@ export async function lookupMarket(id: string, source?: string): Promise<MarketI
     const c = dated.find((c) => c.ticker === id.toUpperCase());
     if (c) return c;
   }
-  const us = usFutureBySymbol(id);
-  if (us) return tagItem(usFutureItem(us));
   const prov = lookupProviderItem(id);
   if (prov && prov.source !== "twelvedata") return tagItem(prov);
   const fx = parseFxSymbol(id);

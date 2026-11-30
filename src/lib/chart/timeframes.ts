@@ -10,7 +10,7 @@
                   MOEX    candle times are Moscow wall clock, so the day starts with the session (09:50 / 10:00 MSK shares, 09:00 futures,
                           the evening session starts its own bar at 19:00 / 19:05);
                   Bybit   epoch UTC, the day is 00:00 UTC, which is also the grid Bybit uses for its own 2h / 4h / 6h / 12h bars;
-                  FMP / FX  as the data layer delivers (UTC epoch, the first bar of the UTC day).
+                  FX  as the data layer delivers (UTC epoch, the first bar of the UTC day).
      live       seconds: no upstream serves second candles, they are folded from trades and never faked from minute bars:
                   Bybit   in the browser from the public trade stream, from the moment the chart is opened (no history);
                   MOEX    the T-Invest tape of trades, folded on the server (server/moex-trades.ts): the last hour as history, then live over the
@@ -162,9 +162,9 @@ const NATIVE: Record<string, string[]> = {
   yahoo: ["1", "5", "15", "30", "60", "240", "D", "W", "M", "Y"],
 };
 
-/** What /api/klines accepts for a source: the native set plus the 30-minute bars the FMP and FX layers also serve themselves. */
+/** What /api/klines accepts for a source: the native set plus the 30-minute bars the FX layer also serve themselves. */
 export function serverIntervals(source: string): string[] {
-  if (source === "fmp" || source === "forex") return [...COMMON_NATIVE, "30"];
+  if (source === "forex") return [...COMMON_NATIVE, "30"];
   return NATIVE[source] ?? COMMON_NATIVE;
 }
 

@@ -65,7 +65,7 @@ const dict: SectionDict = {
     "termlegal.privacy.s5.li4":
       "Telegram, WhatsApp (Meta), Max, VK: идентификатор получателя и текст уведомления, только если вы сами подключили этот способ доставки; webhook получает уведомления на указанный вами адрес;",
     "termlegal.privacy.s5.li5":
-      "источники рыночных данных (МосБиржа, Bybit, FMP и другие): запросы за котировками, как правило, выполняет сервер Терминала, данные вашего аккаунта им не передаются;",
+      "источники рыночных данных (МосБиржа, Bybit, Yahoo Finance и другие): запросы за котировками, как правило, выполняет сервер Терминала, данные вашего аккаунта им не передаются;",
     "termlegal.privacy.s5.li6": "государственные органы: только по обоснованному требованию, предусмотренному законом.",
     "termlegal.privacy.s5.p2": "Каждый из этих сервисов обрабатывает данные по своим правилам. Подключать ли Telegram, WhatsApp, Max, VK или webhook, решаете вы. Сайт fomo.spot (тот же Оператор) получает копию данных аккаунта и профиля, как описано в разделе 1; хэш пароля передаётся между серверами Оператора по защищённому внутреннему соединению. Главный аккаунт находится на fomo.spot: если при входе в Терминал пароль не подошёл, введённый пароль один раз передаётся серверу fomo.spot по этому же внутреннему соединению для проверки; он не сохраняется и не записывается в журналы, а при успешной проверке аккаунт Терминала получает тот же пароль (в виде хэша, который сервер fomo.spot передаёт серверу Терминала по этому же внутреннему соединению).",
 
@@ -142,7 +142,7 @@ const dict: SectionDict = {
 
     "termlegal.terms.s2.h": "2. Что такое Терминал",
     "termlegal.terms.s2.p1":
-      "Терминал — веб-версия и приложения для Android и Windows для просмотра рынков: графики с индикаторами и инструментами рисования, алерты по цене и по линиям, экономический календарь с напоминаниями, список наблюдения. Рыночные данные приходят от МосБиржи, Bybit, FMP (фьючерсы США NYMEX, COMEX, CME, CBOT, ICE) и источников данных по форексу.",
+      "Терминал — веб-версия и приложения для Android и Windows для просмотра рынков: графики с индикаторами и инструментами рисования, алерты по цене и по линиям, экономический календарь с напоминаниями, список наблюдения. Рыночные данные приходят от МосБиржи, Bybit, Yahoo Finance и источников данных по форексу.",
     "termlegal.terms.s2.p2":
       "Терминал не является брокером, биржей или организатором торгов: через него нельзя совершать сделки и выставлять заявки, мы не храним ваши деньги и ценные бумаги и не принимаем платежи. Для работы нужна регистрация.",
     "termlegal.terms.s2.p3":
@@ -286,7 +286,7 @@ const dict: SectionDict = {
     "termlegal.privacy.s5.li4":
       "Telegram, WhatsApp (Meta), Max, VK: the recipient ID and the notification text, only if you connected that delivery method yourself; a webhook receives notifications at the address you specify;",
     "termlegal.privacy.s5.li5":
-      "market data sources (Moscow Exchange, Bybit, FMP and others): quote requests are normally made by the Terminal's server, and your account data is not passed to them;",
+      "market data sources (Moscow Exchange, Bybit, Yahoo Finance and others): quote requests are normally made by the Terminal's server, and your account data is not passed to them;",
     "termlegal.privacy.s5.li6": "public authorities: only on a justified request provided for by law.",
     "termlegal.privacy.s5.p2": "Each of these services processes data under its own rules. Whether to connect Telegram, WhatsApp, Max, VK or a webhook is up to you. The fomo.spot website (the same Operator) receives a copy of the account and profile data as described in section 1; the password hash travels between the Operator's servers over a protected internal connection. The main account is on fomo.spot: if the password does not match when you sign in to the Terminal, the password you typed is sent once to the fomo.spot server over the same internal connection to be checked; it is not stored or written to logs, and when the check succeeds the Terminal account gets the same password (as a hash that the fomo.spot server passes to the Terminal's server over the same internal connection).",
 
@@ -363,7 +363,7 @@ const dict: SectionDict = {
 
     "termlegal.terms.s2.h": "2. What the Terminal is",
     "termlegal.terms.s2.p1":
-      "The Terminal is a web version and Android and Windows apps for viewing markets: charts with indicators and drawing tools, price and line alerts, an economic calendar with reminders, a watchlist. Market data comes from Moscow Exchange, Bybit, FMP (US futures NYMEX, COMEX, CME, CBOT, ICE) and forex data sources.",
+      "The Terminal is a web version and Android and Windows apps for viewing markets: charts with indicators and drawing tools, price and line alerts, an economic calendar with reminders, a watchlist. Market data comes from Moscow Exchange, Bybit, Yahoo Finance and forex data sources.",
     "termlegal.terms.s2.p2":
       "The Terminal is not a broker, an exchange or a trading venue: you cannot trade or place orders through it, we do not hold your money or securities and we do not accept payments. Signing up is required to use it.",
     "termlegal.terms.s2.p3": "At present there are no payments in the Terminal. The Operator may change this, like any other term, with prior notice (section 11).",
@@ -493,7 +493,7 @@ const dict: SectionDict = {
     "termlegal.privacy.s5.li2": "Resend（邮件发送服务）：您的电子邮件地址和邮件内容：验证码、修改密码和电子邮件的通知邮件，以及选择电子邮件方式时的通知；",
     "termlegal.privacy.s5.li3": "Google（Firebase Cloud Messaging）：用于 Android 推送的设备令牌和通知文本；浏览器 Web Push 通过您浏览器的推送服务发送；",
     "termlegal.privacy.s5.li4": "Telegram、WhatsApp（Meta）、Max、VK：接收方标识和通知文本，仅在您自己连接了该方式时；Webhook 会向您指定的地址发送通知；",
-    "termlegal.privacy.s5.li5": "市场数据来源（莫斯科交易所、Bybit、FMP 等）：行情请求通常由终端服务器发出，不会向它们传递您的账户数据；",
+    "termlegal.privacy.s5.li5": "市场数据来源（莫斯科交易所、Bybit、Yahoo Finance 等）：行情请求通常由终端服务器发出，不会向它们传递您的账户数据；",
     "termlegal.privacy.s5.li6": "国家机关：仅在法律规定的有正当理由的要求下。",
     "termlegal.privacy.s5.p2": "这些服务各自按其自身规则处理数据。是否连接 Telegram、WhatsApp、Max、VK 或 Webhook 由您决定。fomo.spot 网站（同一运营者）会收到账户和个人资料数据的副本，详见第 1 节；密码哈希通过受保护的内部通道在运营者的服务器之间传输。主账户在 fomo.spot：如果登录终端时密码不匹配，您输入的密码会通过同一内部通道一次性发送到 fomo.spot 服务器进行验证；该密码不会被保存，也不会写入日志，验证成功后终端账户将采用相同的密码（以哈希形式，由 fomo.spot 服务器通过同一内部通道传给终端服务器）。",
 
@@ -559,7 +559,7 @@ const dict: SectionDict = {
 
     "termlegal.terms.s2.h": "2. 终端是什么",
     "termlegal.terms.s2.p1":
-      "终端是用于查看市场的网页版以及 Android 和 Windows 应用：带指标和画线工具的图表、价格提醒和线条提醒、带提醒的经济日历、自选列表。市场数据来自莫斯科交易所、Bybit、FMP（美国期货 NYMEX、COMEX、CME、CBOT、ICE）以及外汇数据源。",
+      "终端是用于查看市场的网页版以及 Android 和 Windows 应用：带指标和画线工具的图表、价格提醒和线条提醒、带提醒的经济日历、自选列表。市场数据来自莫斯科交易所、Bybit、Yahoo Finance以及外汇数据源。",
     "termlegal.terms.s2.p2": "终端不是券商、交易所或交易组织者：无法通过它进行交易或下单，我们不保管您的资金和证券，也不接收付款。使用需要注册。",
     "termlegal.terms.s2.p3": "目前终端内没有付款。运营者可以改变这一点，也可以修改其他条款，但会提前通知（第 11 节）。",
 

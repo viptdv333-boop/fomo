@@ -11,7 +11,6 @@
  */
 import type { FutAsset, MarketGroup, MarketItem } from "../market-types";
 import { providerById, type DataProvider } from "./providers";
-import { allUsFutureItems, fmpCatalogOn } from "../us-futures";
 
 type ProviderId = Extract<DataProvider["id"], "databento" | "twelvedata">;
 
@@ -319,15 +318,11 @@ function toItem(p: ProviderId, r: Row): MarketItem {
 
 let all: MarketItem[] | null = null;
 
-/**
- * Every provider instrument as search rows. A US future the terminal already serves without a key (the FMP table: CL, GC, ES ...) is listed once,
- * as that row: a second «GC» that wants a key would only confuse. The provider rows are the instruments the free table does not have.
- */
+/** Instruments of connected providers that currently serve live data. */
 export function providerItems(): MarketItem[] {
   if (!all) {
-    const served = new Set((fmpCatalogOn() ? allUsFutureItems() : []).map((i) => i.asset));
     // a provider whose data is not switched on (providers.ts `live`) is not offered at all: an instrument that cannot open is not listed
-    all = (Object.keys(BY_PROVIDER) as ProviderId[]).filter((p) => providerById(p)?.live).flatMap((p) => BY_PROVIDER[p].filter((r) => !(r.group === "future" && r.country === "US" && r.asset && served.has(r.asset))).map((r) => toItem(p, r)));
+    all = (Object.keys(BY_PROVIDER) as ProviderId[]).filter((p) => providerById(p)?.live).flatMap((p) => BY_PROVIDER[p].map((r) => toItem(p, r)));
   }
   return all;
 }

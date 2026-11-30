@@ -112,7 +112,7 @@ eq(
 );
 
 // --- terminal link ------------------------------------------------------------------------------------------------------------
-eq("calcTickerFor: MOEX futures only", [calcTickerFor("moex", "Si"), calcTickerFor("moex", "SBER"), calcTickerFor("bybit", "Si"), calcTickerFor("fmp", "GOLD"), calcTickerFor("moex", "RTS")], ["Si", null, null, null, "RTS"]);
+eq("calcTickerFor: MOEX futures only", [calcTickerFor("moex", "Si"), calcTickerFor("moex", "SBER"), calcTickerFor("bybit", "Si"), calcTickerFor("yahoo", "GOLD"), calcTickerFor("moex", "RTS")], ["Si", null, null, null, "RTS"]);
 eq(
   "calculatorHref",
   [calculatorHref("ru", { ticker: "Si", entry: 94.2, from: "terminal" }), calculatorHref("en", {}), calculatorHref("cn", { ticker: "BR", entry: NaN })],

@@ -1,6 +1,6 @@
 import { buildCommodityEvents, dropOfficialDuplicates } from "./commodities";
 import { corpHasData, getCorporateEvents } from "./corporate";
-import { filterEvents, mergeEvents, normalizeFmpRows } from "./normalize";
+import { filterEvents, mergeEvents, normalizeCalendarRows } from "./normalize";
 import { ffCoverage, normalizeForexFactory } from "./forexfactory";
 import { buildMoexExpirations, buildMoexHolidays, DAYOFF_URL, ISS_FORTS_URL, parseForts, type ForstRow, type MoexLang } from "./moex";
 import { buildRussiaScheduled, dropCoveredByFeed } from "./russia";
@@ -11,14 +11,13 @@ import type { CalEvent, CalReason, CalSource } from "./types";
 /*
  * Server side data source of the calendar. A chain of providers in priority order:
  *   1. TradingView's calendar endpoint (unofficial, all countries, descriptions, 31 days per request)
- *   2. FMP stable/economic-calendar (key from process.env.FMP_API_KEY only; a paid plan takes over automatically)
- *   3. Forex Factory weekly feeds (unofficial, last resort: this + next week, no actual values)
+ *   2. Forex Factory weekly feeds (unofficial, last resort: this + next week, no actual values)
  * The first provider that answers (ok, or returns events) wins; the Moscow Exchange layer and the commodities / agriculture layer
  * (commodities.ts: static, verified report schedule) and the corporate layer (corporate.ts: dividends, bond coupons and reporting dates of
  * Russian issuers from the T-Invest API, cached in the database, refreshed in the background) are merged on top of any of them.
- * Block providers (1, 2) are fetched in Monday-aligned 7-day UTC blocks, so every tab, range and the chart overlay share the
+ * TradingView blocks are fetched in Monday-aligned 7-day UTC blocks, so every tab, range and the chart overlay share the
  * same few upstream calls; cached per block with stale-if-error and a negative cache, one in-flight request per key.
- * Override the chain with ECON_CALENDAR_PROVIDERS="fmp,forexfactory" (comma list); ECON_CALENDAR_MOCK is for development only.
+ * Override the chain with ECON_CALENDAR_PROVIDERS="tradingview,forexfactory" (comma list); ECON_CALENDAR_MOCK is for development only.
  */
 
 const FRESH_MS = 10 * 60_000; // blocks that contain today or the future
@@ -173,25 +172,6 @@ const tradingViewBlock: BlockFetch = async (r) => {
   }
 };
 
-const fmpBlock: BlockFetch = async (r) => {
-  const key = process.env.FMP_API_KEY || "";
-  if (!key) return { events: null, reason: "no-key" };
-  try {
-    const res = await timed(`https://financialmodelingprep.com/stable/economic-calendar?from=${r.from}&to=${r.to}&apikey=${encodeURIComponent(key)}`, {});
-    if (res.status === 402 || res.status === 403) return { events: null, reason: "restricted" };
-    if (res.status === 401) return { events: null, reason: "unauthorized" };
-    if (!res.ok) return { events: null, reason: "upstream-error" };
-    const body: unknown = await res.json();
-    if (!Array.isArray(body)) {
-      const msg = JSON.stringify(body ?? "").toLowerCase();
-      return { events: null, reason: msg.includes("invalid api key") ? "unauthorized" : msg.includes("restricted") || msg.includes("subscription") ? "restricted" : "upstream-error" };
-    }
-    return { events: normalizeFmpRows(body), reason: "ok" };
-  } catch {
-    return { events: null, reason: "upstream-error" };
-  }
-};
-
 /* Forex Factory: two whole-week files, not blocks. Fresh 15 min, stale-if-error 24 h, never refetched sooner than 5 min after the
    last attempt (successful or not): the public feed rate-limits hard. */
 const FF_FILES = ["ff_calendar_thisweek.json", "ff_calendar_nextweek.json"];
@@ -269,8 +249,8 @@ function mockProvider(mode: string): Provider {
       if (mode === "restricted") return { events: [], reason: "restricted", stale: false, coverage: null };
       if (mode === "error") return { events: [], reason: "upstream-error", stale: false, coverage: null };
       if (mode === "empty") return { events: [], reason: "mock", stale: false, coverage: null };
-      const { mockFmpRows } = await import("./fixture");
-      const events = normalizeFmpRows(mockFmpRows(addDays(from, -1), addDays(to, 1), now));
+      const { mockCalendarRows } = await import("./fixture");
+      const events = normalizeCalendarRows(mockCalendarRows(addDays(from, -1), addDays(to, 1), now));
       const start = Date.parse(`${from}T00:00:00Z`);
       const end = Date.parse(`${addDays(to, 1)}T00:00:00Z`);
       return { events: events.filter((e) => e.ts >= start && e.ts < end), reason: "mock", stale: false, coverage: null };
@@ -280,7 +260,6 @@ function mockProvider(mode: string): Provider {
 
 const REAL: Record<string, Provider> = {
   tradingview: blockProvider("tradingview", tradingViewBlock),
-  fmp: blockProvider("fmp", fmpBlock),
   forexfactory: forexFactory,
 };
 let override: Provider[] | null = null;
@@ -294,11 +273,11 @@ function chain(): Provider[] {
   if (override) return override;
   const mock = mockMode();
   if (mock) return [mockProvider(mock)];
-  const names = (process.env.ECON_CALENDAR_PROVIDERS || "tradingview,fmp,forexfactory")
+  const names = (process.env.ECON_CALENDAR_PROVIDERS || "tradingview,forexfactory")
     .split(",")
     .map((s) => s.trim().toLowerCase())
     .filter((s) => REAL[s]);
-  return (names.length ? names : ["tradingview", "fmp", "forexfactory"]).map((n) => REAL[n]);
+  return (names.length ? names : ["tradingview", "forexfactory"]).map((n) => REAL[n]);
 }
 
 /* ───────────── Moscow Exchange layer ───────────── */
@@ -361,7 +340,7 @@ export interface RangeResult {
   stale: boolean;
   /** The provider that answered ("none" when all failed). */
   source: CalSource;
-  /** What each provider said, e.g. ["tradingview:upstream-error", "fmp:restricted"]. */
+  /** What each provider said, e.g. ["tradingview:upstream-error", "forexfactory:upstream-error"]. */
   tried: string[];
   coverage: { from: number; to: number } | null;
   moex: boolean;

@@ -1,12 +1,12 @@
-/* Calendar provider chain checks: TradingView / FMP / Forex Factory normalisation from recorded fixtures, the MOEX layer, the
+/* Calendar provider chain checks: TradingView / Forex Factory normalisation from recorded fixtures, the MOEX layer, the
    fallback chain with caches and back-off, and the month grid helpers. Run: npx tsx scripts/check-econ-providers.ts
    Fixtures (scripts/fixtures): tv_events.json (real TradingView answer, comments trimmed), ff_thisweek.json (real Forex Factory
    feed), forts_securities.json (real ISS FORTS list), isdayoff_2026.txt (real production calendar). */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { normalizeFmpRows } from "../src/lib/calendar/normalize";
-import { mockFmpRows } from "../src/lib/calendar/fixture";
+import { normalizeCalendarRows } from "../src/lib/calendar/normalize";
+import { mockCalendarRows } from "../src/lib/calendar/fixture";
 import { normalizeTradingView } from "../src/lib/calendar/tradingview";
 import { ffCoverage, normalizeForexFactory, parseFfValue } from "../src/lib/calendar/forexfactory";
 import { buildMoexExpirations, buildMoexHolidays, parseForts } from "../src/lib/calendar/moex";
@@ -27,7 +27,7 @@ const route = (calls: string[], opts: { tv?: number } = {}): typeof fetch =>
     calls.push(url);
     const res = (body: string, status = 200) => new Response(body, { status });
     if (url.includes("economic-calendar.tradingview.com")) return opts.tv ? res("err", opts.tv) : res(FX("tv_events.json"));
-    if (url.includes("financialmodelingprep")) return res("Restricted Endpoint", 402);
+
     if (url.includes("ff_calendar_thisweek")) return res(FX("ff_thisweek.json"));
     if (url.includes("ff_calendar_nextweek")) return res("<html>404</html>", 404);
     if (url.includes("iss.moex.com")) return res(FX("forts_securities.json"));
@@ -103,18 +103,18 @@ async function main() {
     _resetCalendarCache();
     const calls: string[] = [];
     _setFetch(route(calls));
-    process.env.FMP_API_KEY = "test-key-not-real";
+
     const now = Date.UTC(2026, 9, 6, 12);
     const r = await getCalendarRange("2026-10-26", "2026-11-08", now);
     assert.equal(r.source, "tradingview");
     assert.equal(r.reason, "ok");
     assert.ok(r.moex && r.events.some((e) => e.category === "moex"));
-    assert.ok(!calls.some((u) => u.includes("financialmodelingprep") || u.includes("nfs.faireconomy")));
+    assert.ok(!calls.some((u) => u.includes("nfs.faireconomy")));
     assert.ok(r.events.some((e) => e.hasDesc && e.description));
     const count = calls.length;
     await getCalendarRange("2026-10-26", "2026-11-08", now + 1000);
     assert.equal(calls.length, count, "second call is served from the cache");
-    delete process.env.FMP_API_KEY;
+
   });
   await ok("TradingView horizon: empty future weeks ({status:ok} only) become 'no data' coverage, not an error", async () => {
     _resetCalendarCache();
@@ -139,15 +139,15 @@ async function main() {
     assert.ok(far.coverage && far.coverage.to <= Date.parse("2026-12-07T00:00:00Z"), "whole week unknown");
     _setFetch(null);
   });
-  await ok("TradingView down -> FMP restricted -> Forex Factory; negative cache; 5 minute rule; stale-if-error", async () => {
+  await ok("TradingView down -> Forex Factory; negative cache; 5 minute rule; stale-if-error", async () => {
     _resetCalendarCache();
     const calls: string[] = [];
     _setFetch(route(calls, { tv: 503 }));
-    process.env.FMP_API_KEY = "test-key-not-real";
+
     const t0 = Date.UTC(2026, 9, 6, 12);
     const r = await getCalendarRange("2026-10-05", "2026-10-09", t0, { moex: false, agro: false });
     assert.equal(r.source, "forexfactory");
-    assert.ok(r.tried[0].startsWith("tradingview:") && r.tried[1] === "fmp:restricted", r.tried.join());
+    assert.ok(r.tried[0].startsWith("tradingview:") && r.tried[1].startsWith("forexfactory:"), r.tried.join());
     assert.ok(r.events.length > 30 && r.events.every((e) => e.actual === null));
     assert.ok(r.coverage && r.coverage.to - r.coverage.from === 7 * 86_400_000);
     const count = (s: string) => calls.filter((u) => u.includes(s)).length;
@@ -156,7 +156,7 @@ async function main() {
     await getCalendarRange("2026-10-05", "2026-10-09", t0 + 30_000, { moex: false, agro: false });
     await getCalendarRange("2026-10-06", "2026-10-08", t0 + 40_000, { moex: false, agro: false });
     assert.equal(count("nfs.faireconomy"), 2, "no refetch inside 5 minutes");
-    assert.equal(count("financialmodelingprep"), 1, "FMP asked once, then the negative cache (restricted: 10 min)");
+    assert.ok(calls.every(url=>!url.includes("financialmodelingprep.com")), "removed provider is never contacted");
     assert.equal(count("economic-calendar.tradingview.com"), tvFirst, "TradingView back-off");
     const out = await getCalendarRange("2026-11-02", "2026-11-08", t0 + 180_000, { moex: false, agro: false });
     assert.equal(out.reason, "range-unsupported");
@@ -178,7 +178,7 @@ async function main() {
     assert.equal(count("nfs.faireconomy"), before, "Retry-After (15 min) is honoured, longer than the 5 minute minimum");
     await getCalendarRange("2026-10-05", "2026-10-09", t0 + 42 * 60_000, { moex: false, agro: false });
     assert.ok(count("nfs.faireconomy") > before, "and the feed is tried again afterwards");
-    delete process.env.FMP_API_KEY;
+
   });
   await ok("the MOEX layer alone survives when every provider fails", async () => {
     _resetCalendarCache();
@@ -213,7 +213,7 @@ async function main() {
     assert.ok(cells[5].weekend && cells[6].weekend && !cells[4].weekend);
     assert.ok(cells[0].past && !cells[3].past);
     assert.ok(cells.find((c) => c.date === "2026-11-01")!.first);
-    const ev = normalizeFmpRows(mockFmpRows("2026-10-05", "2026-10-11", now));
+    const ev = normalizeCalendarRows(mockCalendarRows("2026-10-05", "2026-10-11", now));
     const by = dayCounts(ev, "UTC");
     const mon = by.get("2026-10-05");
     assert.ok(mon && mon.total > 0 && mon.byImpact[0] + mon.byImpact[1] + mon.byImpact[2] === mon.total);

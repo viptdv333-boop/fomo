@@ -12,7 +12,7 @@ import { ipOf, overLimit } from "@/lib/mem-rate-limit";
 export async function GET(req:NextRequest) {
   if(overLimit(`asset-markets:${ipOf(req)}`,120)) return NextResponse.json({error:"Too many requests"},{status:429});
   const ticker=req.nextUrl.searchParams.get("ticker")??"", source=req.nextUrl.searchParams.get("source")??"";
-  if(!/^[A-Za-z0-9_.!^-]{1,30}$/.test(ticker)||!["moex","forex","instaforex","yahoo","fmp"].includes(source)) return NextResponse.json({error:"Invalid instrument"},{status:400});
+  if(!/^[A-Za-z0-9_.!^-]{1,30}$/.test(ticker)||!["moex","forex","instaforex","yahoo"].includes(source)) return NextResponse.json({error:"Invalid instrument"},{status:400});
   const group=req.nextUrl.searchParams.get("group")==="stock"?"stock":undefined;
   const family=instrumentFamily({source:source as ChartSource,dataTicker:ticker,name:ticker,group});
   const families=await getFortsFamilies();

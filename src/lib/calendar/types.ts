@@ -80,4 +80,4 @@ export interface CalFilter {
 export type CalReason = "ok" | "mock" | "no-key" | "restricted" | "unauthorized" | "upstream-error" | "rate-limited" | "partial" | "clamped" | "bad-range" | "range-unsupported";
 
 /** The providers of the chain, in priority order. */
-export type CalSource = "tradingview" | "fmp" | "forexfactory" | "mock" | "none";
+export type CalSource = "tradingview" | "forexfactory" | "mock" | "none";

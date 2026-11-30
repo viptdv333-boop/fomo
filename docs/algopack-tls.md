@@ -9,7 +9,7 @@ T-Invest candle tail, no order flow, no seconds trades):
 | `apim.moex.com` | ALGOPACK gateway | yes |
 | `invest-public-api.tinkoff.ru` (https 443 and `wss://.../ws/...`) | T-Invest REST + MarketDataStream | yes |
 | `sandbox-invest-public-api.tinkoff.ru` | T-Invest sandbox (demo trading) | yes (same operator; listed so the sandbox keeps working) |
-| `iss.moex.com`, `www.moex.com`, Bybit, YooKassa, FMP, mail ... | everything else | no, default trust |
+| `iss.moex.com`, `www.moex.com`, Bybit, YooKassa, Yahoo, mail ... | everything else | no, default trust |
 
 We do **not** use `NODE_EXTRA_CA_CERTS`: it widens trust for *all* outbound requests of the process. Instead `src/lib/algopack-tls.ts` gives
 requests to exactly the hosts above (https for `fetch`, wss for the `ws` client, port 443, exact host match, no sub/look-alike domains) the CA list

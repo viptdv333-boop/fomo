@@ -343,7 +343,7 @@ export function localZone(): string {
 
 /** The IANA zone the time axis uses for a tz setting and a data source. */
 export function resolveZone(tz: string, source: string): string {
-  const exchange = source === "moex" ? "Europe/Moscow" : source === "fmp" ? "America/New_York" : "UTC";
+  const exchange = source === "moex" ? "Europe/Moscow" : "UTC";
   if (tz === "auto") return source === "moex" ? "Europe/Moscow" : localZone();
   if (tz === "exchange") return exchange;
   if (tz === "local") return localZone();

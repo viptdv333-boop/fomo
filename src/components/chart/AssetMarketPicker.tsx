@@ -54,7 +54,7 @@ export default function AssetMarketPicker({ instrument, onPick, btn, mobile = fa
         if (!controller.signal.aborted) { setItems((data?.contracts ?? []).map(c => ({ ...contractToInstrument(c, instrument, data?.name ?? instrument.name), kind: c.kind, expiry: c.expiry }))); setPartial(!data || !!data.unavailable); }
         return;
       }
-      if (!["moex", "forex", "instaforex", "yahoo", "fmp"].includes(source)) { setItems([]); return; }
+      if (!["moex", "forex", "instaforex", "yahoo"].includes(source)) { setItems([]); return; }
       const sp=new URLSearchParams({source,ticker:dataTicker});
       if(instrument.group==="stock" || instrumentFamily(instrument)?.stock) sp.set("group","stock");
       const r = await fetch(`/api/asset-markets?${sp}`, { signal: controller.signal });

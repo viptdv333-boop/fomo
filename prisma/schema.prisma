@@ -832,7 +832,7 @@ model RateLimit {
 model TerminalWatchItem {
   id         String   @id @default(cuid())
   userId     String
-  /// "moex" | "bybit" | "fmp"
+  /// Market data source (MOEX, InstaForex, Yahoo, crypto exchanges or a connected provider).
   source     String
   ticker     String
   dataTicker String

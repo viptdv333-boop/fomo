@@ -20,13 +20,13 @@ import "@/components/chart/terminal-mac.css";
 import { useMacSkin } from "@/lib/chart/mac-skin";
 import { isForexSymbol } from "@/lib/forex-meta";
 import { autoToAsset, itemToInstrument, lookupSecid } from "@/lib/market-client";
-import { usFutureBySymbol, usFutureItem } from "@/lib/us-futures";
 import { noteSignedIn, openChannel, withTimeout, type Channel } from "@/lib/chart/account-sync";
 import { KIND_LAST } from "@/lib/chart/sync-logic";
-import { useAppTopToolbar, useAppUi } from "@/components/app/useAppUi";
+import { useAppUi } from "@/components/app/useAppUi";
 import ProviderGate from "@/components/chart/ProviderGate";
 import AppTerminal from "@/components/app/AppTerminal";
 import ChartErrorBoundary from "@/components/chart/ChartErrorBoundary";
+import { migrateMarketStorage } from "@/lib/retired-market-source";
 import { restoredSelection } from "@/lib/terminal-selection";
 
 // MultiChart wraps the chart(s): one pane looks exactly like the plain TradingChart, the layout picker adds 2-4 linked panes
@@ -66,13 +66,13 @@ function getLastChannel(): Channel {
 function instrumentFromUrl(): TerminalInstrument {
   let raw: string | null = null;
   try { raw = localStorage.getItem(LAST_KEY); } catch {}
+  try { migrateMarketStorage(localStorage); } catch {}
+  try { raw=localStorage.getItem(LAST_KEY); } catch {}
   const restored=restoredSelection(raw,window.location.search);
   if (!restored) return DEFAULT_INSTRUMENT;
   const {symbol,source}=restored;
   if (source) {
-    // a US future (CLUSD, GCUSD ...) opens with its root ticker, name and artwork, like a pick from the search
-    const us = source === "fmp" ? usFutureBySymbol(symbol) : undefined;
-    return findInstrument(source, symbol) ?? (us ? itemToInstrument(usFutureItem(us), us.icon) : adHocInstrument(source, symbol));
+    return findInstrument(source, symbol) ?? adHocInstrument(source, symbol);
   }
   // no source given: take the curated instrument with that ticker, or guess Bybit for USDT pairs
   const known = ALL_INSTRUMENTS.find((i) => i.ticker.toLowerCase() === symbol.toLowerCase());
@@ -85,9 +85,8 @@ export default function TerminalPage() {
   const { t } = useT();
   const appUi = useAppUi();
   // a wide app window (the Windows / macOS app) wears the same new look as the website; a phone-style layout keeps AppTerminal
-  const wideApp = useAppTopToolbar();
-  const deskMac = useMacSkin(!appUi || wideApp);
-  const mac = deskMac.on && (!appUi || wideApp);
+  const deskMac = useMacSkin(true);
+  const mac = deskMac.on;
   // the design is drawn for a ~1440px window: on a wider screen its chrome (toolbar, rails, panels) is enlarged to keep the same proportions
   const [macZoom, setMacZoom] = useState(1);
   useEffect(() => {
@@ -178,11 +177,11 @@ export default function TerminalPage() {
   }, []);
 
   // app-only UI (Android app / ?appui=1): the terminal is a scrolling page like the design; the symbol state stays here
-  if (appUi && !mac) return <AppTerminal selected={selected} onSelectSymbol={onSelectSymbol} />;
+  if (!mac) return <AppTerminal selected={selected} onSelectSymbol={onSelectSymbol} />;
 
 
   return (
-    <div className={`tv3 ${mac ? "tvmac" : "bg-[var(--tv3-canvas)]"} ${mac && appUi ? "tvmac-app" : ""} fixed inset-x-0 bottom-[var(--app-bottom-inset,0px)] z-40`} style={mac ? ({ top, "--mz": macZoom } as React.CSSProperties) : { top }}>
+    <div className={`tv3 tvmac ${appUi ? "tvmac-app" : ""} fixed inset-x-0 bottom-[var(--app-bottom-inset,0px)] z-40`} style={{ top, "--mz": macZoom } as React.CSSProperties}>
       {/* Screen-reader/crawler heading: the terminal is a full-bleed app shell, so a visible <h1> would break the layout. */}
       <h1 className="sr-only">{t("term2.heading")}</h1>
       {/* a guest uses the terminal freely for a limited daily demo time, then sees the blurred teaser with the sign-in card */}

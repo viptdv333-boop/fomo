@@ -8,7 +8,6 @@ import { rememberInstrument, type TerminalInstrument } from "@/lib/terminal-data
 import { coinIcon } from "@/lib/bybit-spot-search";
 import { fxIcon } from "@/lib/forex-meta";
 import { marketItemIcon, tinkoffInstrumentIcon } from "@/lib/instrument-icons";
-import { usFutureBySymbol } from "@/lib/us-futures";
 import { ContractBadge, ROLL_DAYS } from "./ContractPicker";
 
 const INDEX_ICON: Record<string, string> = {
@@ -65,10 +64,6 @@ export function iconFor(item: MarketItem, curated: TerminalInstrument[]): string
   const ex = item.exchange ? EXCHANGE_ICON[item.exchange] : undefined;
   if (ex) return `/icons/instruments/${ex}.svg`;
   if (ti) return ti;
-  if (item.source === "fmp") {
-    const icon = usFutureBySymbol(item.secid)?.icon;
-    if (icon) return icon;
-  }
   if (item.group === "stock") return curated.find((i) => i.source === item.source && i.dataTicker === item.secid)?.emoji || marketItemIcon(item);
   return marketItemIcon(item);
 }

@@ -1,3 +1,4 @@
+import { migrateMarketData } from "./retired-market-source";
 /* Recently picked rows of the instrument search dialog (this browser only; every access guarded: private mode / blocked storage just means no recents). */
 
 import type { GroupTab, MarketItem } from "./market-types";
@@ -12,7 +13,7 @@ const isItem = (x: unknown): x is MarketItem => {
 
 export function getRecent(): MarketItem[] {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) || "[]");
+    const raw = migrateMarketData(JSON.parse(localStorage.getItem(KEY) || "[]"));
     return Array.isArray(raw) ? raw.filter(isItem).filter(i => i.source !== "twelvedata").slice(0, MAX) : [];
   } catch {
     return [];

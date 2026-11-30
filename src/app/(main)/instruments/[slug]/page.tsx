@@ -1,4 +1,5 @@
 "use client";
+import { migrateMarketData } from "@/lib/retired-market-source";
 import { useChannelsTick } from "@/lib/channels-invalidate";
 
 import { useEffect, useState } from "react";
@@ -10,7 +11,6 @@ import IdeaCard from "@/components/ideas/IdeaCard";
 import InstrumentLogo from "@/components/instruments/InstrumentLogo";
 import RuNews from "@/components/instruments/RuNews";
 import CryptoFundamentals from "@/components/instruments/CryptoFundamentals";
-import FmpStats from "@/components/instruments/FmpStats";
 import FearGreedIndex from "@/components/instruments/FearGreedIndex";
 import EconomicCalendar from "@/components/instruments/EconomicCalendar";
 import { useT } from "@/lib/i18n/client";
@@ -62,7 +62,7 @@ export default function AssetPage() {
   useEffect(() => {
     fetch(`/api/assets/${slug}`, { cache: "no-store" })
       .then(r => { if (r.ok) return r.json(); throw new Error("not found"); })
-      .then(data => setAsset(data))
+      .then(data => setAsset(migrateMarketData(data)))
       .catch(() => {})
       .finally(() => setLoading(false));
   }, [slug, liveTick]);
@@ -86,19 +86,19 @@ export default function AssetPage() {
   const catSlug = asset?.category?.slug || "";
   const instruments = asset?.instruments || [];
   const bybitTicker = instruments.find(t => t.dataSource === "bybit" && t.dataTicker);
-  const fmpTicker = instruments.find(t => t.dataSource === "fmp" && t.dataTicker);
+  const globalTicker = instruments.find(t => ["yahoo", "instaforex", "forex"].includes(t.dataSource ?? "") && t.dataTicker);
   const moexTicker = instruments.find(t => t.dataSource === "moex" && t.dataTicker);
   const spotTicker = instruments.find(t => t.instrumentType === "spot" && (t.dataSource || t.tradingViewSymbol));
 
   let mainTicker: typeof instruments[0] | undefined;
   if (catSlug === "crypto") {
-    mainTicker = bybitTicker || fmpTicker || moexTicker;
+    mainTicker = bybitTicker || globalTicker || moexTicker;
   } else if (catSlug === "us-stocks") {
-    mainTicker = fmpTicker || moexTicker;
+    mainTicker = globalTicker || moexTicker;
   } else if (catSlug === "ru-stocks") {
     mainTicker = moexTicker;
   } else {
-    mainTicker = spotTicker || moexTicker || fmpTicker;
+    mainTicker = spotTicker || moexTicker || globalTicker;
   }
   if (!mainTicker) mainTicker = instruments.find(t => t.dataTicker) || instruments[0];
 
@@ -209,10 +209,6 @@ export default function AssetPage() {
       {/* Statistics from API — no TradingView */}
       {catSlug === "crypto" && <CryptoFundamentals slug={asset.slug} />}
 
-      {/* FMP key stats for US stocks */}
-      {catSlug === "us-stocks" && mainTicker?.dataTicker && (
-        <FmpStats ticker={mainTicker.dataTicker} />
-      )}
 
       {/* Tickers table — all exchanges */}
       {asset.instruments.length > 1 && (

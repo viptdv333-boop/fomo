@@ -9,7 +9,7 @@ import type { MarketItem } from "./market-types";
 export type FxKind = "major" | "cross" | "em" | "metal";
 
 export interface FxPair {
-  /** EURUSD: the terminal ticker, the dataTicker and the symbol FMP uses */
+  /** EURUSD: the terminal ticker, the dataTicker */
   symbol: string;
   base: string;
   quote: string;

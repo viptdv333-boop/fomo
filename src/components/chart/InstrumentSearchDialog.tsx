@@ -9,7 +9,6 @@ import type { FutAsset, GroupTab, MarketItem } from "@/lib/market-types";
 import { FUT_ASSET_CHIPS } from "@/lib/futures-assets";
 import { GROUP_TABS, NO_FILTERS, filterOptions, hasFilters, venueKind, type Filters, type VenueKind } from "@/lib/instrument-filters";
 import { buildDisplayRows, selectableRows, type DisplayRow } from "@/lib/instrument-rows";
-import { fmpSymbol } from "@/lib/fmp-alias";
 import { getRecent, pushRecent, recentFor } from "@/lib/recent-instruments";
 import ModalPortal from "./ModalPortal";
 import { useBackLayer } from "@/components/app/useBackLayer";
@@ -48,10 +47,10 @@ interface Props {
 
 const RAW_TICKER = /^(?:[A-Za-z0-9_.-]{2,24}|NG[12]!)$/;
 
-/** the same instrument in a list: the FMP aliases of spot-style tickers (WTIUSD -> CLUSD) count as one */
+/** Instrument identity in a search list includes the provider and data ticker */
 function sameInstrument(a: { source: string; dataTicker: string }, b: { source: string; dataTicker: string }): boolean {
   if (a.source !== b.source) return false;
-  const [x, y] = a.source === "fmp" ? [fmpSymbol(a.dataTicker), fmpSymbol(b.dataTicker)] : [a.dataTicker, b.dataTicker];
+  const [x, y] = [a.dataTicker, b.dataTicker];
   return x.toLowerCase() === y.toLowerCase();
 }
 
@@ -202,11 +201,6 @@ const ResultRow = memo(function ResultRow({ rid, item, mode, active, listed, isC
                     <path d="M8 11V8a4 4 0 018 0v3" />
                   </svg>
                 )}
-              </span>
-            )}
-            {item.source === "fmp" && (
-              <span title={t("is.src.fmp")} className="shrink-0 rounded bg-[var(--tv3-fill2)] px-1.5 text-[10px] font-semibold leading-4 text-[var(--tv3-text2)]">
-                FMP
               </span>
             )}
           </div>

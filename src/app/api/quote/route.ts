@@ -1,11 +1,10 @@
+import { yahooCandles } from "@/lib/data/yahoo";
 import { NextRequest, NextResponse } from "next/server";
-import { fmpSymbol } from "@/lib/fmp-alias";
 import { prisma } from "@/lib/prisma";
 import { frontSecid } from "@/lib/moex-contracts";
 import { issQuote, resolveMoex } from "@/lib/moex-resolve";
 import { parseBybitTicker } from "@/lib/bybit-symbol";
 import { getForexQuote } from "@/lib/forex";
-import { fmpRequest, type FmpFailure } from "@/lib/fmp-gate";
 import { ruCaFetch } from "@/lib/algopack-tls";
 import { binanceTicker } from "@/lib/binance";
 import { getUserKey } from "@/lib/data/user-key";
@@ -246,32 +245,6 @@ async function fetchBybitQuote(ticker: string): Promise<Quote | null> {
   }
 }
 
-/**
- * FMP /quote through the shared FMP gate (fmp-gate.ts): after a 429 «Limit Reach» or a plan denial nothing is sent for a while (a
- * limit-exhausted key is not hammered by every chart / watchlist poll); `err` says why there is no quote.
- */
-async function fetchFmpQuote(ticker: string): Promise<{ quote: Quote | null; err?: FmpFailure }> {
-  const sym = fmpSymbol(ticker);
-  const r = await fmpRequest("quote", sym, `/quote?symbol=${encodeURIComponent(sym)}`);
-  if (!r.ok) return { quote: null, err: r };
-  const data = r.json;
-  const item = Array.isArray(data) ? data[0] : data;
-  if (!item || !item.price) return { quote: null };
-  return {
-    quote: {
-      price: item.price,
-      open: item.open || item.price,
-      high: item.dayHigh || item.price,
-      low: item.dayLow || item.price,
-      volume: item.volume || 0,
-      change: item.change || 0,
-      changePercent: item.changePercentage ?? item.changesPercentage ?? 0,
-      time: new Date((item.timestamp || 0) * 1000).toISOString(),
-      ticker,
-    },
-  };
-}
-
 export async function GET(request: NextRequest) {
   // MOEX answers are served on the requester's own T-Invest token (data/moex-access.ts)
   return withMoexKeys(() => handle(request));
@@ -282,12 +255,14 @@ async function handle(request: NextRequest) {
   const source = searchParams.get("source") || "";
   const ticker = searchParams.get("ticker") || "";
 
+  if (!["moex","bybit","binance","forex","instaforex","yahoo","databento","twelvedata"].includes(source)) {
+    return NextResponse.json({error:"unsupported-source"}, {status:400,headers:{"Cache-Control":"no-store"}});
+  }
   if (!ticker || !source) {
     return NextResponse.json({ error: "source and ticker required" }, { status: 400 });
   }
 
   let quote: Quote | null = null;
-  let fmpErr: FmpFailure | undefined;
 
   if (source === "moex") {
     // real-time T-Invest quote for a signed-in session (or GUEST_REALTIME=1); a guest gets the ISS marketdata (15 min delayed)
@@ -298,10 +273,6 @@ async function handle(request: NextRequest) {
   } else if (source === "binance") {
     const b = await binanceTicker(ticker.toUpperCase());
     quote = b ? { ...b, time: new Date().toISOString(), ticker } : null;
-  } else if (source === "fmp") {
-    const f = await fetchFmpQuote(ticker);
-    quote = f.quote;
-    fmpErr = f.err;
   } else if (source === "databento") {
     // the user's own Databento key; the answer is for him alone
     const uk = await getUserKey("databento");
@@ -320,6 +291,10 @@ async function handle(request: NextRequest) {
   } else if (source === "instaforex" || (source === "yahoo" && instaInstrument(ticker)?.group === "stock")) {
     const iq = await getInstaQuote(ticker);
     if (iq) return NextResponse.json({ ...iq, ticker, provider: "instaforex" }, { headers: { "Cache-Control": "no-store" } });
+  } else if (source === "yahoo") {
+    const {candles}=await yahooCandles(ticker,"D",2);
+    const last=candles.at(-1), prev=candles.at(-2)?.close;
+    if(last) quote={ticker,price:last.close,open:last.open,high:last.high,low:last.low,volume:last.volume,change:prev ? last.close-prev : 0,changePercent:prev ? (last.close-prev)/prev*100 : 0,time:new Date(last.timestamp).toISOString()};
   } else if (source === "forex") {
     // spot FX (provider layer: cached ~8 s, one upstream request shared by every client)
     const fx = await getForexQuote(ticker);
@@ -327,8 +302,7 @@ async function handle(request: NextRequest) {
   }
 
   if (!quote) {
-    // an FMP failure says why ("limit" / "plan" / "network"); the status stays 404 for the clients that only look at `ok`
-    return NextResponse.json({ error: "No quote data", ...(fmpErr ? { provider: "fmp", reason: fmpErr.error, detail: fmpErr.detail, ...(fmpErr.retryAfterSec ? { retryAfterSec: fmpErr.retryAfterSec } : {}) } : {}) }, { status: 404, headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ error: "No quote data" }, { status: 404, headers: { "Cache-Control": "no-store" } });
   }
 
   return NextResponse.json(quote, {

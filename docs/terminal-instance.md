@@ -358,7 +358,7 @@ OWNER_EMAIL=you@example.com OWNER_PASSWORD='…' bash scripts/terminal-instance-
 - `FCM_SERVICE_ACCOUNT_FILE=<тот же файл, что у /opt/fomo>` — ключ сервис-аккаунта проекта `fomo3-c2798` (приложение `spot.fomo.terminal` добавлено в тот же Firebase-проект, отдельный проект и ключ не нужны)
   (Firebase → Project settings → Service accounts → Generate new private key; файл вне репозитория, `chmod 600`, читает пользователь pm2).
   `project_id` берётся из самого файла, `FCM_PROJECT_ID` не нужен.
-- По желанию: `TINKOFF_TOKEN` / `TINKOFF_READONLY_TOKEN`, `ALGOPACK_KEY`, `FMP_API_KEY`, `TELEGRAM_BOT_*`. Ключи fomo.spot можно использовать
+- По желанию: `TINKOFF_TOKEN` / `TINKOFF_READONLY_TOKEN`, `ALGOPACK_KEY`, `TELEGRAM_BOT_*`. Ключи fomo.spot можно использовать
   повторно только осознанно: у MOEX ALGOPACK и Tinkoff есть лицензионные условия.
 
 После правки `.env`: `pm2 restart fomo-terminal --update-env`; если менялись `NEXT_PUBLIC_*` — пересборка.
@@ -409,7 +409,7 @@ Android (`/app/dl/FOMO-Terminal.apk`), Windows (`/app/dl/FOMO-Terminal-Setup.exe
 ## SEO и поисковики (только режим terminal)
 - **Лендинг** `/` (`TerminalLanding`): весь текст в серверном HTML (анимации — CSS, FAQ в `<details>`), H1 «Торговый терминал онлайн», разделы
   «Что внутри» и «Частые вопросы»; никаких «бесплатно», тарифов и сравнения с другими сервисами (проверяет `check-site-mode`). Во всех текстах названы
-  мировые фьючерсы NYMEX / COMEX / CME / ICE (так и есть в коде: FMP, непрерывный ряд ближайшего контракта, `us-futures.ts`), без обещаний реального времени.
+  мировые фьючерсы NYMEX / COMEX / CME / ICE (так и есть в коде: Yahoo Finance, `yahoo-search.ts`), без обещаний реального времени.
   JSON-LD: Organization, WebSite, SoftwareApplication (без `offers`, ссылки на скачивание из `dl-info.json`) и FAQPage — из тех же ключей, что и видимый список (`src/lib/terminal-seo.ts`, `terminal-faq.ts`). Тексты — `src/lib/i18n/dict/termsite.ts` (ru/en/cn).
 - **Мета**: title/description для `/` и `/terminal` свои (ключи `termsite.*`), canonical + hreflang ru/en/zh, Open Graph и Twitter-карточка с
   `public/landing/terminal/og.jpg` (1200×630). `/terminal`, `/login`, `/register`, `/forgot-password`, `/profile`, `/admin` — noindex.

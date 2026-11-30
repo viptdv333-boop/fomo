@@ -1,13 +1,13 @@
-/* Economic calendar checks: FMP row normalisation (fixture + edge cases), surprise colouring, time zones, range presets,
+/* Economic calendar checks: Calendar row normalisation (fixture + edge cases), surprise colouring, time zones, range presets,
    server cache blocks, chart overlay time basis and clustering. Run: npx tsx scripts/check-econ-calendar.ts */
 import assert from "node:assert/strict";
 import { buildRangeCells, shiftCalendarRange } from "../src/lib/calendar/grid";
-import { categoryOf, eventId, filterEvents, inferUnit, normalizeFmpRows, parseCalDate, parseImpact, parseNum } from "../src/lib/calendar/normalize";
-import { mockFmpRows } from "../src/lib/calendar/fixture";
+import { categoryOf, eventId, filterEvents, inferUnit, normalizeCalendarRows, parseCalDate, parseImpact, parseNum } from "../src/lib/calendar/normalize";
+import { mockCalendarRows } from "../src/lib/calendar/fixture";
 import { formatChange, formatValue, isInverse, surprise } from "../src/lib/calendar/surprise";
 import { addDays, daySpan, dayKey, formatClock, formatCountdown, rangeBounds, rangeFor, tzOffsetMs, utcWeekBlocks, weekday, zonedDayStart } from "../src/lib/calendar/time";
 import { clusterByX, fromChartTime, overlayChunks, snapToBar, spanToDates, toChartTime, utcSpan } from "../src/lib/calendar/overlay";
-import { _resetCalendarCache, getCalendarRange } from "../src/lib/calendar/source";
+import { _resetCalendarCache, _setProviders, getCalendarRange } from "../src/lib/calendar/source";
 
 let n = 0;
 const ok = (name: string, fn: () => void | Promise<void>) => {
@@ -46,7 +46,7 @@ async function main() {
   ok("numbers: null, strings, garbage", () => {
     assert.equal(parseNum(null), null);
     assert.equal(parseNum(undefined), null);
-    assert.equal(parseNum("1,5%"), 15); // thousands separators are stripped: documented, FMP sends plain numbers
+    assert.equal(parseNum("1,5%"), 15); // thousands separators are stripped: numeric strings are normalised
     assert.equal(parseNum("n/a"), null);
     assert.equal(parseNum(""), null);
     assert.equal(parseNum(NaN), null);
@@ -55,14 +55,14 @@ async function main() {
   });
   ok("fixture rows: quirks survive, duplicates merged, sorted, ids stable", () => {
     const now = Date.UTC(2026, 9, 6, 12);
-    const raw = mockFmpRows("2026-10-05", "2026-10-11", now);
-    const ev = normalizeFmpRows(raw);
+    const raw = mockCalendarRows("2026-10-05", "2026-10-11", now);
+    const ev = normalizeCalendarRows(raw);
     assert.ok(ev.length > 40, `events ${ev.length}`);
     assert.ok(raw.length > ev.length, "dropped/merged some rows");
     for (let i = 1; i < ev.length; i++) assert.ok(ev[i - 1].ts <= ev[i].ts, "sorted");
     assert.equal(new Set(ev.map((e) => e.id)).size, ev.length, "unique ids");
     assert.equal(ev.filter((e) => e.event === "Broken").length, 0);
-    const again = normalizeFmpRows(mockFmpRows("2026-10-05", "2026-10-11", now));
+    const again = normalizeCalendarRows(mockCalendarRows("2026-10-05", "2026-10-11", now));
     assert.deepEqual(again.map((e) => e.id), ev.map((e) => e.id), "ids stable across runs");
     const garbage = ev.find((e) => e.event === "Garbage Row");
     assert.ok(garbage && garbage.country === "US" && garbage.previous === null && garbage.actual === null && garbage.impact === 2 && garbage.forecast === 15);
@@ -71,7 +71,7 @@ async function main() {
     assert.ok(ev.some((e) => e.actual !== null) && ev.some((e) => e.actual === null && e.ts > now), "past have actuals, future do not");
   });
   ok("duplicates keep the row with the actual", () => {
-    const ev = normalizeFmpRows([
+    const ev = normalizeCalendarRows([
       { date: "2026-10-05 12:30:00", country: "US", event: "CPI YoY", currency: "USD", impact: "High", estimate: 2.9, previous: 2.8, actual: null },
       { date: "2026-10-05 12:30:00", country: "US", event: "cpi yoy ", currency: "USD", impact: "High", estimate: 2.9, previous: 2.8, actual: 3.0 },
     ]);
@@ -79,7 +79,7 @@ async function main() {
     assert.equal(ev[0].actual, 3);
   });
   ok("country from currency / name when missing", () => {
-    const ev = normalizeFmpRows([
+    const ev = normalizeCalendarRows([
       { date: "2026-10-05 12:30:00", country: "", event: "A", currency: "EUR" },
       { date: "2026-10-05 12:30:00", country: "Japan", event: "B", currency: "JPY" },
       { date: "2026-10-05 12:30:00", country: "gb", event: "C" },
@@ -87,9 +87,9 @@ async function main() {
     assert.deepEqual(ev.map((e) => e.country).sort(), ["EU", "GB", "JP"]);
   });
   ok("non-array / empty input never throws", () => {
-    assert.deepEqual(normalizeFmpRows(null), []);
-    assert.deepEqual(normalizeFmpRows({ "Error Message": "x" }), []);
-    assert.deepEqual(normalizeFmpRows([]), []);
+    assert.deepEqual(normalizeCalendarRows(null), []);
+    assert.deepEqual(normalizeCalendarRows({ "Error Message": "x" }), []);
+    assert.deepEqual(normalizeCalendarRows([]), []);
   });
   ok("ids differ by time/country/name", () => {
     assert.notEqual(eventId(1, "US", "A"), eventId(2, "US", "A"));
@@ -115,7 +115,7 @@ async function main() {
     assert.equal(inferUnit("Whatever", "K"), "K");
   });
   ok("filter: countries, impact, search", () => {
-    const ev = normalizeFmpRows(mockFmpRows("2026-10-05", "2026-10-11", Date.UTC(2026, 9, 6)));
+    const ev = normalizeCalendarRows(mockCalendarRows("2026-10-05", "2026-10-11", Date.UTC(2026, 9, 6)));
     const us = filterEvents(ev, { countries: new Set(["US"]) });
     assert.ok(us.length > 0 && us.every((e) => e.country === "US"));
     const hi = filterEvents(ev, { impacts: new Set([3]) });
@@ -267,7 +267,7 @@ async function main() {
     assert.equal(daySpan(wide), 31);
   });
   ok("clustering by pixels", () => {
-    const ev = normalizeFmpRows([
+    const ev = normalizeCalendarRows([
       { date: "2026-10-05 12:30:00", country: "US", event: "A", impact: "High" },
       { date: "2026-10-05 12:31:00", country: "US", event: "B", impact: "Low" },
       { date: "2026-10-05 13:00:00", country: "GB", event: "C", impact: "Medium" },
@@ -326,10 +326,10 @@ async function main() {
     process.env.ECON_CALENDAR_MOCK = "1";
     _resetCalendarCache();
     delete process.env.ECON_CALENDAR_MOCK;
-    delete process.env.FMP_API_KEY;
-    process.env.ECON_CALENDAR_PROVIDERS = "fmp";
+    _setProviders([{id:"none", range:async()=>({events:[],reason:"upstream-error",stale:false,coverage:null})}]);
     const nokey = await getCalendarRange("2026-10-06", "2026-10-07", now, { moex: false, agro: false, corp: false });
-    assert.equal(nokey.reason, "no-key");
+    assert.equal(nokey.reason, "upstream-error");
+    _setProviders(null);
     assert.deepEqual(nokey.events, []);
     delete process.env.ECON_CALENDAR_PROVIDERS;
   });

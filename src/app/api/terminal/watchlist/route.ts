@@ -1,3 +1,4 @@
+import { migrateMarketData } from "@/lib/retired-market-source";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod/v4";
 import { auth } from "@/lib/auth";
@@ -8,7 +9,7 @@ import { mirrorWatchlist } from "@/lib/account-mirror-client";
 const MAX_ITEMS = 200;
 
 const itemSchema = z.object({
-  source: z.enum(["moex", "bybit", "binance", "fmp", "forex", "instaforex", "yahoo", "databento", "twelvedata"]),
+  source: z.enum(["moex", "bybit", "binance", "forex", "instaforex", "yahoo", "databento", "twelvedata"]),
   ticker: z.string().min(1).max(40),
   dataTicker: z.string().min(1).max(40),
   name: z.string().max(120).default(""),
@@ -24,7 +25,7 @@ export async function GET() {
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
     select: { source: true, ticker: true, dataTicker: true, name: true },
   });
-  return NextResponse.json({ items: rows, uid: session.user.id }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ items: migrateMarketData(rows), uid: session.user.id }, { headers: { "Cache-Control": "no-store" } });
 }
 
 // PUT — replace the whole list (the terminal sends its current list after every change).

@@ -1,9 +1,11 @@
+import { migrateMarketData } from "../retired-market-source";
 import { findInstrument, rememberInstrument, type TerminalInstrument } from "@/lib/terminal-data";
 
 const SOURCES = ["moex", "bybit", "binance", "forex", "instaforex", "yahoo", "databento", "twelvedata"];
 export const watchItemKey = (i: { source: string; dataTicker: string }) => `${i.source}:${i.dataTicker}`;
 
 export function cleanWatchItems(raw: unknown): TerminalInstrument[] {
+  raw=migrateMarketData(raw);
   if (!Array.isArray(raw)) return [];
   const seen = new Set<string>();
   const out: TerminalInstrument[] = [];

@@ -1,3 +1,4 @@
+import { migrateMarketData } from "@/lib/retired-market-source";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
@@ -50,5 +51,5 @@ export async function GET(_request: NextRequest, { params }: RouteContext) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  return NextResponse.json(asset);
+  return NextResponse.json(migrateMarketData(asset));
 }

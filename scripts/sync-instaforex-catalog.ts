@@ -116,7 +116,9 @@ async function main() {
       const target = path.join(dir, `${row.id}.svg`);
       try {
         try { if ((await fs.stat(target)).size > 100) { logos[row.id] = `/${target.replaceAll('\\', '/')}`.replace('/public/', '/'); continue; } } catch {}
-        const r = await fetch(stockIcons.get(row.id) || `https://financialmodelingprep.com/image-stock/${encodeURIComponent(row.id)}.png`, { signal: AbortSignal.timeout(8000) });
+        const iconUrl=stockIcons.get(row.id);
+        if(!iconUrl) throw new Error("missing broker logo");
+        const r = await fetch(iconUrl, { signal: AbortSignal.timeout(8000) });
         if (!r.ok || !r.headers.get('content-type')?.startsWith('image/')) throw new Error('missing brand');
         const image = Buffer.from(await r.arrayBuffer());
         if (image.length < 100) throw new Error('empty');

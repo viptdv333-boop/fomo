@@ -2,8 +2,6 @@ import { prisma } from "@/lib/prisma";
 import { frontSecid } from "./moex-contracts";
 import { issQuote, resolveMoex, type MoexSecurity } from "./moex-resolve";
 import { parseBybitTicker, type BybitCategory } from "./bybit-symbol";
-import { fmpSymbol } from "@/lib/fmp-alias";
-import { fmpRequest } from "@/lib/fmp-gate";
 import { getForexQuotes } from "@/lib/forex";
 import { binanceAllTickers } from "@/lib/binance";
 import { tinkoffToken } from "@/lib/data/moex-keys";
@@ -36,7 +34,7 @@ export interface BatchQuote {
 }
 
 export interface QuoteRequest {
-  source: "moex" | "bybit" | "binance" | "fmp" | "forex" | "instaforex" | "yahoo" | "twelvedata";
+  source: "moex" | "bybit" | "binance" | "forex" | "instaforex" | "yahoo" | "twelvedata";
   ticker: string;
 }
 
@@ -311,31 +309,7 @@ async function loadBybit(category: BybitCategory = "spot"): Promise<Map<string, 
 
 const cache = new Map<string, { at: number; q: BatchQuote | null }>();
 
-/* FMP (US stocks, spot commodities): one request per symbol, cached longer than the exchange feeds */
-const FMP_TTL_MS = 15_000;
-
-async function fetchFmpOne(ticker: string): Promise<BatchQuote | null> {
-  // through the shared FMP gate (fmp-gate.ts): while the key is limit-exhausted or the symbol is not in the plan nothing is sent, so a
-  // watchlist poll does not burn the quota (the old code spent one call per symbol per poll even after «Limit Reach»)
-  const sym = fmpSymbol(ticker);
-  const r = await fmpRequest("quote", sym, `/quote?symbol=${encodeURIComponent(sym)}`);
-  if (!r.ok) return null;
-  const data = r.json as any;
-  const it = Array.isArray(data) ? data[0] : data;
-  if (!it || !it.price) return null;
-  return {
-    price: it.price,
-    change: it.change || 0,
-    changePercent: it.changePercentage ?? it.changesPercentage ?? 0,
-    volume: it.volume || 0,
-    time: it.timestamp ? new Date(it.timestamp * 1000).toISOString() : new Date().toISOString(),
-    open: it.open || undefined,
-    high: it.dayHigh || undefined,
-    low: it.dayLow || undefined,
-  };
-}
-
-/** Yahoo instruments (including global indices such as ^BSESN) do not use the FMP quote endpoint. */
+/** Yahoo quotes use the same candle source as their charts. */
 async function fetchYahooOne(ticker: string): Promise<BatchQuote | null> {
   const { candles } = await yahooCandles(ticker, "D", 2);
   const last = candles[candles.length - 1];
@@ -384,7 +358,6 @@ export async function getBatchQuotes(items: QuoteRequest[], opts: { realtime?: b
     back.set(`${src}:${tick}`, `${it.source}:${it.ticker}`);
   }
   const staleMoex: string[] = [];
-  const staleFmp: string[] = [];
   const staleYahoo: string[] = [];
   const fxTickers: string[] = [];
   const instaTickers: string[] = [];
@@ -399,12 +372,11 @@ export async function getBatchQuotes(items: QuoteRequest[], opts: { realtime?: b
       continue;
     }
     const hit = cache.get(it.source === "moex" ? moexKey(it.ticker) : key);
-    if (hit && now - hit.at < (it.source === "fmp" ? FMP_TTL_MS : QUOTE_TTL_MS)) {
+    if (hit && now - hit.at < QUOTE_TTL_MS) {
       if (hit.q) out[key] = hit.q;
       continue;
     }
     if (it.source === "moex") staleMoex.push(it.ticker);
-    else if (it.source === "fmp") staleFmp.push(it.ticker);
     else if (it.source === "yahoo") staleYahoo.push(it.ticker);
     else if (it.source === "binance") needBinance = true;
     else needBybit = true;
@@ -441,23 +413,6 @@ export async function getBatchQuotes(items: QuoteRequest[], opts: { realtime?: b
           cache.set(moexKey(ticker), { at, q: keep });
           if (keep) out[`moex:${ticker}`] = keep;
         }
-      })()
-    );
-  }
-
-  if (staleFmp.length) {
-    jobs.push(
-      (async () => {
-        const list = [...new Set(staleFmp)].slice(0, 30);
-        const res = await Promise.all(list.map((t) => fetchFmpOne(t)));
-        const at = Date.now();
-        list.forEach((t, i) => {
-          const key = `fmp:${t}`;
-          const prev = cache.get(key);
-          const keep = res[i] ?? (prev?.q && at - prev.at < 5 * 60_000 ? prev.q : null);
-          cache.set(key, { at, q: keep });
-          if (keep) out[key] = keep;
-        });
       })()
     );
   }

@@ -1,4 +1,4 @@
-process.env.FMP_US_CATALOG = "1"; // this check covers the FMP table, which stays in the code behind FMP_US_CATALOG
+import { YAHOO_POPULAR } from "../src/lib/yahoo-search";
 /* Offline check of the instrument search dialog's pure parts: the asset mapping of the FORTS families (against a captured ISS response), the US futures
    table, grouping / ordering (РФ then США inside an asset), the filters (country / exchange / asset together with the text), the display rows, paging and the
    MOEX index list. No network. Run: npx tsx scripts/check-instrument-search.ts   (exit code 1 on a failed assertion) */
@@ -6,13 +6,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildFamilies, parseFortsRows } from "../src/lib/moex-contracts";
 import { FUT_ASSETS, FUT_ASSET_CHIPS, arrangeByAsset, classBoost, isFutAsset, knownMoexAssets, moexAssetGroup } from "../src/lib/futures-assets";
-import { US_EXCHANGES, US_FUTURES, scoreUsFutures, searchUsFutures, usFutureBySymbol, usFutureItem } from "../src/lib/us-futures";
-import { GROUP_TABS, NO_FILTERS, applyFilters, computeFacets, filterOptions, hasFilters, tagItem, venueKind, venueOf } from "../src/lib/instrument-filters";
+import { FUTURES_EXCHANGES as US_EXCHANGES, GROUP_TABS, NO_FILTERS, applyFilters, computeFacets, filterOptions, hasFilters, tagItem, venueKind, venueOf } from "../src/lib/instrument-filters";
 import { buildDisplayRows, selectableRows } from "../src/lib/instrument-rows";
 import { futuresCatalog, pageOf } from "../src/lib/moex-search";
 import { INDEX_PRIORITY, indexItem, parseIndexList, popularIndexRows, searchIndexRows, staticIndexRows } from "../src/lib/moex-indices";
 import { staticPopular } from "../src/lib/market-popular";
-import { fmpSymbol } from "../src/lib/fmp-alias";
 import { marketItemIcon } from "../src/lib/instrument-icons";
 import type { FutAsset, MarketItem } from "../src/lib/market-types";
 
@@ -59,44 +57,21 @@ eq("classes with a MOEX analogue", FUT_ASSET_CHIPS.filter((g) => famGroups.has(g
 eq("livestock has no MOEX analogue (the US rows only)", famGroups.has("livestock"), false);
 ok("isFutAsset", isFutAsset("oil") && isFutAsset("other") && !isFutAsset("wheat") && !isFutAsset(""));
 
-/* ── US futures table ── */
-const FMP_40 = "LBUSD GFUSX ZTUSD KEUSX ZBUSD GCUSD ZNUSD SIUSD RTYUSD LEUSX YMUSD SBUSX CCUSD ZOUSX DXUSD HGUSD NQUSD SILUSD ALIUSD HOUSD CTUSX PAUSD ZRUSD ZMUSD RBUSD ZCUSX DCUSD NGUSD ZLUSX ZQUSD CLUSD ESUSD KCUSX BZUSD PLUSD HEUSX MGCUSD ZFUSD ZSUSX OJUSX".split(" ");
-eq("the 40 symbols of FMP's commodities list, all present", [...FMP_40].sort(), US_FUTURES.map((f) => f.symbol).sort());
-eq("symbols are unique", new Set(US_FUTURES.map((f) => f.symbol)).size, US_FUTURES.length);
-eq("roots are unique", new Set(US_FUTURES.map((f) => f.root)).size, US_FUTURES.length);
-eq("every row has a Russian and an English name, an exchange and a class", US_FUTURES.filter((f) => !f.ru || !f.en || !US_EXCHANGES.includes(f.exchange) || !FUT_ASSET_CHIPS.includes(f.group)).map((f) => f.symbol), []);
-eq("exchanges present", [...new Set(US_FUTURES.map((f) => f.exchange))].sort(), [...US_EXCHANGES].sort());
-eq("every row is a tagged US future of the FMP source", US_FUTURES.map((f) => tagItem(usFutureItem(f))).filter((i) => i.source !== "fmp" || i.country !== "US" || i.group !== "future" || !i.exchange || !i.fgroup || i.secid !== i.secid.toUpperCase()).length, 0);
-eq("icons referenced exist", US_FUTURES.filter((f) => f.icon && !existsSync(join(__dirname, "..", "public", f.icon))).map((f) => f.symbol), []);
-eq("US classes", Object.fromEntries(FUT_ASSET_CHIPS.map((g) => [g, US_FUTURES.filter((f) => f.group === g).map((f) => f.root).join(" ")])), {
-  oil: "CL BZ HO RB", gas: "NG", gold: "GC MGC", silver: "SI SIL", copper: "HG ALI", platinum: "PL", palladium: "PA", index: "ES NQ YM RTY", currency: "DX", bond: "ZT ZF ZN ZB ZQ",
-  grain: "ZC ZS ZM ZL ZO ZR KE", soft: "SB CC KC CT OJ LB", livestock: "LE GF HE DC", crypto: "", stock: "",
-});
-eq("spot-style tickers of the database keep their alias to the real FMP symbols", [fmpSymbol("WTIUSD"), fmpSymbol("XAUUSD"), fmpSymbol("XAGUSD"), fmpSymbol("XPTUSD"), fmpSymbol("XPDUSD"), fmpSymbol("XCUUSD"), fmpSymbol("BRTUSD")], ["CLUSD", "GCUSD", "SIUSD", "PLUSD", "PAUSD", "HGUSD", "BZUSD"]);
-eq("the real FMP symbols are not aliased", FMP_40.filter((s) => fmpSymbol(s) !== s), []);
-ok("usFutureBySymbol", usFutureBySymbol("clusd")?.root === "CL" && !usFutureBySymbol("WTIUSD"));
-eq("US search: exact root first", searchUsFutures("cl")[0].secid, "CLUSD");
-eq("US search: Russian word «нефть»", searchUsFutures("нефть").map((i) => i.ticker), ["CL", "BZ"]);
-eq("US search: «gold»", searchUsFutures("gold").map((i) => i.ticker), ["GC", "MGC"]);
-eq("US search: nothing for an empty / unknown query", [searchUsFutures("").length, searchUsFutures("qqqqq").length], [0, 0]);
-eq("US search: scores are descending", scoreUsFutures("s").every((x, i, a) => !i || a[i - 1].s >= x.s), true);
-
 /* ── catalogue: asset header -> РФ rows then США rows ── */
-const fullCat = futuresCatalog(fams, ["databento", "twelvedata"]);
+const fullCat = arrangeByAsset([...futuresCatalog(fams, ["databento", "twelvedata"]), ...YAHOO_POPULAR.filter(i=>i.group==="future").map(tagItem)]);
 eq("every existing and new catalogue futures row resolves to a local icon", fullCat.filter((i) => i.group === "future" && !existsSync(join(__dirname, "..", "public", marketItemIcon(i).replace(/^\//, "")))).map((i) => i.secid), []);
-// the rows of the user-key providers (Databento) are checked apart below; the Russian + FMP table keeps its own expectations here
+// The keyed catalogue and the public Yahoo futures are tested separately.
 const cat = fullCat.filter((i) => !i.provider);
 const provFut = fullCat.filter((i) => i.provider);
 eq("provider futures exist and carry their provider", provFut.length > 0 && provFut.every((i) => i.source === i.provider), true);
-eq("a US future of the free table is not repeated by a provider", provFut.filter((i) => i.country === "US" && fullCat.some((o) => !o.provider && o.country === "US" && o.asset === i.asset)).length, 0);
 eq("provider rows are not listed twice", new Set(provFut.map((i) => `${i.source}:${i.secid}`)).size, provFut.length);
 const groupsInOrder = [...new Set(cat.map((i) => i.fgroup))];
 eq("the catalogue lists the asset classes in the chip order", groupsInOrder, FUT_ASSETS.filter((g) => groupsInOrder.includes(g)));
 const seq = (g: FutAsset) => cat.filter((i) => i.fgroup === g).map((i) => `${i.country}:${i.ticker}`);
 const gas = seq("gas");
-eq("Газ: the Russian rows first (curated order), then the US one", gas, ["RU:NG1!", "RU:NGM1!", "RU:TTF1!", "US:NG"]);
-eq("Нефть: РФ then США", seq("oil").map((s) => s.split(":")[0]).join(""), "RURURURURUUSUSUSUS");
-eq("Золото: GOLD, GOLDM, GL then GC, MGC", seq("gold"), ["RU:GOLD1!", "RU:GOLDM1!", "RU:GL1!", "US:GC", "US:MGC"]);
+eq("Газ: the Russian rows first (curated order), then the US one", gas, ["RU:NG1!", "RU:NGM1!", "RU:TTF1!", "US:NG=F"]);
+eq("Нефть: РФ then США", seq("oil").map((s) => s.split(":")[0]).join(""), "RURURURURUUSUS");
+eq("Золото: GOLD, GOLDM, GL then GC, MGC", seq("gold"), ["RU:GOLD1!", "RU:GOLDM1!", "RU:GL1!", "US:GC=F"]);
 eq("Скот: only the US rows", [...new Set(cat.filter((i) => i.fgroup === "livestock").map((i) => i.country))], ["US"]);
 eq("Крипто: only the Russian rows", [...new Set(cat.filter((i) => i.fgroup === "crypto").map((i) => i.country))], ["RU"]);
 eq("every catalogue row is tagged", cat.filter((i) => !i.exchange || !i.country || !i.fgroup).length, 0);
@@ -118,20 +93,19 @@ eq("what the second dropdown means", GROUP_TABS.map((t) => venueKind(t)), ["exch
 const byCountry = (c: string) => applyFilters(cat, "future", { ...NO_FILTERS, country: c }).map((i) => i.country);
 eq("country RU", [...new Set(byCountry("RU"))], ["RU"]);
 eq("country US", [...new Set(byCountry("US"))], ["US"]);
-eq("country US = the US table", byCountry("US").length, US_FUTURES.length);
 eq("exchange NYMEX", [...new Set(applyFilters(cat, "future", { ...NO_FILTERS, venue: "NYMEX" }).map((i) => i.exchange))], ["NYMEX"]);
 eq("exchange MOEX = the Russian rows", applyFilters(cat, "future", { ...NO_FILTERS, venue: "MOEX" }).length, fams.length);
 eq("asset chip Газ", applyFilters(cat, "future", { ...NO_FILTERS, asset: "gas" }).map((i) => `${i.country}:${i.ticker}`), gas);
-eq("asset Газ + country US", applyFilters(cat, "future", { country: "US", venue: "", asset: "gas" }).map((i) => i.secid), ["NGUSD"]);
-eq("asset Нефть + exchange NYMEX", applyFilters(cat, "future", { country: "", venue: "NYMEX", asset: "oil" }).map((i) => i.ticker), ["CL", "BZ", "HO", "RB"]);
+eq("asset Газ + country US", applyFilters(cat, "future", { country: "US", venue: "", asset: "gas" }).map((i) => i.secid), ["NG=F"]);
+eq("asset Нефть + exchange NYMEX", applyFilters(cat, "future", { country: "", venue: "NYMEX", asset: "oil" }).map((i) => i.ticker), ["CL=F", "BZ=F"]);
 eq("asset Нефть + exchange CME = nothing", applyFilters(cat, "future", { country: "", venue: "CME", asset: "oil" }).length, 0);
 eq("asset Золото + country RU + exchange MOEX", applyFilters(cat, "future", { country: "RU", venue: "MOEX", asset: "gold" }).map((i) => i.ticker), ["GOLD1!", "GOLDM1!", "GL1!"]);
 eq("the asset filter does not touch the other chips", applyFilters(tagged(staticPopular("stock")), "stock", { ...NO_FILTERS, asset: "gas" }).length, staticPopular("stock").length);
 eq("no filter returns the list itself", applyFilters(cat, "future", NO_FILTERS) === cat, true);
 ok("hasFilters", !hasFilters(NO_FILTERS) && hasFilters({ ...NO_FILTERS, asset: "oil" }) && hasFilters({ ...NO_FILTERS, country: "RU" }));
 // the text: filters apply to a typed result too (the server filters the ranked candidates)
-const typed = arrangeByAsset(tagged([...searchUsFutures("gas"), ...searchUsFutures("gold")]), true);
-eq("text «gas» + asset Газ", applyFilters(typed, "future", { ...NO_FILTERS, asset: "gas" }).map((i) => i.ticker), ["NG"]);
+const typed = arrangeByAsset(tagged(YAHOO_POPULAR.filter(i=>i.group==="future" && (i.fgroup==="gas" || i.fgroup==="gold"))), true);
+eq("text «gas» + asset Газ", applyFilters(typed, "future", { ...NO_FILTERS, asset: "gas" }).map((i) => i.ticker), ["NG=F"]);
 
 /* ── dropdown options ── */
 const f1 = computeFacets(cat, "future");
@@ -153,7 +127,7 @@ const fut = buildDisplayRows(cat, { tab: "future", asset: "", mix: false });
 const heads = fut.filter((r) => r.kind === "asset-head").map((r) => (r.kind === "asset-head" ? r.asset : ""));
 eq("«Все» futures: one asset header per class, in order", heads, groupsInOrder);
 const gasAt = fut.findIndex((r) => r.kind === "asset-head" && r.asset === "gas");
-eq("Газ: header, РФ, rows, США, row", fut.slice(gasAt, gasAt + 7).map((r) => (r.kind === "item" ? r.item.ticker : r.kind === "country-head" ? `[${r.country}]` : `<${r.kind}>`)), ["<asset-head>", "[RU]", "NG1!", "NGM1!", "TTF1!", "[US]", "NG"]);
+eq("Газ: header, РФ, rows, США, row", fut.slice(gasAt, gasAt + 7).map((r) => (r.kind === "item" ? r.item.ticker : r.kind === "country-head" ? `[${r.country}]` : `<${r.kind}>`)), ["<asset-head>", "[RU]", "NG1!", "NGM1!", "TTF1!", "[US]", "NG=F"]);
 const mixedFutures = [cat.find((i) => i.asset === "NG")!, cat.find((i) => i.asset === "BR")!, cat.find((i) => i.asset === "NGM")!, cat.find((i) => i.asset === "BR")!];
 const mixedFutureRows = buildDisplayRows(mixedFutures, { tab: "future", asset: "", mix: false });
 const mixedFutureHeads = mixedFutureRows.filter((r) => r.kind === "asset-head").map((r) => r.kind === "asset-head" ? r.asset : "");
@@ -179,13 +153,12 @@ const p2 = pageOf(cat, "future", { limit: 40, offset: 40 });
 eq("page 1: 40 rows, more to come", [p1.items.length, p1.hasMore, p1.total], [40, true, cat.length]);
 eq("page 2 continues where page 1 ended", p2.items[0].secid, cat[40].secid);
 eq("the last page has no more", pageOf(cat, "future", { limit: 40, offset: Math.floor(cat.length / 40) * 40 }).hasMore, false);
-eq("the total follows the filters", pageOf(cat, "future", { filters: { ...NO_FILTERS, country: "US" } }).total, US_FUTURES.length);
 eq("facets ignore the country / exchange filters but follow the asset chip", [pageOf(cat, "future", { filters: { country: "US", venue: "", asset: "gas" } }).facets.countries.sort(), pageOf(cat, "future", { filters: { country: "US", venue: "", asset: "gas" } }).facets.venues.sort()], [["RU", "US"], ["MOEX", "NYMEX"]]);
 eq("limit is clamped", pageOf(cat, "future", { limit: 5000 }).items.length, 100);
 
 /* ── static lists the dialog shows before the live one arrives ── */
 const sf = staticPopular("future");
-eq("static futures: grouped by class, РФ then США, every row tagged", [sf.length > 40, sf.every((i) => i.exchange && i.country && i.fgroup), sf.slice(0, 3).map((i) => i.ticker)], [true, true, ["BR", "CL", "BZ"]]);
+eq("static futures: grouped by class, РФ then США, every row tagged", [sf.length >= 15, sf.every((i) => i.exchange && i.country && i.fgroup), sf.slice(0, 3).map((i) => i.ticker)], [true, true, ["BR", "NG", "GOLD"]]);
 eq("static «Все» still starts with the main Russian futures", staticPopular("all").filter((i) => i.group === "future").map((i) => i.secid), ["Si", "MIX", "RTS", "BR"]);
 eq("static forex = the whole curated list", staticPopular("forex").length, 29);
 

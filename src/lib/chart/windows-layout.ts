@@ -1,3 +1,4 @@
+import { migrateMarketData } from "../retired-market-source";
 /**
  * Workspace of floating windows over the chart area: pure model (no DOM). Every window - the price chart itself ("main") and the extra windows -
  * is a rectangle given as FRACTIONS of the area (so a saved layout survives another screen size) with a z-order. The workspace is always there
@@ -47,7 +48,7 @@ export const NEW_H = 0.45;
 const MIN_FRAC = 0.05;
 const ID_RE = /^[a-z][a-z0-9]{0,11}$/;
 const SRC_RE = /^[a-z][a-z0-9]{0,11}$/;
-const TK_RE = /^[A-Za-z0-9_.:\-!@/]{1,40}$/;
+const TK_RE = /^[A-Za-z0-9_^=.:\-!@/]{1,40}$/;
 const fin = (v: unknown): v is number => typeof v === "number" && isFinite(v);
 
 /** "chart": a price chart (the main one or a window with a chart of its own); "ind": a window with indicators of ONE chart; "new": a window nobody has decided about yet. */
@@ -391,6 +392,7 @@ export function serializeWorkspace(ws: Workspace): unknown {
  * size): null, i.e. it fills the area.
  */
 export function parseWorkspace(raw: unknown): Workspace | null {
+  raw=migrateMarketData(raw);
   if (!raw || typeof raw !== "object" || !Array.isArray((raw as { wins?: unknown }).wins)) return null;
   const seen = new Set<string>();
   const list: WsWindow[] = [];

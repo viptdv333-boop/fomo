@@ -8,7 +8,7 @@ import type { CalCategory, CalEvent } from "./types";
  *
  * NOTE: this endpoint is UNOFFICIAL and undocumented. It is the data TradingView's public widget uses; it may change, start
  * requiring a key, or be blocked at any moment. Everything provider specific is in this file and in the "tradingview" entry
- * of source.ts; the rest of the app sees normalised CalEvent objects only, so it can be replaced (FMP and Forex Factory
+ * of source.ts; the rest of the app sees normalised CalEvent objects only, so it can be replaced (Forex Factory
  * stay in the chain behind it as fallbacks).
  *
  * Answer: { status: "ok", result: [{ id, title, country (ISO2), indicator, category, period, referenceDate, source, source_url,

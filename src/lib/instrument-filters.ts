@@ -9,7 +9,6 @@
 import type { Facets, FutAsset, GroupTab, MarketItem } from "./market-types";
 import { fxPair } from "./forex-meta";
 import { moexAssetGroup } from "./futures-assets";
-import { US_EXCHANGES } from "./us-futures";
 
 /** The chips of the dialog, in order (TradingView's set; «Валюта» = MOEX FX spot, right after the international «Форекс»). */
 export const GROUP_TABS: GroupTab[] = ["all", "stock", "fund", "future", "option", "spot", "forex", "currency", "crypto", "index", "bond"];
@@ -62,14 +61,15 @@ const BASE_COUNTRIES: Record<GroupTab, string[]> = {
 };
 
 /** Values of the second dropdown every chip offers. A board is offered only when it is certain to have rows (the rest come from the lists). */
+export const FUTURES_EXCHANGES = ["NYMEX", "COMEX", "CME", "CBOT", "ICE"];
 const BASE_VENUES: Record<GroupTab, string[]> = {
-  all: ["MOEX", ...US_EXCHANGES, "Bybit", "Forex"],
+  all: ["MOEX", ...FUTURES_EXCHANGES, "Bybit", "Forex"],
   spot: ["InstaForex"],
   stock: ["TQBR"],
   fund: [],
   bond: ["ofz", "corp"],
   currency: ["fiat", "metal"],
-  future: ["MOEX", ...US_EXCHANGES],
+  future: ["MOEX", ...FUTURES_EXCHANGES],
   option: ["MOEX"],
   forex: ["major", "cross", "em", "metal"],
   crypto: ["USDT"],
@@ -131,10 +131,6 @@ export function tagItem(item: MarketItem): MarketItem {
       out.exchange ??= "InstaForex";
       if (item.group === "stock") { out.country ??= "US"; out.board ??= "InstaForex"; }
       if (item.group === "forex") out.sub ??= fxPair(item.secid)?.kind ?? "cross";
-      break;
-    case "fmp":
-      out.exchange ??= "FMP";
-      out.country ??= "US";
       break;
     case "databento":
     case "twelvedata":

@@ -1,8 +1,8 @@
 import { eventCategory } from "./categories";
 import type { CalCategory, CalEvent, CalFilter, ImpactLevel } from "./types";
 
-/* Normalisation of FMP economic-calendar rows (stable/economic-calendar). Pure functions: used by the API route, the
-   client and the check script. FMP quirks handled here:
+/* Normalisation of calendar fixture rows. Pure functions: used by the API route, the
+   client and the check script. Input variants handled here:
    - date "YYYY-MM-DD HH:mm:ss" has no zone and means UTC; a bare "YYYY-MM-DD" has no clock time;
    - impact is a string "High" | "Medium" | "Low" | "None" (sometimes lower case, sometimes empty);
    - numbers may be null, numeric strings or garbage; the same release can be listed twice;
@@ -38,7 +38,7 @@ export function eventId(ts: number, country: string, event: string): string {
   return "e" + hash(`${ts}|${country}|${event.trim().toLowerCase()}`);
 }
 
-/** FMP date -> UTC ms (+ whether a clock time was present). null when unparsable. */
+/** Calendar date -> UTC ms (+ whether a clock time was present). null when unparsable. */
 export function parseCalDate(v: unknown): { ts: number; allDay: boolean } | null {
   if (typeof v === "number" && Number.isFinite(v)) return { ts: v > 1e12 ? v : v * 1000, allDay: false };
   if (typeof v !== "string") return null;
@@ -127,8 +127,8 @@ function fill(e: CalEvent): number {
   return (e.actual !== null ? 4 : 0) + (e.forecast !== null ? 1 : 0) + (e.previous !== null ? 1 : 0) + (e.change !== null ? 1 : 0);
 }
 
-/** Raw FMP rows -> normalised, de-duplicated events sorted by time. Never throws: bad rows are skipped. */
-export function normalizeFmpRows(rows: unknown): CalEvent[] {
+/** Raw calendar rows -> normalised, de-duplicated events sorted by time. Never throws: bad rows are skipped. */
+export function normalizeCalendarRows(rows: unknown): CalEvent[] {
   if (!Array.isArray(rows)) return [];
   const byId = new Map<string, CalEvent>();
   for (const r of rows) {

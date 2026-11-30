@@ -5,11 +5,8 @@ import type { CalEvent } from "./types";
  * FALLBACK PROVIDER: the public weekly JSON feed of Forex Factory (https://nfs.faireconomy.media/ff_calendar_thisweek.json,
  * and ff_calendar_nextweek.json once it is published; it answers 404 until then).
  *
- * LICENSING NOTE: this feed is an unofficial, undocumented endpoint with no stated terms for third-party use. It is used only
- * because the primary provider (FMP) may not include the economic calendar in the plan, and only while FMP does not answer.
- * It is trivially replaceable: everything provider specific lives in this file and in the "forexfactory" branch of
- * source.ts; the rest of the app only sees normalised CalEvent objects. As soon as FMP answers (a paid key), FMP takes over
- * automatically and this file is never called.
+ * This unofficial feed is used when TradingView is unavailable. Provider-specific parsing lives here;
+ * source.ts manages caching and fallback.
  *
  * Shape: [{ title, country: "USD" | "EUR" | ... | "All", date: ISO with the New York UTC offset, impact: High | Medium |
  * Low | Holiday, forecast: "0.3%" | "215K" | "1.2B" | "2.10T" | "", previous: same, may be "4.83|2.7" (yield|bid-to-cover) }].
@@ -38,7 +35,7 @@ export function parseFfValue(v: unknown): { value: number; percent: boolean } | 
   return { value: Math.round(scaled * 1e6) / 1e6, percent: false };
 }
 
-/** Raw feed rows -> normalised events (same shape and id function as the FMP path). Never throws. */
+/** Raw feed rows -> normalised events (shared calendar shape and id function). Never throws. */
 export function normalizeForexFactory(rows: unknown): CalEvent[] {
   if (!Array.isArray(rows)) return [];
   const byId = new Map<string, CalEvent>();

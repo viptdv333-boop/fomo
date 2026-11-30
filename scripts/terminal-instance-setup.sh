@@ -91,7 +91,6 @@ VAPID_SUBJECT="mailto:admin@fomo.spot"
 # TINKOFF_TOKEN=
 # TINKOFF_READONLY_TOKEN=
 # ALGOPACK_KEY=
-# FMP_API_KEY=
 
 # --- notification channels of the instance (optional; a channel without its variables shows "not configured") ----------
 # TELEGRAM_BOT_TOKEN=

@@ -1,3 +1,4 @@
+import { migrateMarketData } from "../retired-market-source";
 /**
  * Client helper for per-user terminal data (drawing/indicator templates, custom indicator scripts, layouts…).
  * Signed-in users are stored on the account through /api/terminal/userdata; guests (401) fall back to
@@ -14,7 +15,7 @@ const LS = "fomo-terminal-userdata:";
 
 function lsRead<T>(kind: string): UserDataItem<T>[] {
   try {
-    const raw = JSON.parse(localStorage.getItem(LS + kind) || "[]");
+    const raw = migrateMarketData(JSON.parse(localStorage.getItem(LS + kind) || "[]"));
     return Array.isArray(raw) ? raw : [];
   } catch {
     return [];

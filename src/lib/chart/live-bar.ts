@@ -1,7 +1,7 @@
 /* The forming (live) bar of the terminal chart: which bar a quote belongs to, when a new bar is opened, how the quote is merged into the newest bar
    of EVERY timeframe, and how a refreshed bar from the server keeps the live price. Pure functions (no React, no DOM): scripts/check-live-bar.ts.
 
-   Why this exists: every timeframe is a separate /api/klines answer (ISS / Tinkoff tail / Bybit / FMP), each one with its own lag (ISS hourly and daily bars
+   Why this exists: every timeframe is a separate /api/klines answer (ISS / Tinkoff tail / Bybit / Yahoo / InstaForex), each one with its own lag (ISS hourly and daily bars
    are behind, the 15-minute delayed feed has no current hour at all, shared caches hold an answer for a minute). The only thing that makes the newest bar of
    M1, M15, H1 and D agree is the one live quote merged into each of them. */
 import type { Candle } from "./types";

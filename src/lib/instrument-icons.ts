@@ -1,7 +1,6 @@
 import { coinIcon } from "./bybit-spot-search";
 import { fxIcon, parseFxSymbol } from "./forex-meta";
 import { knownMoexAssets, moexAssetGroup } from "./futures-assets";
-import { usFutureBySymbol } from "./us-futures";
 import type { FutAsset, MarketItem } from "./market-types";
 import tinkoffIcons from "./tinvest-icons.generated.json";
 import { instaBrandIcon, instaInstrument } from "./instaforex-meta";
@@ -127,8 +126,8 @@ function moexFutureRoot(...symbols: Array<string | undefined>): string | null {
 type IconInstrument = { source: string; ticker: string; dataTicker: string; group?: string; emoji?: string };
 function inferredGroup(inst: IconInstrument): string | undefined {
   if (inst.group) return inst.group;
+  if (inst.source === "yahoo" && inst.dataTicker.endsWith("=F")) return "future";
   if (inst.source === "moex" && moexFutureRoot(inst.dataTicker, inst.ticker)) return "future";
-  if (inst.source === "fmp" && (usFutureBySymbol(inst.dataTicker) || usFutureBySymbol(inst.ticker))) return "future";
   return undefined;
 }
 
@@ -176,14 +175,18 @@ export function instrumentIconFallback(inst: {
     const base = symbol.match(/^([A-Z0-9]+?)(?:USDT|USDC|USD|BTC|ETH)$/)?.[1] ?? symbol;
     return coinIcon(base);
   }
+  if (inst.source === "yahoo" && inst.dataTicker.endsWith("=F")) {
+    const code=inst.dataTicker.slice(0,-2);
+    const asset=({GC:"GOLD",SI:"SILV",HG:"CU",PL:"PLT",PA:"PLD",BZ:"BR",CL:"WTI",CC:"COCOA",KC:"COFFEE",SB:"SUGAR"} as Record<string,string>)[code] ?? code;
+    return tinkoffInstrumentIcon("future",asset) || futureFamilyLogo(asset) || futuresIcon(asset);
+  }
   const moexFuture = inst.source === "moex" ? moexFutureRoot(inst.dataTicker, inst.ticker) : null;
   if (inst.source === "moex" && (group === "future" || moexFuture)) {
     const symbol = moexFuture ?? (inst.dataTicker || inst.ticker).replace(/\d!$/, "").replace(/[FGHJKMNQUVXZ]\d{1,2}$/i, "");
     return futureFamilyLogo(symbol) || futuresIcon(symbol);
   }
   if (group === "future") {
-    const us = inst.source === "fmp" ? usFutureBySymbol(inst.dataTicker) ?? usFutureBySymbol(inst.ticker) : undefined;
-    return us?.icon || futuresIcon(inst.dataTicker || inst.ticker, undefined);
+    return futuresIcon(inst.dataTicker || inst.ticker, undefined);
   }
   if (group === "stock") return categoryPath("stocks-ru");
   if (group === "fund") return categoryPath("funds");
@@ -192,7 +195,7 @@ export function instrumentIconFallback(inst: {
   if (group === "currency") return categoryPath("currencies");
   if (group === "index") return categoryPath("indices");
   if (group === "crypto") return categoryPath("crypto");
-  if (inst.source === "moex" || inst.source === "fmp" || inst.source === "databento" || inst.source === "twelvedata" || inst.source === "yahoo") return categoryPath("stocks-ru");
+  if (inst.source === "moex" || inst.source === "databento" || inst.source === "twelvedata" || inst.source === "yahoo") return categoryPath("stocks-ru");
   return categoryPath("commodities");
 }
 
