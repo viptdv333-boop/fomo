@@ -5,7 +5,7 @@ import { parseBybitTicker, type BybitCategory } from "./bybit-symbol";
 import { getForexQuotes } from "@/lib/forex";
 import { binanceAllTickers } from "@/lib/binance";
 import { tinkoffToken, algopackKey, keyId } from "@/lib/data/moex-keys";
-import { loadDailyReference, quoteDay, withDailyChange } from "./moex-daily-reference";
+import { cachedDailyReference, loadDailyReference, quoteDay, withDailyChange, type DailyReference } from "./moex-daily-reference";
 import { ruCaFetch } from "@/lib/algopack-tls";
 import { continuousSymbol } from "./continuous-futures";
 import { yahooCandles } from "./data/yahoo";
@@ -67,6 +67,7 @@ async function tinkoff(endpoint: string, body: object): Promise<any> {
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${tinkoffToken()}` },
       body: JSON.stringify(body),
       cache: "no-store",
+      signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) return null;
     return await res.json();
@@ -215,25 +216,48 @@ async function fetchMoex(tickers: string[], realtime = true, ap = false): Promis
       })
     );
   }
-  // Same previous daily candle as the chart. Limit parallel history requests for a large list.
-  const entries = [...out.entries()]; let next = 0;
-  await Promise.all(Array.from({ length: Math.min(6, entries.length) }, async () => {
+  // Deliver prices immediately. Cold daily history is metadata, not a gate
+  // for current prices; until it arrives the UI already renders change as —.
+  const entries = [...out.entries()];
+  const scope = quoteScope(realtime, ap);
+  for (const [ticker, q] of entries) {
+    const sec = secByTicker.get(ticker);
+    const ref = sec ? cachedDailyReference(sec, quoteDay(q.tradeTime ?? q.time), { ap, realtime }) : null;
+    out.set(ticker, normalizeMoexQuote(q, ticker, sec, ref));
+  }
+  let next = 0;
+  void Promise.all(Array.from({ length: Math.min(6, entries.length) }, async () => {
     while (next < entries.length) {
       const [ticker, q] = entries[next++];
       const sec = secByTicker.get(ticker) ?? await resolveMoex(ticker);
-      const ref = sec ? await loadDailyReference(sec, quoteDay(q.tradeTime ?? q.time), { ap, realtime }) : null;
-      const normalized = { ...withDailyChange(q, ref), resolvedTicker: sec?.secid ?? ticker, changeBasis: ref ? "previous-daily-close" as const : "unavailable" as const };
-      if (!ref) { normalized.change = 0; normalized.changePercent = 0; }
-      if (ref?.current) {
-        normalized.open = ref.current.open;
-        normalized.high = Math.max(ref.current.high, q.price);
-        normalized.low = Math.min(ref.current.low, q.price);
-        normalized.volume = ref.current.volume;
+      const day = quoteDay(q.tradeTime ?? q.time);
+      const ref = sec ? await loadDailyReference(sec, day, { ap, realtime }) : null;
+      if (!ref) continue;
+      const key = `${scope}:moex:${ticker}`, current = cache.get(key);
+      // History may finish after another price request. Enrich that current
+      // price, and only on the same exchange day; never restore an older tick.
+      if (current?.q && quoteDay(current.q.tradeTime ?? current.q.time) === day) {
+        cache.set(key, { ...current, q: normalizeMoexQuote(current.q, ticker, sec, ref) });
       }
-      out.set(ticker, normalized);
     }
-  }));
+  })).catch(() => {});
   return out;
+}
+
+function quoteScope(realtime: boolean, ap: boolean): string {
+  return `${realtime ? keyId(tinkoffToken()) : "delayed"}:${ap ? keyId(algopackKey()) : "public"}`;
+}
+
+function normalizeMoexQuote(q: BatchQuote, ticker: string, sec: MoexSecurity | null | undefined, ref: DailyReference | null): BatchQuote {
+  const normalized: BatchQuote = { ...withDailyChange(q, ref), resolvedTicker: sec?.secid ?? ticker, changeBasis: ref ? "previous-daily-close" : "unavailable" };
+  if (!ref) { normalized.change = 0; normalized.changePercent = 0; }
+  if (ref?.current) {
+    normalized.open = ref.current.open;
+    normalized.high = Math.max(ref.current.high, q.price);
+    normalized.low = Math.min(ref.current.low, q.price);
+    normalized.volume = ref.current.volume;
+  }
+  return normalized;
 }
 
 async function fillFromTinkoff(out: Map<string, BatchQuote>, uidByTicker: Map<string, string>): Promise<void> {
@@ -327,7 +351,7 @@ async function fetchYahooOne(ticker: string): Promise<BatchQuote | null> {
     low: last.low,
   };
 }
-let moexInflight: { key: string; p: Promise<Map<string, BatchQuote>> } | null = null;
+const moexInflight = new Map<string, Promise<BatchQuote | null>>();
 
 /**
  * `opts.realtime === false` (a guest): MOEX quotes come from the delayed ISS marketdata only, never from T-Invest, and are
@@ -336,7 +360,7 @@ let moexInflight: { key: string; p: Promise<Map<string, BatchQuote>> } | null = 
 export async function getBatchQuotes(items: QuoteRequest[], opts: { realtime?: boolean; algopack?: boolean } = {}): Promise<Record<string, BatchQuote>> {
   const realtime = opts.realtime !== false;
   const ap = opts.algopack === true;
-  const scope = `${realtime ? keyId(tinkoffToken()) : "delayed"}:${ap ? keyId(algopackKey()) : "public"}`;
+  const scope = quoteScope(realtime, ap);
   const moexKey = (ticker: string) => `${scope}:moex:${ticker}`;
   const out: Record<string, BatchQuote> = {};
   const now = Date.now();
@@ -397,25 +421,31 @@ export async function getBatchQuotes(items: QuoteRequest[], opts: { realtime?: b
 
   if (staleMoex.length) {
     const list = [...new Set(staleMoex)].sort();
-    const jobKey = `${scope}|${list.join(",")}`;
+    // Share work per instrument and credential scope even for overlapping
+    // lists (A,B and B,C). Keep one batched broker call for the new subset.
+    const missing = list.filter(ticker => !moexInflight.has(moexKey(ticker)));
+    if (missing.length) {
+      const batch = fetchMoex(missing, realtime, ap).catch(() => new Map<string, BatchQuote>());
+      for (const ticker of missing) {
+        const key = moexKey(ticker);
+        const pending = batch.then(map => map.get(ticker) ?? null).finally(() => {
+          if (moexInflight.get(key) === pending) moexInflight.delete(key);
+        });
+        moexInflight.set(key, pending);
+      }
+    }
+    const requests = list.map(ticker => ({ ticker, pending: moexInflight.get(moexKey(ticker))! }));
     jobs.push(
       (async () => {
-        let job = moexInflight && moexInflight.key === jobKey ? moexInflight : null;
-        if (!job) {
-          job = { key: jobKey, p: fetchMoex(list, realtime, ap) };
-          moexInflight = job;
-        }
-        const map = await job.p;
-        if (moexInflight === job) moexInflight = null;
-        const at = Date.now();
-        for (const ticker of list) {
-          const q = map.get(ticker) ?? null;
+        await Promise.all(requests.map(async ({ ticker, pending }) => {
+          const q = await pending;
+          const at = Date.now();
           // A failed fetch keeps serving the previous value for a while instead of blanking the row.
           const prev = cache.get(moexKey(ticker))?.q ?? null;
           const keep = q ?? (prev && at - (cache.get(moexKey(ticker))?.at ?? 0) < 60_000 ? prev : null);
           cache.set(moexKey(ticker), { at, q: keep });
           if (keep) out[`moex:${ticker}`] = keep;
-        }
+        }));
       })()
     );
   }

@@ -120,18 +120,20 @@ async function main(){
   assert.equal(state["moex:PDZ6"].price,103,"the live listener is removed too");
 
   const fallback={price:99,change:4,changePercent:0,volume:1,time:new Date(tickAt+8000).toISOString(),tradeTime:new Date(tickAt-900000).toISOString(),lagSec:908};
-  const fallbackContext=vm.createContext({loadDailyReference:async()=>null,quoteDay:()=>"2026-11-30",withDailyChange:(q:unknown)=>q,getShareTickers:async()=>new Set(),continuousSymbol:()=>false,resolveMoex:async()=>({secid:"PDZ6",classCode:"SPBFUT"}),resolveUid:async()=>"uid",fillFromTinkoff:async()=>{},issQuote:async()=>fallback});
-  vm.runInContext(declaration("src/lib/quotes.ts","fetchMoex")+'\nglobalThis.load=fetchMoex;',fallbackContext);
+  const fallbackContext=vm.createContext({quoteScope:()=>"test",cache:new Map(),cachedDailyReference:()=>null,loadDailyReference:async()=>null,quoteDay:()=>"2026-11-30",withDailyChange:(q:unknown)=>q,getShareTickers:async()=>new Set(),continuousSymbol:()=>false,resolveMoex:async()=>({secid:"PDZ6",classCode:"SPBFUT"}),resolveUid:async()=>"uid",fillFromTinkoff:async()=>{},issQuote:async()=>fallback});
+  const moexCode=declaration("src/lib/quotes.ts","normalizeMoexQuote")+declaration("src/lib/quotes.ts","fetchMoex")+'\nglobalThis.load=fetchMoex;';
+  vm.runInContext(moexCode,fallbackContext);
   const delayed=(await (fallbackContext.load as Function)(["PDZ6"],true)).get("PDZ6");
   assert.equal(delayed.delayed,true,"the batch API must mark the ISS fallback as delayed");
   assert.equal(delayed.tradeTime,fallback.tradeTime,"the last trade's time must survive the batch API");
   assert.equal(listQuoteTime(delayed),tickAt-900000);
   const referenceContext=vm.createContext({
+    quoteScope:()=>"test",cache:new Map(),cachedDailyReference:()=>({previousClose:159.9,previousCloseDay:"2026-11-27",changeDay:"2026-11-30"}),
     getShareTickers:async()=>new Set(["SPBE"]),resolveMoex:async()=>({secid:"SPBE",classCode:"TQBR"}),resolveUid:async()=>"uid-spbe",
     fillFromTinkoff:async(out:Map<string,unknown>)=>out.set("SPBE",{price:158.5,change:-1.7,changePercent:-1.061,volume:0,time:"2026-11-30T10:00:00Z"}),
     loadDailyReference:async()=>({previousClose:159.9,previousCloseDay:"2026-11-27",changeDay:"2026-11-30"}),quoteDay,withDailyChange,
   });
-  vm.runInContext(declaration("src/lib/quotes.ts","fetchMoex")+'\nglobalThis.load=fetchMoex;',referenceContext);
+  vm.runInContext(moexCode,referenceContext);
   const matched=(await (referenceContext.load as Function)(["SPBE"],true)).get("SPBE");
   assert(Math.abs(matched.change+1.4)<1e-10,"SPBE batch must agree with daily candle (-1.4), not broker auction (-1.7)");
   assert.equal(matched.previousClose,159.9);
@@ -139,7 +141,7 @@ async function main(){
 
   let fetches=0;
   const aliasContext=vm.createContext({
-    keyId:()=>"test-key",tinkoffToken:()=>"test",algopackKey:()=>"test",frontSecid:async()=>"PDZ6",instaInstrument:()=>undefined,cache:new Map(),QUOTE_TTL_MS:2000,moexInflight:null,
+    quoteScope:()=>"test",keyId:()=>"test-key",tinkoffToken:()=>"test",algopackKey:()=>"test",frontSecid:async()=>"PDZ6",instaInstrument:()=>undefined,cache:new Map(),QUOTE_TTL_MS:2000,moexInflight:new Map(),
     fetchMoex:async(tickers:string[])=>{fetches++;assert.equal(tickers.join(","),"PDZ6");return new Map([["PDZ6",{price:105,change:1,changePercent:1,volume:0,time:"2026-11-30T08:00:00Z"}]]);},
   });
   vm.runInContext(declaration("src/lib/quotes.ts","getBatchQuotes")+'\nglobalThis.load=getBatchQuotes;',aliasContext);

@@ -25,6 +25,10 @@ const S = (state.__moexDailyRef ??= { cache: new Map(), pending: new Map() });
 function cacheKey(sec: MoexSecurity, day: string, feed: ReferenceFeed): string {
   return `${sec.engine}:${sec.market}:${sec.board}:${sec.secid}:${day}:${feed.ap ? keyId(algopackKey()) : "public"}:${feed.realtime ? keyId(tinkoffToken()) : "delayed"}`;
 }
+/** Same-day reference only; price delivery must not wait for candle history. */
+export function cachedDailyReference(sec: MoexSecurity, day: string, feed: ReferenceFeed): DailyReference | null {
+  return S.cache.get(cacheKey(sec, day, feed))?.ref ?? null;
+}
 /** The daily chart's finalized rows (including an accepted real-time tail) win over a cached base. */
 export function rememberDailyReference(sec: MoexSecurity, rows: DailyBar[], day: string, feed: ReferenceFeed): DailyReference | null {
   const ref = dailyReference(rows, day);
