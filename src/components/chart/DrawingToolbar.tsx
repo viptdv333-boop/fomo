@@ -45,14 +45,23 @@ interface Point {
   y: number;
 }
 
-function placeFavorites(bar: HTMLElement, host: HTMLElement, position: Point | null): Point {
+function placeFavorites(bar: HTMLElement, host: HTMLElement, position: Point | null, toggle?: HTMLElement | null): Point {
   const bounds = host.getBoundingClientRect();
   const scale = appDisplayScale();
   // The stored position is in viewport coordinates, including preferences from older versions.
   const maxX = host.clientWidth - bar.offsetWidth;
   const maxY = host.clientHeight - bar.offsetHeight;
-  const x = Math.max(0, Math.min(maxX, position ? (position.x - bounds.left) / scale : 12));
-  const y = Math.max(0, Math.min(maxY, position ? (position.y - bounds.top) / scale : 64));
+  let x = Math.max(0, Math.min(maxX, position ? (position.x - bounds.left) / scale : 12));
+  let y = Math.max(0, Math.min(maxY, position ? (position.y - bounds.top) / scale : 64));
+  // Never cover the persistent star, including an older stored position over the rail.
+  const star = toggle?.getBoundingClientRect();
+  if (star && bounds.left + x * scale < star.right && bounds.left + (x + bar.offsetWidth) * scale > star.left && bounds.top + y * scale < star.bottom && bounds.top + (y + bar.offsetHeight) * scale > star.top) {
+    const right = (star.right - bounds.left) / scale + 8;
+    const below = (star.bottom - bounds.top) / scale + 8;
+    if (right <= maxX) x = Math.max(0, right);
+    else if (below <= maxY) y = Math.max(0, below);
+    else y = Math.max(0, Math.min(maxY, (star.top - bounds.top) / scale - bar.offsetHeight - 8));
+  }
   bar.style.left = x + "px";
   bar.style.top = y + "px";
   return { x: bounds.left + x * scale, y: bounds.top + y * scale };
@@ -127,6 +136,7 @@ export default function DrawingToolbar({ controller, className, favoritesHost }:
   const [favOn, setFavOn] = useState(false);
   const [favCompact, setFavCompact] = useState(false);
   const favRef = useRef<HTMLDivElement | null>(null);
+  const favToggleRef = useRef<HTMLButtonElement | null>(null);
   const favDrag = useRef<{ pointerId: number; grab: Point; position: Point | null } | null>(null);
   const saveFav = (ids: string[], pos: Point | null, on = favOn, compact = favCompact) => {
     setFavs(ids);
@@ -161,7 +171,7 @@ export default function DrawingToolbar({ controller, className, favoritesHost }:
     const drag = favDrag.current;
     const bar = favRef.current;
     if (!drag || drag.pointerId !== e.pointerId || !bar || !favoritesHost) return;
-    drag.position = placeFavorites(bar, favoritesHost, { x: e.clientX - drag.grab.x, y: e.clientY - drag.grab.y });
+    drag.position = placeFavorites(bar, favoritesHost, { x: e.clientX - drag.grab.x, y: e.clientY - drag.grab.y }, favToggleRef.current);
   };
   const endFavDrag = (e: React.PointerEvent<HTMLElement>) => {
     const drag = favDrag.current;
@@ -174,7 +184,7 @@ export default function DrawingToolbar({ controller, className, favoritesHost }:
     const bar = favRef.current;
     if (!favoritesHost || !bar) return;
     const place = () => {
-      if (!favDrag.current) placeFavorites(bar, favoritesHost, favPos);
+      if (!favDrag.current) placeFavorites(bar, favoritesHost, favPos, favToggleRef.current);
     };
     place();
     const observer = new ResizeObserver(place);
@@ -343,7 +353,7 @@ export default function DrawingToolbar({ controller, className, favoritesHost }:
       className={`flex w-[66px] shrink-0 select-none flex-col items-center overflow-y-auto overflow-x-hidden rounded-2xl bg-[var(--tv3-card)] py-1.5 ${className ?? ""}`}
       style={{ scrollbarWidth: "none" }}
     >
-      {<><button data-rk="favorites" type="button" title={t(favOn ? "audit.favHide" : "audit.favShow")} aria-label={t(favOn ? "audit.favHide" : "audit.favShow")} aria-pressed={favOn} className={`${btnBase} text-[#cc9446]`} onClick={() => saveFav(favs, favPos, !favOn)}>{starIcon(favOn)}</button>{GAP}</>}
+      {<><button ref={favToggleRef} data-rk="favorites" type="button" title={t(favOn ? "audit.favHide" : "audit.favShow")} aria-label={t(favOn ? "audit.favHide" : "audit.favShow")} aria-pressed={favOn} className={`${btnBase} text-[#cc9446]`} onClick={() => saveFav(favs, favPos, !favOn)}>{starIcon(favOn)}</button>{GAP}</>}
       {/* icons are spread evenly over the card height: flexible spacers shrink to 2px on short screens and the rail scrolls */}
       {GAP}
       {RAIL.map((slot) => {
