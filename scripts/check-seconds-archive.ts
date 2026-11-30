@@ -7,12 +7,17 @@ import { MSK_MS, SecondsAgg, type SecWire } from "../src/lib/moex-seconds";
 import { parseTapeJson, readTape } from "../src/lib/moex-seconds-history";
 import { fetchSecondsPage } from "../src/lib/chart/seconds-history-client";
 import type { MoexSecurity } from "../src/lib/moex-resolve";
+import { routeAllowed } from "../src/lib/site-mode";
 
 async function main() {
   const root = await mkdtemp(join(tmpdir(), "fomo-seconds-archive-"));
   let checks = 0;
   const check = (name: string, fn: () => void) => { fn(); checks++; console.log("ok", name); };
   try {
+    check("seconds history route is served on both site modes", () => {
+      assert.equal(routeAllowed("main", "/api/seconds-history", true), true);
+      assert.equal(routeAllowed("terminal", "/api/seconds-history?interval=5s", true), true);
+    });
     const disk = new SecondsArchive(root), key = "moex_PDZ6_RFUD";
     const day = "2021-04-09", t = dayStart(day) + 7 * 3600000;
     const wire: SecWire[] = Array.from({ length: 3000 }, (_, i) => [t + i * 1000, 100 + i, 101 + i, 99 + i, 100.5 + i, i + 1]);
