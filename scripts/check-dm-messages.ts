@@ -50,6 +50,7 @@ async function api() {
     assert.equal(sent.status, 201);
     assert.equal((await sent.json()).clientId, "fixture-request-id");
     assert.equal(state.emitted.clientId, "fixture-request-id");
+    assert.equal(state.emitted.conversationId, "fixture-conv");
     assert.equal(state.notifications, 0, "notification delivery must follow acknowledgement");
     state.duplicate = true;
     assert.equal((await (await POST(request(), context)).json()).duplicate, true);

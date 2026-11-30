@@ -143,6 +143,7 @@ function MessagesPage() {
     searchParams.get("conversation")
   );
   const [messages, setMessages] = useState<Message[]>([]);
+  const [liveMessages, setLiveMessages] = useState<{ convId: string; message: Message }[]>([]);
   const [outgoing, setOutgoing] = useState<{ convId: string; message: Message }[]>([]);
   const messageVersion = useRef(0);
   const activeConvRef = useRef(activeConvId); activeConvRef.current = activeConvId;
@@ -249,12 +250,11 @@ function MessagesPage() {
     if (!session?.user?.id) return;
     const socket = getSocket(session.user.id);
 
-    const handleNewDm = (msg: Message) => {
-      // Only add if this is the active conversation
-      setMessages((prev) => {
-        if (prev.some((m) => m.id === msg.id)) return prev;
-        return [...prev, msg];
-      });
+    const handleNewDm = (msg: Message & { conversationId?: string }) => {
+      if (msg?.conversationId === activeConvRef.current && msg.id && msg.sender) {
+        messageVersion.current++;
+        flushSync(() => setLiveMessages(prev => prev.some(m => m.message.id === msg.id) ? prev : [...prev, { convId: msg.conversationId!, message: msg }]));
+      }
       // Also refresh conversation list to update last message preview
       loadConversations();
     };
@@ -588,7 +588,7 @@ function MessagesPage() {
   const activeConv = conversations.find((c) => c.id === activeConvId);
   const myId = session?.user?.id;
   const shown: Message[] = mergeDmMessages(messages,
-    outgoing.filter(m => m.convId === activeConvId).map(m => m.message),
+    [...liveMessages, ...outgoing].filter(m => m.convId === activeConvId).map(m => m.message),
     myId ? queued.map(it => ({ ...pendingToMessage(it, { id: myId, displayName: "", avatarUrl: null }), clientId: it.clientId })) : []);
   const lastShown = shown.at(-1);
   useMessageScroll(chatContainerRef, activeConvId, lastShown?.id ?? null, lastShown?.senderId === myId);

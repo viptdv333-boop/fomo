@@ -1,5 +1,5 @@
 """DM races in the actual app UI. Every API response is mocked; no real messages."""
-import asyncio, os, re
+import asyncio, os, re, json
 from playwright.async_api import async_playwright, expect
 
 BASE = os.environ.get('CHECK_URL', 'http://127.0.0.1:8332')
@@ -20,9 +20,23 @@ async def main():
                                             is_mobile=mobile,has_touch=mobile,service_workers='block')
             await ctx.add_init_script("localStorage.setItem('fomo-cookie-consent','1')")
             gates, started, saved = {}, {}, []
+            packets=asyncio.Queue(); socket_ready=asyncio.Event(); history_gate=asyncio.Event(); history_gate.set()
             state = {'fresh':False, 'reject':False, 'duplicate':False, 'gets':0}
             async def api(route):
                 request=route.request; url=request.url
+                if '/api/socketio' in url:
+                    if 'sid=' not in url:
+                        data='0'+json.dumps({'sid':'fixture-engine','upgrades':[],'pingInterval':25000,'pingTimeout':20000,'maxPayload':1000000})
+                    elif request.method=='POST':
+                        if (request.post_data or '').startswith('40'):
+                            await packets.put('40'+json.dumps({'sid':'fixture-socket'}));socket_ready.set()
+                        data='ok'
+                    else:
+                        try: data=await asyncio.wait_for(packets.get(),10)
+                        except asyncio.TimeoutError:data='2'
+                    try: await route.fulfill(status=200,content_type='text/plain',body=data)
+                    except Exception:pass # the fixture context may close a long poll
+                    return
                 if '/api/auth/session' in url:
                     data={'user':{'id':'fixture-me','name':'Tester','role':'OWNER','status':'APPROVED'},'expires':'2099-01-01T00:00:00Z'}
                 elif '/api/messages/conversations/fixture-conv/messages' in url:
@@ -38,9 +52,11 @@ async def main():
                         if not state['duplicate']: response=next(m for m in saved if m['text']==text)
                         await route.fulfill(status=201,json=response);return
                     state['gets']+=1
+                    await history_gate.wait()
                     data={'messages':list(saved) if state['fresh'] else [],'lastReadAt':None}
                 elif '/api/messages/conversations' in url:
-                    data=[{'id':'fixture-conv','updatedAt':'2026-11-30T14:30:00Z','otherUser':{'id':'fixture-other','displayName':'Fixture contact','avatarUrl':None},'unread':False,'lastMessage':None}]
+                    incoming=state.get('incoming')
+                    data=[{'id':'fixture-conv','updatedAt':'2026-11-30T14:30:00Z','otherUser':{'id':'fixture-other','displayName':'Fixture contact','avatarUrl':None},'unread':bool(incoming),'unreadCount':1 if incoming else 0,'lastMessage':incoming}]
                 elif '/api/chat/rooms' in url: data={'categories':[],'privateRooms':[],'generalRoomId':'fixture-room'}
                 elif '/api/contacts' in url or '/api/users/online' in url: data=[]
                 elif '/api/notifications' in url: data={'notifications':[],'unreadCount':0,'hasMore':False}
@@ -56,6 +72,25 @@ async def main():
             await editor.wait_for(timeout=60000)
             def bubble(text):
                 return page.locator('.ac-text, p.whitespace-pre-wrap').filter(has_text=re.compile('^'+re.escape(text)+'$'))
+            await asyncio.wait_for(socket_ready.wait(),8)
+            history_gate.clear()
+            incoming=dict(msg('Instant incoming fixture','incoming-message'),conversationId='fixture-conv',senderId='fixture-other',sender={'id':'fixture-other','displayName':'Fixture contact','avatarUrl':None})
+            state['incoming']=incoming
+            await packets.put('42'+json.dumps(['new_dm',incoming]))
+            # The history HTTP request is held indefinitely. The real Socket.IO
+            # client must paint the packet immediately, along with the sidebar.
+            await expect(bubble(incoming['text'])).to_be_visible(timeout=700)
+            if mode=='desktop-shell':
+                await expect(page.locator('.ac-split-list .ac-rlast').filter(has_text=incoming['text'])).to_be_visible()
+                await expect(page.locator('.ac-split-list .ac-badge')).to_be_visible()
+            foreign=dict(incoming,id='foreign-message',conversationId='different-conversation',text='Foreign dialog must stay hidden')
+            await packets.put('42'+json.dumps(['new_dm',foreign]))
+            await page.wait_for_timeout(100)
+            await expect(bubble(foreign['text'])).to_have_count(0)
+            history_gate.set()
+            await page.wait_for_timeout(200)
+            await expect(bubble(incoming['text'])).to_have_count(1)
+            print('PASS',mode,'incoming bubble arrives with sidebar notification while history is blocked; other conversations excluded',flush=True)
             async def send(text):
                 await editor.fill(text)
                 await editor.press('Enter')

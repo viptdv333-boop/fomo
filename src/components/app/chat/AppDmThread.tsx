@@ -87,6 +87,7 @@ export default function AppDmThread({
   const { data: session } = useSession();
   const myId = session?.user?.id;
   const [messages, setMessages] = useState<DmMsg[]>([]);
+  const [liveMessages, setLiveMessages] = useState<DmMsg[]>([]);
   const [outgoing, setOutgoing] = useState<ViewMsg[]>([]);
   const messageVersion = useRef(0);
   // where the reader stopped before opening (the first answer of the server; the later polls come after it marked the thread read)
@@ -140,6 +141,7 @@ export default function AppDmThread({
 
   useEffect(() => {
     setMessages([]);
+    setLiveMessages([]);
     setOutgoing([]);
     setReplyTo(null);
     setEditing(null);
@@ -155,8 +157,15 @@ export default function AppDmThread({
     if (!myId) return;
     const socket = getSocket(myId);
     socket.emit("join_conversation", convId);
-    // any new message of the user's conversations arrives here: the thread simply reloads (the server filters by participant)
-    const onNew = () => void load();
+    const onNew = (message: DmMsg & { conversationId?: string }) => {
+      if (message?.conversationId === convId && message.id && message.sender) {
+        messageVersion.current++;
+        // The event already contains the saved message. Paint it before any
+        // sidebar reload or slower history request can finish.
+        flushSync(() => setLiveMessages(prev => prev.some(m => m.id === message.id) ? prev : [...prev, message]));
+      }
+      void load();
+    };
     socket.on("new_dm", onNew);
     return () => {
       socket.emit("leave_conversation", convId);
@@ -281,7 +290,7 @@ export default function AppDmThread({
   const serverIds = useMemo(() => new Set(messages.map((m) => m.id)), [messages]);
   const queued = useOutboxItems(outboxTarget, serverIds);
   useOutboxSent(outboxTarget, () => void load());
-  const view = useMemo(() => mergeDmMessages(messages.map(m => toView(m, myId)), outgoing, queued.map(pendingToView)), [messages, myId, queued, outgoing]);
+  const view = useMemo(() => mergeDmMessages(messages.map(m => toView(m, myId)), [...liveMessages.map(m => toView(m, myId)), ...outgoing], queued.map(pendingToView)), [messages, myId, queued, outgoing, liveMessages]);
   const unreadFromId = useUnreadAnchor(view, readAt);
   const pinned = useMemo(() => pinnedLine(messages, t("chat2.file")), [messages, t]);
   const sel = selected ? messages.find((m) => m.id === selected) || null : null;

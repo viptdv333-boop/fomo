@@ -193,7 +193,7 @@ export async function POST(
   });
 
   // Emit via Socket.IO to conversation room
-  const outgoing = { ...message, ...(clientId ? { clientId } : {}) };
+  const outgoing = { ...message, conversationId, ...(clientId ? { clientId } : {}) };
   const io = globalForIO.io;
   if (io) {
     io.to(`conv_${conversationId}`).emit("new_dm", outgoing);
