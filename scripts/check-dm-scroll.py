@@ -15,20 +15,25 @@ def message(i, mine=False, image=False):
 async def main():
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True)
-        for mobile in [False, True]:
-            ctx = await browser.new_context(viewport={'width':390 if mobile else 1280,'height':844},
+        for mode in ['desktop-shell', 'desktop-web', 'mobile']:
+            if os.environ.get('CHECK_DM_MODE') and mode != os.environ['CHECK_DM_MODE']: continue
+            mobile = mode == 'mobile'
+            shell = mode == 'desktop-shell'
+            ctx = await browser.new_context(viewport={'width':390 if mobile else 1720,'height':844},
                                             is_mobile=mobile, has_touch=mobile, service_workers='block')
             await ctx.add_init_script("localStorage.setItem('fomo-cookie-consent','1')")
-            saved = [message(i, image=i == 49) for i in range(50)]
+            saved = [message(i, image=i % 7 == 0) for i in range(50)]
             image_gate = asyncio.Event()
             async def api(route):
                 url = route.request.url
                 if '/api/auth/session' in url:
                     data = {'user':{'id':'fixture-me','name':'Tester','role':'OWNER','status':'APPROVED'},'expires':'2099-01-01T00:00:00Z'}
+                elif '/api/messages/conversations/fixture-second/messages' in url:
+                    data = {'messages':[dict(message(100), id='other-message', text='Other dialog')], 'lastReadAt':None}
                 elif '/api/messages/conversations/fixture-conv/messages' in url:
                     data = {'messages':list(saved),'lastReadAt':'2026-11-30T07:20:00Z'}
                 elif '/api/messages/conversations' in url:
-                    data = [{'id':'fixture-conv','updatedAt':'2026-11-30T07:50:00Z','otherUser':{'id':'fixture-other','displayName':'Fixture contact','avatarUrl':None},'unread':True,'lastMessage':None}]
+                    data = [{'id':'fixture-conv','updatedAt':'2026-11-30T07:50:00Z','otherUser':{'id':'fixture-other','displayName':'Fixture contact','avatarUrl':None},'unread':True,'lastMessage':None},{'id':'fixture-second','updatedAt':'2026-11-30T07:50:00Z','otherUser':{'id':'fixture-second-user','displayName':'Second contact','avatarUrl':None},'unread':False,'lastMessage':None}]
                 elif '/api/chat/rooms' in url: data = {'categories':[],'privateRooms':[],'generalRoomId':'fixture-room'}
                 elif '/api/contacts' in url or '/api/users/online' in url: data = []
                 elif '/api/notifications' in url: data = {'notifications':[],'unreadCount':0,'hasMore':False}
@@ -43,10 +48,11 @@ async def main():
             page = await ctx.new_page()
             errors = []
             page.on('pageerror',lambda e:errors.append(str(e)))
-            await page.goto(BASE+'/messages?conversation=fixture-conv&appui='+('1' if mobile else '0'),wait_until='domcontentloaded')
+            path = '/chat?seg=dms&dm=fixture-conv&appui=1&appdesktop=1' if shell else '/messages?conversation=fixture-conv&appui='+('1' if mobile else '0')
+            await page.goto(BASE+path,wait_until='domcontentloaded')
             last = page.get_by_text('Fixture message 49',exact=True)
             await expect(last).to_be_visible(timeout=60000)
-            box = page.locator('.ac-msgs') if mobile else last.locator('xpath=ancestor::div[contains(@class,"overflow-y-auto")][1]')
+            box = page.locator('.ac-msgs') if mobile or shell else last.locator('xpath=ancestor::div[contains(@class,"overflow-y-auto")][1]')
             async def bottom():
                 await page.wait_for_function('(el) => el.scrollHeight-el.clientHeight-el.scrollTop < 2', arg=await box.element_handle())
             await bottom()
@@ -54,10 +60,24 @@ async def main():
             await page.wait_for_function("Array.from(document.images).some(i=>i.src.endsWith('fixture-late.svg') && i.complete && i.naturalWidth>0)")
             await page.wait_for_timeout(200)
             await bottom()
-            await page.set_viewport_size({'width':390 if mobile else 1280,'height':650})
+            await page.set_viewport_size({'width':390 if mobile else 1720,'height':650})
             await page.wait_for_timeout(200)
             await bottom()
-            await box.evaluate('(el)=>el.scrollTop-=500')
+            if shell:
+                for _ in range(3):
+                    await page.get_by_role('button',name='Second contact',exact=False).click()
+                    await expect(page.get_by_text('Other dialog',exact=True)).to_be_visible()
+                    await page.get_by_role('button',name='Fixture contact',exact=False).click()
+                    await expect(page.get_by_text('Fixture message 49',exact=True)).to_have_count(1)
+                    await page.wait_for_timeout(350)
+                    await bottom()
+                # Layout/scroll anchoring may move the viewport while cached
+                # attachments settle. This is not a wheel/touch/key gesture.
+                await box.evaluate('(el)=>el.scrollTop-=400')
+                await page.wait_for_timeout(200)
+                await bottom()
+            await box.hover()
+            await page.mouse.wheel(0,-500)
             await page.wait_for_timeout(200)
             before = await box.evaluate('(el)=>el.scrollTop')
             saved.append(message(50))
@@ -71,7 +91,7 @@ async def main():
             await expect(page.get_by_text('Fixture message 51',exact=True)).to_have_count(1,timeout=15000)
             await bottom()
             assert not errors,errors
-            print('PASS', 'mobile app' if mobile else 'desktop web', 'opens at latest despite unread marker; late image; viewport resize; history reading preserved; follows incoming message',flush=True)
+            print('PASS', mode, 'opens at latest despite unread marker; late image; viewport resize; history reading preserved; follows incoming message',flush=True)
             await ctx.close()
         await browser.close()
 
