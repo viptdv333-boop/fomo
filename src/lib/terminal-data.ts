@@ -164,7 +164,13 @@ export function adHocInstrument(source: ChartSource, ticker: string): TerminalIn
 }
 
 export function exchangeLabel(source: string): string {
-  return source === "moex" ? "MOEX" : source === "bybit" ? "Bybit" : source === "binance" ? "Binance" : source === "forex" || source === "instaforex" ? "InstaForex" : source === "databento" ? "Databento" : source === "twelvedata" ? "Twelve Data" : source === "yahoo" ? "Yahoo Finance" : "";
+  return source === "moex" ? "MOEX" : source === "bybit" ? "Bybit" : source === "binance" ? "Binance" : "";
+}
+
+/** A catalogue's venue may be a feed vendor rather than an exchange. Public UI shows exchanges only. */
+export function visibleExchangeName(value?: string | null): string {
+  const label = value?.trim() ?? "";
+  return /^(instaforex|yahoofinance|yahoo|databento|twelvedata|tinvest|tinkoff|algopack|iss|tradingview|finnhub|forexfactory|fmp|eodhd|alphavantage|polygon|massive)$/i.test(label.replace(/[\s_-]/g, "")) ? "" : label;
 }
 
 /** ISO country code → its flag emoji (regional indicators). "" for a non-2-letter code. */

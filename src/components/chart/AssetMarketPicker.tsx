@@ -86,7 +86,7 @@ export default function AssetMarketPicker({ instrument, onPick, btn, mobile = fa
         {loading && <p className="mobile-chart-empty">{t("ct.loading")}</p>}
         {!loading && (failed || partial) && <p className="mobile-chart-empty">{t("ct.unavailable")} <button onClick={() => void load()}>{t("ct.retry")}</button></p>}
         <div className="mobile-chart-grid" data-market-grid>{choices.map(i => <button type="button" key={`${i.source}:${i.dataTicker}`} aria-pressed={current(i)} onClick={() => { onPick(i); setOpen(false); }}>
-          <InstIcon inst={i} size={28} /><span>{i.ticker}</span><span>{kindLabel(i.kind)}</span><span>{exchangeLabel(i.source)}{i.expiry ? ` · ${i.expiry}` : ""}</span>
+          <InstIcon inst={i} size={28} /><span>{i.ticker}</span><span>{kindLabel(i.kind)}</span><span>{[exchangeLabel(i.source), i.expiry].filter(Boolean).join(" · ")}</span>
         </button>)}</div>
       </div>
     </MobileChartSheet>}
@@ -120,7 +120,7 @@ export default function AssetMarketPicker({ instrument, onPick, btn, mobile = fa
             className={`flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-[var(--tv3-fill)] ${selected ? "text-[var(--tv3-accent)]" : "text-[var(--tv3-text)]"}`}>
             <span className="w-20 shrink-0 rounded bg-[var(--tv3-fill)] px-1 text-center text-[10px]">{kindLabel(i.kind)}</span>
             <span className="min-w-0 flex-1"><b className="block truncate text-[12px]">{i.ticker}</b>
-              <span className="block text-[10px] text-[var(--tv3-muted)]">{i.source === "moex" ? "MOEX" : "InstaForex"}{i.expiry ? ` · ${i.expiry}` : ""}</span>
+              <span className="block text-[10px] text-[var(--tv3-muted)]">{[exchangeLabel(i.source), i.expiry].filter(Boolean).join(" · ")}</span>
             </span>
             {selected && <span>✓</span>}
           </button>;

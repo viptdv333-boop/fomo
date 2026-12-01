@@ -1,9 +1,8 @@
 "use client";
 
-import { useConnections } from "@/lib/data/use-connections";
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useT } from "@/lib/i18n/client";
-import { ALL_INSTRUMENTS, adHocInstrument, type ChartSource, type TerminalInstrument } from "@/lib/terminal-data";
+import { ALL_INSTRUMENTS, adHocInstrument, visibleExchangeName, type ChartSource, type TerminalInstrument } from "@/lib/terminal-data";
 import { itemToInstrument } from "@/lib/market-client";
 import type { FutAsset, GroupTab, MarketItem } from "@/lib/market-types";
 import { FUT_ASSET_CHIPS } from "@/lib/futures-assets";
@@ -157,9 +156,8 @@ interface RowProps {
 
 const ResultRow = memo(function ResultRow({ rid, item, mode, active, listed, isCurrent, expandable, expanded, recent, onAct, onHover, onToggle, onRemoveRow, onPickContract, markContract }: RowProps) {
   const { t, locale } = useT();
-  const conns = useConnections();
-  const connected = !!item.provider && conns.on.has(item.provider);
   const inst = useMemo(() => viewInst(item), [item]);
+  const exchange = visibleExchangeName(item.exchange);
   const key = recent ? `r:${item.source}:${item.secid}` : `${item.source}:${item.secid}`;
   const raw = locale !== "ru" && item.nameEn ? item.nameEn : item.name;
   // a futures family shows its underlying code (BRM, not the terminal's «BRM.F»); the name's «BRM · » lead is the ticker again
@@ -179,7 +177,7 @@ const ResultRow = memo(function ResultRow({ rid, item, mode, active, listed, isC
         id={rid}
         role="option"
         aria-selected={active}
-        aria-label={`${shown}, ${desc}${item.exchange ? `, ${item.exchange}` : ""}`}
+        aria-label={`${shown}, ${desc}${exchange ? `, ${exchange}` : ""}`}
         data-key={key}
         onClick={(e) => onAct(item, e.shiftKey)}
         onMouseMove={() => !active && onHover(key)}
@@ -192,23 +190,12 @@ const ResultRow = memo(function ResultRow({ rid, item, mode, active, listed, isC
             <span className={`truncate text-[14px] font-bold leading-tight ${isCurrent ? "text-[var(--tv3-accent)]" : "text-[var(--tv3-text)]"}`}>{shown}</span>
             {badge && <ContractBadge c={badge} />}
             {item.unit === "%" && <span className="shrink-0 rounded bg-[var(--tv3-fill2)] px-1 text-[10px] text-[var(--tv3-text2)]">%</span>}
-            {item.provider && (
-              <span title={connected ? t("is.src.provider") : t("is.src.providerLocked")} className="inline-flex shrink-0 items-center gap-0.5 rounded bg-[var(--tv3-fill2)] px-1.5 text-[10px] font-semibold leading-4 text-[var(--tv3-text2)]">
-                {item.provider === "databento" ? "Databento" : "Twelve Data"}
-                {!connected && (
-                  <svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                    <rect x="5" y="11" width="14" height="9" rx="2" />
-                    <path d="M8 11V8a4 4 0 018 0v3" />
-                  </svg>
-                )}
-              </span>
-            )}
           </div>
           <span className="block min-w-0 truncate text-[13px] leading-tight text-[var(--tv3-muted)] sm:flex-1">{desc}</span>
         </div>
         {hasContracts && <span className="hidden shrink-0 text-[11px] text-[var(--tv3-muted)] md:block">{t("ct.contracts", { n: item.contracts ?? 0 })}</span>}
         <span className="flex shrink-0 items-center gap-1.5 text-[11px] text-[var(--tv3-muted)] sm:text-[12px]">
-          <span className="max-w-[64px] truncate sm:max-w-none">{item.exchange}</span>
+          <span className="max-w-[64px] truncate sm:max-w-none">{exchange}</span>
           {item.country && <Flag code={item.country} width={18} />}
         </span>
         {expandable && <ExpandButton open={expanded} onToggle={() => onToggle(item)} />}
@@ -555,7 +542,7 @@ function Dialog({ mode, onClose, onPick, existing, onRemove, current, initialQue
                 onChange={(venue) => setFilter({ venue })}
                 allLabel={t(FILTER_KEY[kind])}
                 label={t(FILTER_KEY[kind])}
-                options={opts.venues.map((v) => ({ value: v, label: venueLabel(v) }))}
+                options={opts.venues.filter((v) => visibleExchangeName(v)).map((v) => ({ value: v, label: venueLabel(v) }))}
               />
               {tab === "future" && <FilterSelect
                 value={filters.asset}

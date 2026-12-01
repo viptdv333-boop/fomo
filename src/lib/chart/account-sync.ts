@@ -285,6 +285,7 @@ function installHooks() {
 export function openChannel(o: ChannelOpts): Channel {
   installHooks();
   let baseline = "";
+  let seenRaw: string | null = null;
   let disposed = false;
   let lastCheck = 0;
   let checking: Promise<void> | null = null;
@@ -303,15 +304,43 @@ export function openChannel(o: ChannelOpts): Channel {
     if (env) enqueue(o.kind, o.key, env, delay);
   };
 
+  function recordLocal(json: string, immediate?: boolean): void {
+    if (json === baseline) return;
+    baseline = json;
+    const prev = readMeta(o.lsKey);
+    const at = Math.max(Date.now(), prev.at + 1);
+    lsSet(o.lsKey, json);
+    seenRaw = json;
+    writeMeta(o.lsKey, { at, uid: isGuest() ? undefined : (uidSeen ?? prev.uid ?? undefined) });
+    if (isGuest()) return;
+    push(json, at, immediate ? 0 : timing.debounce);
+    if (immediate) flushPending();
+  }
+
   async function reconcile(): Promise<void> {
     if (!o.key || disposed) return;
     lastCheck = Date.now();
     const res = await accountGet(o.kind, o.key);
     if (disposed || res.status !== "ok") return;
     const uid = res.uid;
-    const meta = readMeta(o.lsKey);
-    const foreign = isForeign(meta.uid, uid);
+    let meta = readMeta(o.lsKey);
+    let foreign = isForeign(meta.uid, uid);
+    // A completed edit may still be waiting for the caller's debounce when a GET
+    // returns. Stamp that edit before comparing it with an older account copy.
+    if (!foreign && o.current() !== baseline) {
+      recordLocal(o.current());
+      meta = readMeta(o.lsKey);
+      foreign = isForeign(meta.uid, uid);
+    }
     const raw = readRaw();
+    // Several charts/tabs share this localStorage item, but have independent live
+    // controllers. Never pair a peer's newer timestamp with this controller's old
+    // payload: that resurrects deleted drawings and erases newly placed shapes.
+    if (!foreign && raw !== null && raw !== seenRaw && o.current() === baseline && canonJson(raw) !== canonJson(baseline)) {
+      o.apply(raw);
+      baseline = o.current();
+      seenRaw = raw;
+    }
     const live = o.current();
     const local: LocalState = foreign ? { exists: false, at: 0, empty: true } : { exists: raw !== null, at: meta.at, empty: o.isEmpty(live) };
     const remote = res.item ? parseRemote(res.item.data) : null;
@@ -321,6 +350,7 @@ export function openChannel(o: ChannelOpts): Channel {
     if (foreign && !remote) {
       // the chart on screen is another account's: wipe it, never carry it over
       lsDel(o.lsKey);
+      seenRaw = null;
       writeMeta(o.lsKey, { at: 0, uid });
       o.apply(o.emptyJson);
       baseline = o.current();
@@ -331,6 +361,7 @@ export function openChannel(o: ChannelOpts): Channel {
       // newer copy, including stamped copies previously blocked by symbol keys.
       if (raw !== null && !foreign && !local.empty) lsSet(BACKUP_PREFIX + o.lsKey, raw);
       lsSet(o.lsKey, remote.json);
+      seenRaw = remote.json;
       writeMeta(o.lsKey, { at: remote.at, uid });
       o.apply(remote.json);
       baseline = o.current();
@@ -375,19 +406,10 @@ export function openChannel(o: ChannelOpts): Channel {
   return {
     start() {
       baseline = o.current();
+      seenRaw = readRaw();
       return check();
     },
-    changed(json, immediate) {
-      if (json === baseline) return;
-      baseline = json;
-      const at = Date.now();
-      lsSet(o.lsKey, json);
-      const prev = readMeta(o.lsKey);
-      writeMeta(o.lsKey, { at, uid: isGuest() ? undefined : (uidSeen ?? prev.uid ?? undefined) });
-      if (isGuest()) return;
-      push(json, at, immediate ? 0 : timing.debounce);
-      if (immediate) flushPending();
-    },
+    changed: recordLocal,
     /** Ask the account whether it has something newer (`force`: skip the once-a-minute throttle). */
     recheck: (force?: boolean) => self.recheck(force),
     dispose() {

@@ -65,7 +65,7 @@ function ProviderCard({ p, conn, onChanged }: { p: DataProvider; conn: Conn | un
     <div className="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-base font-semibold text-gray-900 dark:text-gray-100">{p.name}</div>
+          <div className="text-base font-semibold text-gray-900 dark:text-gray-100">{t(`dp.market.${p.market}`)}</div>
           <ul className="mt-1.5 flex flex-wrap gap-1.5">
             {p.gives.map((g) => (
               <li key={g} className="rounded-full bg-gray-100 dark:bg-gray-700 px-2.5 py-0.5 text-xs text-gray-600 dark:text-gray-300">

@@ -338,7 +338,7 @@ const WatchRow = memo(function WatchRow({
           <span className="flex items-center gap-1 text-[12px] leading-tight text-[var(--tv3-muted)]">
             {contract && <ContractBadge c={contract} />}
             <span className="truncate">
-              {label} · {exchangeLabel(inst.source)}
+              {[label, exchangeLabel(inst.source)].filter(Boolean).join(" · ")}
             </span>
           </span>
         </span>

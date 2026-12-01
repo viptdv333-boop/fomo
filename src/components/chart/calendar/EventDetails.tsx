@@ -151,13 +151,11 @@ export default function EventDetails({ ev, anchor, zone, onClose }: { ev: CalEve
               <summary className="cursor-pointer select-none text-[11px] text-[var(--tv3-muted)]">{t("ec.original")}</summary>
               <div className="mt-1.5 max-h-40 overflow-y-auto leading-relaxed">
                 {desc || <span className="text-[var(--tv3-muted)]">…</span>}
-                {ev.origin && desc && <div className="mt-1.5 text-[11px] text-[var(--tv3-muted)]">{t("ec.origin")}: {ev.origin}</div>}
               </div>
             </details>
           ) : (
             <div className="mt-3 max-h-40 overflow-y-auto rounded-[10px] bg-[var(--tv3-fill3)] p-2.5 text-xs leading-relaxed text-[var(--tv3-text2)]">
               {desc || <span className="text-[var(--tv3-muted)]">…</span>}
-              {ev.origin && desc && <div className="mt-1.5 text-[11px] text-[var(--tv3-muted)]">{t("ec.origin")}: {ev.origin}</div>}
             </div>
           ))}
 

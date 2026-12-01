@@ -63,21 +63,10 @@ export function useNarrow(): boolean {
   return narrow;
 }
 
-/** "Source: TradingView · Moscow Exchange" and the note for sources without actual values. */
-export function SourceFooter({ source, moex, commodity = false, russia = false, className = "", disclaimer = false }: { source: string; moex: boolean; commodity?: boolean; russia?: boolean; className?: string; disclaimer?: boolean }) {
+/** Market-data vendor credits are kept out of the trading interface. */
+export function SourceFooter({ className = "", disclaimer = false }: { source: string; moex: boolean; commodity?: boolean; russia?: boolean; className?: string; disclaimer?: boolean }) {
   const { t } = useT();
-  if (source === "none" && !moex && !commodity && !russia) return null;
-  const parts: string[] = [];
-  if (source !== "none") parts.push(t(`ec.src.${source}`));
-  if (moex) parts.push(t("ec.moex"));
-  if (commodity) parts.push(t("ec.src.commodity"));
-  if (russia) parts.push(t("ec.src.russia"));
-  return (
-    <div className={`px-3 py-1 text-[10.5px] leading-snug text-[var(--tv3-muted)] ${className}`}>
-      <span>{t("ec.src.label")} {parts.join(" · ")}{disclaimer ? `. ${t("p3.disclaimer")}` : ""}</span>
-      {source === "forexfactory" && <span className="block text-amber-600/90 dark:text-amber-400/80">{t("ec.src.noactual")}</span>}
-    </div>
-  );
+  return disclaimer ? <div className={`px-3 py-1 text-[10.5px] leading-snug text-[var(--tv3-muted)] ${className}`}>{t("p3.disclaimer")}</div> : null;
 }
 
 /** Badge of the Moscow Exchange layer: events built from the exchange itself get their own colour. */

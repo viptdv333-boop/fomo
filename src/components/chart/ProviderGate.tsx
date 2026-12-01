@@ -71,7 +71,7 @@ export default function ProviderGate({ source, name, children, onBack }: { sourc
           </span>
           <div className="min-w-0">
             <div className="truncate text-base font-semibold text-gray-900 dark:text-gray-100">{name}</div>
-            <div className="text-sm text-gray-500 dark:text-gray-400">{t("pg.needs", { name: p.name })}</div>
+            <div className="text-sm text-gray-500 dark:text-gray-400">{t("pg.needs")}</div>
           </div>
         </div>
         <ul className="mt-3 flex flex-wrap gap-1.5">
@@ -88,7 +88,7 @@ export default function ProviderGate({ source, name, children, onBack }: { sourc
               {t("dp.err.unauthorized")}
             </Link>
           ) : connected ? (
-            <p className="text-sm text-green-700 dark:text-green-400">{t("pg.connected", { name: p.name })}</p>
+            <p className="text-sm text-green-700 dark:text-green-400">{t("pg.connected")}</p>
           ) : (
             <>
               <p className="mb-2 text-sm text-gray-600 dark:text-gray-300">{t("pg.paste")}</p>

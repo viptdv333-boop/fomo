@@ -741,7 +741,8 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
   useEffect(() => {
     const key = drawingsKey(source, ticker);
     const accountKey = drawingsAccountKey(source, ticker);
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let queued = false;
+    let disposed = false;
     let armed = false;
     // the drawings of this symbol follow the account (the newest 200 symbols are kept there)
     const chan = openChannel({
@@ -754,27 +755,26 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
       emptyJson: "",
       fit: fitDrawings,
     });
-    const flush = (closing: boolean) => {
-      if (timer === undefined) return;
-      clearTimeout(timer);
-      timer = undefined;
-      chan.changed(drawings.serialize(), closing);
-    };
+    // The channel already debounces network writes. Stamp local edits in the
+    // current task, before socket replies from another chart can replace them.
+    const flush = (closing: boolean) => chan.changed(drawings.serialize(), closing);
     const onHide = () => flush(true);
     drawings.restore(lsGet(key));
     void chan.start();
     const stopLiveSync = sessionUserId && accountKey ? listenDrawingSync(getSocket(sessionUserId), chan, accountKey) : () => {};
     const unsub = drawings.subscribe(() => {
-      if (!armed) return;
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        timer = undefined;
-        chan.changed(drawings.serialize());
-      }, 250);
+      if (!armed || queued) return;
+      queued = true;
+      queueMicrotask(() => {
+        queued = false;
+        // Remote apply() notifies too; by this point its channel baseline is set.
+        if (!disposed) flush(false);
+      });
     });
     armed = true;
     window.addEventListener("pagehide", onHide);
     return () => {
+      disposed = true;
       window.removeEventListener("pagehide", onHide);
       flush(false);
       stopLiveSync();
@@ -2584,12 +2584,6 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
             )}
             {isSecondsInterval(prefs.interval) && secondsSupported(source) && !loading && (
               <>
-                <div className={`absolute ${appPage ? "bottom-8" : "top-7"} left-1/2 -translate-x-1/2 z-10 pointer-events-none rounded bg-[var(--tv3-fill2)] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-[var(--tv3-muted)] whitespace-nowrap`} data-seconds-note data-seconds-source={source === "moex" ? secSource ?? undefined : undefined}>
-                  {t(source === "moex" ? "chart.sec.noteMoex" : "chart.sec.note")}
-                  {source === "moex" && secSource ? ` · ${secSource === "algopack" ? "ALGOPACK" : "T-Invest"}` : ""}
-                  {secState === "error" ? ` · ${t("chart.sec.offline")}` : secState === "connecting" ? ` · ${t("chart.sec.connecting")}` : ""}
-                  {secBars && secMsg ? ` · ${t(secMsg)}` : ""}
-                </div>
                 {!secBars && (
                   <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-[var(--tv3-muted)] pointer-events-none" data-seconds-wait>
                     {t(secMsg ?? "chart.sec.wait")}
@@ -2600,20 +2594,6 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
             {(candlesDelayed || quoteDelayedMark) && !loading && !empty && (!appPage || appTb) && (
               <div className="absolute top-1.5 left-1/2 -translate-x-1/2 z-10 pointer-events-none rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-amber-500" title={t("ap.delayed.tip")}>
                 {t("ap.delayed")}
-              </div>
-            )}
-            {fxInfo && (fxInfo.provider !== "instaforex" || fxInfo.volumeKind === "tick") && !loading && !empty && (
-              <div
-                className="absolute top-1.5 left-1/2 -translate-x-1/2 z-10 rounded bg-[var(--tv3-fill2)] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-[var(--tv3-muted)]"
-                title={`${t(fxInfo.provider === "instaforex" ? "insta.tip" : "fx.tip", { provider: fxInfo.provider, volume: t(`fx.vol.${fxInfo.volumeKind === "tick" ? "tick" : fxInfo.volumeKind === "futures" ? "fut" : "none"}`) })}${fxInfo.proxy ? ` ${t("fx.proxy", { proxy: fxInfo.proxy })}` : ""}`}
-              >
-                {fxInfo.provider === "instaforex" ? (
-                  <a href="https://www.instaforex.com/" target="_blank" rel="noopener noreferrer" className="pointer-events-auto underline underline-offset-2">
-                    InstaForex · {t(`insta.volume.${fxInfo.volumeKind === "tick" ? "tick" : "none"}`)}
-                  </a>
-                ) : (
-                  <span className="pointer-events-none">{t(`fx.badge.${fxInfo.volumeKind === "tick" ? "tick" : fxInfo.volumeKind === "futures" ? "fut" : "none"}`)}</span>
-                )}
               </div>
             )}
             {!loading && empty && (

@@ -251,7 +251,7 @@ export default function TopToolbar(p: Props) {
         <InstIcon inst={p.instrument} size={28} />
         <span className="tb-sym-classic font-bold text-[16px]">{instrumentFamily(p.instrument)?.name ?? p.instrument.ticker}</span>
         <span className="tb-sym-mac">{instrumentFamily(p.instrument)?.name ?? ctTicker ?? p.instrument.ticker}</span>
-        <span className="tb-sym-ex hidden sm:inline text-xs font-normal text-[var(--tv3-muted)] max-w-[110px] truncate">{exchangeLabel(p.instrument.source)}</span>
+        {exchangeLabel(p.instrument.source) && <span className="tb-sym-ex hidden sm:inline text-xs font-normal text-[var(--tv3-muted)] max-w-[110px] truncate">{exchangeLabel(p.instrument.source)}</span>}
         <span className="tb-sym-search text-[var(--tv3-text2)] inline-flex">{I.search}</span>
       </button>
       {p.onPickInstrument && <ContractPicker instrument={p.instrument} onPick={p.onPickInstrument} btn={`${btn} tb-ct`} onShown={setCtTicker} marketLabel />}

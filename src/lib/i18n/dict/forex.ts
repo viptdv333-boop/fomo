@@ -27,7 +27,7 @@ const rows: [string, string, string, string][] = [
     "Spot metal is not available: showing {proxy}, the price may differ from spot.",
     "无现货金属报价：显示 {proxy}，价格可能与现货不同。",
   ],
-  ["fx.noData", "Нет данных по паре: провайдер котировок не ответил", "No data for this pair: the quote provider did not answer", "暂无该货币对数据：报价源无响应"],
+  ["fx.noData", "Нет данных по инструменту. Повторим загрузку автоматически.", "No data for this instrument. Retrying automatically.", "暂无该品种数据，将自动重试。"],
 ];
 
 for (const p of FX_PAIRS) rows.push([`instname.${p.symbol}`, fxName(p, "ru"), fxName(p, "en"), fxName(p, "cn")]);
