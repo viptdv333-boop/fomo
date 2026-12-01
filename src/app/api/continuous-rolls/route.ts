@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 /** The past roll points of a continuous futures series (NG1!, BR2!, …): where the chain switched contracts.
  *  The chart marks these on the spliced series. Device-independent, computed from the live MOEX catalogue. */
 export async function GET(req: NextRequest) {
-  const ticker = (req.nextUrl.searchParams.get("ticker") || "").trim().toUpperCase();
+  const ticker = (req.nextUrl.searchParams.get("ticker") || "").trim();
   const rank = continuousRank(ticker);
   if (!rank) return NextResponse.json({ rolls: [] });
   const asset = ticker.slice(0, -2);

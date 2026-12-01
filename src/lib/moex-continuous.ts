@@ -1,6 +1,9 @@
 import { ruCaFetch } from "./algopack-tls";
 import { getIssJson, type Feed } from "./algopack-feed";
 import { mskDate } from "./moex-contracts";
+import { continuousLiveLoader } from "./continuous-live";
+import { applyTinkoffTail, type TailResult } from "./tinkoff-candles";
+import { labelTail } from "./algopack-feed";
 import { buildContinuous, continuousSymbol, isDatedFortsContract, MissingRollPriceError, nextDay, rollDelta, rollHistoryDelta, type RollHistoryPrice, type ChainBar, type ChainContract, type ChainRequest } from "./continuous-futures";
 
 const ISS = "https://iss.moex.com/iss";
@@ -178,12 +181,20 @@ export async function getDelta(oldId: string, newId: string, expiry: string): Pr
   return task;
 }
 
-export async function getContinuous(request: Omit<ChainRequest, "today">, feed: Feed): Promise<ChainBar[]> {
+export interface ContinuousLiveOptions { realtime?: boolean; onTail?: (tail: TailResult) => void }
+export async function getContinuous(request: Omit<ChainRequest, "today">, feed: Feed, options: ContinuousLiveOptions = {}): Promise<ChainBar[]> {
   const sym = continuousSymbol(request.ticker);
   if (!sym) throw new Error("Not a continuous symbol");
-  return buildContinuous(await getCatalogue(sym.asset), { ...request, today: mskDate() }, (id, iv, from, till) => loadNgBars(id, iv, from, till, feed), getDelta);
+  const today = mskDate();
+  const loader = continuousLiveLoader((id, iv, from, till) => loadNgBars(id, iv, from, till, feed),
+    { today, to: request.to, realtime: options.realtime ?? false }, async (id, iv, rows) => {
+      const result = labelTail(await applyTinkoffTail({ secid: id, requested: id, engine: "futures", market: "forts", board: "RFUD", classCode: "SPBFUT", group: "future", auto: false }, iv, rows), feed);
+      options.onTail?.(result);
+      return result.rows;
+    });
+  return buildContinuous(await getCatalogue(sym.asset), { ...request, today }, loader, getDelta);
 }
 /** @deprecated use getContinuous */
-export async function getNgContinuous(request: Omit<ChainRequest, "today">, feed: Feed): Promise<ChainBar[]> {
-  return getContinuous(request, feed);
+export async function getNgContinuous(request: Omit<ChainRequest, "today">, feed: Feed, options: ContinuousLiveOptions = {}): Promise<ChainBar[]> {
+  return getContinuous(request, feed, options);
 }

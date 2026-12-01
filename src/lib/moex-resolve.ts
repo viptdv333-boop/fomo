@@ -96,7 +96,7 @@ async function lookup(ticker: string): Promise<MoexSecurity | null> {
 /** Resolve any MOEX id. Cached (6 h, 10 min for a generic futures ticker, 5 min for a miss). Never throws. */
 export async function resolveMoex(ticker: string): Promise<MoexSecurity | null> {
   const hit = S.cache.get(ticker);
-  if (hit && (!ngContinuousRank(ticker) || mskDate(hit.at) === mskDate()) && Date.now() - hit.at < (hit.r === null ? MISS_TTL : hit.r.auto ? FRONT_TTL : HIT_TTL)) return hit.r;
+  if (hit && (!(ngContinuousRank(ticker) || hit.r?.auto) || mskDate(hit.at) === mskDate()) && Date.now() - hit.at < (hit.r === null ? MISS_TTL : hit.r.auto ? FRONT_TTL : HIT_TTL)) return hit.r;
   let p = S.inflight.get(ticker);
   if (!p) {
     p = lookup(ticker)
@@ -107,7 +107,7 @@ export async function resolveMoex(ticker: string): Promise<MoexSecurity | null> 
           if (S.cache.size > 3000) S.cache.clear();
           S.cache.set(ticker, { at: Date.now(), r });
         }
-        return r ?? (ngContinuousRank(ticker) ? null : hit?.r) ?? null;
+        return r ?? (ngContinuousRank(ticker) || hit?.r?.auto && mskDate(hit.at) !== mskDate() ? null : hit?.r) ?? null;
       })
       .finally(() => S.inflight.delete(ticker));
     S.inflight.set(ticker, p);

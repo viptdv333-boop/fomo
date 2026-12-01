@@ -615,8 +615,10 @@ async function handle(request: NextRequest) {
   if (source === "moex") {
     if (ngContinuousRank(ticker)) {
       try {
-        candles = await getNgContinuous({ ticker, interval: srcInterval, limit: srcLimit, to: toMs, adjusted: searchParams.get("backadjust") === "1", onAdjustmentBoundary: expiry => { adjustmentBoundary = expiry; } }, feed);
-        tail = { rows: candles, tail: feed.apHits > 0 && feed.apMiss === 0 ? "algopack" : "iss", reason: "continuous-expiry" };
+        candles = await getNgContinuous({ ticker, interval: srcInterval, limit: srcLimit, to: toMs, adjusted: searchParams.get("backadjust") === "1", onAdjustmentBoundary: expiry => { adjustmentBoundary = expiry; } }, feed, { realtime, onTail: result => { tail = result; } });
+        tail = tail ? { ...tail, rows: candles } : { rows: candles, tail: feed.apHits > 0 && feed.apMiss === 0 ? "algopack" : "iss", reason: "continuous-expiry" };
+        const current = await resolveMoex(ticker);
+        if (current) { resolvedTicker = current.secid; sec = current; }
       } catch (e) {
         console.error("[NG continuous]", e instanceof Error ? e.message : "unavailable");
         return NextResponse.json({ error: "network", candles: [], detail: "Continuous futures data temporarily unavailable" }, { status: 502, headers: { "Cache-Control": "no-store" } });

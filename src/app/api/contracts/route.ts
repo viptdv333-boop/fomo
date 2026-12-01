@@ -16,7 +16,7 @@ import { chainContracts } from "@/lib/ng-symbols";
 
 export const dynamic = "force-dynamic";
 
-const ID_RE = /^(?:[A-Za-z0-9_.-]{1,24}|[A-Za-z]{1,8}[12]!)$/;
+const ID_RE = /^(?:[A-Za-z0-9_.-]{1,24}|[A-Za-z][A-Za-z0-9]{0,19}[12]!)$/;
 const LANGS = new Set(["ru", "en", "cn"]);
 const CACHE = { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300" };
 

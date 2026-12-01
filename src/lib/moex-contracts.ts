@@ -11,7 +11,7 @@
  * Classification (`buildFamilies`) is pure and unit-testable from a captured ISS response.
  */
 
-import { continuousSymbol, ngContinuousRank } from "./continuous-futures";
+import { contractRollDay, continuousSymbol, ngContinuousRank } from "./continuous-futures";
 import { ruCaFetch } from "./algopack-tls";
 const ISS = "https://iss.moex.com/iss";
 const FORTS_URL = `${ISS}/engines/futures/markets/forts/securities.json?iss.meta=off&iss.only=securities&securities.columns=SECID,BOARDID,SHORTNAME,SECNAME,ASSETCODE,LASTTRADEDATE,SECTYPE,LOTVOLUME,DECIMALS,MINSTEP`;
@@ -43,7 +43,7 @@ export interface FortsContract {
   kind: ContractKind;
   /** YYYY-MM-DD, null for a perpetual */
   expiry: string | null;
-  /** 1 = front (current), 2 = next ... among dated contracts of the family; 0 for a perpetual */
+  /** 1 = front (current), 2 = next ... among dated contracts of the family; 0 for a perpetual or an outgoing contract at its roll boundary */
   order: number;
   /** calendar days to the last trade day (Moscow date), null for a perpetual */
   daysLeft: number | null;
@@ -226,7 +226,7 @@ const LEFT: Record<Lang, (d: number) => string> = {
 
 /** Short badge text: "текущий", "следующий", "3-й", "вечный". */
 export function contractBadge(c: Pick<FortsContract, "kind" | "order">, lang: Lang = "ru"): string {
-  return c.kind === "perpetual" ? PERP[lang] : ORD[lang](c.order);
+  return c.kind === "perpetual" ? PERP[lang] : c.order === 0 ? ({ru:"экспирация",en:"expiry",cn:"到期"} as const)[lang] : ORD[lang](c.order);
 }
 
 /** «MIX дек-26 · MXZ6 · текущий (осталось 74 дн.)», «MIXF · вечный». */
@@ -235,7 +235,7 @@ export function contractLabel(c: FortsContract, familyName: string, lang: Lang =
   const [y, m] = (c.expiry ?? "").split("-");
   const month = MONTHS[lang][(+m || 1) - 1];
   const when = c.kind === "weekly" ? c.expiry : `${month}-${(y ?? "").slice(2)}`;
-  return `${familyName} ${when} · ${c.secid} · ${ORD[lang](c.order)}${c.daysLeft !== null ? ` (${LEFT[lang](c.daysLeft)})` : ""}`;
+  return `${familyName} ${when} · ${c.secid} · ${contractBadge(c, lang)}${c.daysLeft !== null ? ` (${LEFT[lang](c.daysLeft)})` : ""}`;
 }
 
 /* ── cached loader ── */
@@ -290,7 +290,11 @@ export async function getFortsFamilies(): Promise<ContractFamily[]> {
 /** Days to expiry go stale inside a cached build: recompute them against the current date. */
 export function refreshDays(f: ContractFamily): ContractFamily {
   const today = mskDate();
-  return { ...f, contracts: f.contracts.map((c) => (c.expiry ? { ...c, daysLeft: dayDiff(today, c.expiry) } : c)) };
+  const active = f.contracts.filter(c => c.expiry && contractRollDay({ secid: c.secid, expiry: c.expiry }) > today)
+    .sort((a,b) => a.expiry!.localeCompare(b.expiry!));
+  return { ...f, contracts: f.contracts.map(c => c.expiry
+    ? { ...c, daysLeft: dayDiff(today,c.expiry), order: active.findIndex(x => x.secid === c.secid) + 1 }
+    : c) };
 }
 
 /** Exact contract by SECID (undefined if it is not a current FORTS contract). */
@@ -304,15 +308,15 @@ export async function resolveFuturesTicker(ticker: string): Promise<{ secid: str
   const families = await getFortsFamilies();
   const sym = continuousSymbol(ticker);
   if (sym) {
-    const dated = families.find((f) => f.asset === sym.asset)?.contracts.filter((c) => c.expiry && c.expiry >= mskDate()).sort((a, b) => a.expiry!.localeCompare(b.expiry!));
+    const dated = families.find((f) => f.asset === sym.asset)?.contracts.filter((c) => c.expiry && contractRollDay({secid:c.secid,expiry:c.expiry}) > mskDate()).sort((a, b) => a.expiry!.localeCompare(b.expiry!));
     const c = dated?.[sym.rank - 1];
     return c ? { secid: c.secid, auto: true, board: c.board } : null;
   }
   // an expired front can sit in the cached build until the next refresh: skip dated contracts that are already past
   const r = resolveContract(families, ticker);
   if (!r) return null;
-  if (r.auto && r.contract.expiry && r.contract.expiry < mskDate()) {
-    const next = r.family.contracts.find((c) => c.expiry && c.expiry >= mskDate()) ?? r.family.contracts.find((c) => c.kind === "perpetual");
+  if (r.auto && r.contract.expiry && contractRollDay({secid:r.contract.secid,expiry:r.contract.expiry}) <= mskDate()) {
+    const next = r.family.contracts.find((c) => c.expiry && contractRollDay({secid:c.secid,expiry:c.expiry}) > mskDate()) ?? r.family.contracts.find((c) => c.kind === "perpetual");
     if (next) return { secid: next.secid, auto: true, board: next.board };
   }
   return { secid: r.contract.secid, auto: r.auto, board: r.contract.board };

@@ -1,3 +1,4 @@
+import { continuousSymbol } from "../continuous-futures";
 import type { ChartEngine } from "./engine";
 import type { OverlayLayer, PointerInfo } from "./types";
 import { snapToBar, toChartTime, utcSpan } from "../calendar/overlay";
@@ -47,7 +48,7 @@ export class RollMarkersLayer implements OverlayLayer {
 
   /** Point the layer at a symbol; a continuous MOEX future loads its roll points, anything else clears them. */
   setSeries(ticker: string, source: string): void {
-    const continuous = source === "moex" && /^[A-Z]{1,6}[12]!$/.test(ticker);
+    const continuous = source === "moex" && !!continuousSymbol(ticker);
     const key = continuous ? ticker : "";
     if (key === this.ticker) return;
     this.ticker = key;

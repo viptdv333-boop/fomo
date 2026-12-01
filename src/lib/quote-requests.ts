@@ -4,7 +4,7 @@ export interface QuoteRequest { source: QuoteSource; ticker: string }
 const SOURCES = new Set<QuoteSource>(["moex","bybit","binance","forex","instaforex","yahoo","twelvedata"]);
 export const QUOTE_BATCH_SIZE = 80;
 export const LIST_QUOTE_POLL_MS = 2000;
-const TICKER = /^(?:\^[A-Za-z0-9_.=-]{1,23}|[A-Za-z0-9_.=-]{1,24}|[A-Za-z]{1,8}[12]!)$/;
+const TICKER = /^(?:\^[A-Za-z0-9_.=-]{1,23}|[A-Za-z0-9_.=-]{1,24}|[A-Za-z][A-Za-z0-9]{0,19}[12]!)$/;
 
 export function parseQuoteRequests(raw: string, max = QUOTE_BATCH_SIZE): QuoteRequest[] {
   const out: QuoteRequest[] = [], seen = new Set<string>();

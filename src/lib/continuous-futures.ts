@@ -1,7 +1,7 @@
 /** Synthetic series only. Dated contracts never pass through this module. */
 /** Any FORTS continuous symbol: {ASSET}{rank}! — NG1!, GOLD1!, BR2!, Si1!, MIX1! … The asset is the family code (not the dated-contract prefix). */
 export function continuousSymbol(ticker: string): { asset: string; rank: 1 | 2 } | null {
-  const m = /^([A-Za-z]{1,8})([12])!$/.exec(ticker);
+  const m = /^([A-Za-z][A-Za-z0-9]{0,19})([12])!$/.exec(ticker);
   return m ? { asset: m[1], rank: Number(m[2]) as 1 | 2 } : null;
 }
 export function continuousRank(ticker: string): 1 | 2 | null {
@@ -22,11 +22,17 @@ export type ChainLoader = (secid: string, interval: number, from: string, till: 
 export class MissingRollPriceError extends Error {}
 /** ISS distinguishes reused one-digit expiry codes with an archive year suffix. */
 export function isDatedFortsContract(secid: string): boolean {
-  return /^[A-Za-z][A-Za-z0-9]{0,7}[FGHJKMNQUVXZ]\d{1,2}(?:_\d{4})?$/.test(secid);
+  return /^[A-Za-z0-9]{1,8}[FGHJKMNQUVXZ]\d{1,2}(?:_\d{4})?$/.test(secid);
 }
 
 export function nextDay(day: string, n = 1): string {
   return new Date(Date.parse(day + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+}
+/** Brent moves off the expiring delivery month at the start of its final day. Other
+ * families keep their existing after-expiry roll. This is a deterministic chart
+ * convention, not a statement that the dated contract has stopped trading. */
+export function contractRollDay(contract: { secid: string; expiry: string }): string {
+  return /^BR[FGHJKMNQUVXZ]\d{1,2}(?:_\d{4})?$/.test(contract.secid) ? contract.expiry : nextDay(contract.expiry);
 }
 /** MOEX's existing candle API carries exchange wall time in server-local timestamps. */
 export function wallDay(ms: number): string {
@@ -38,10 +44,11 @@ export function chainSegments(contracts: ChainContract[], rank: 1 | 2, today: st
   const out: ChainSegment[] = [];
   for (let i = 0; i + rank - 1 < sorted.length; i++) {
     const contract = sorted[i + rank - 1];
-    const from = i ? nextDay(sorted[i - 1].expiry) : sorted[0].first;
+    const from = i ? contractRollDay(sorted[i - 1]) : sorted[0].first;
     if (from > today) break;
-    // Both ranks roll AFTER the front contract's last trading day, including weekends/holidays.
-    out.push({ contract, from: from > contract.first ? from : contract.first, till: sorted[i].expiry < today ? sorted[i].expiry : today });
+    // Both ranks use the FRONT contract's roll boundary.
+    const lastDay = nextDay(contractRollDay(sorted[i]), -1);
+    out.push({ contract, from: from > contract.first ? from : contract.first, till: lastDay < today ? lastDay : today });
   }
   return out.filter((s) => s.from <= s.till);
 }
@@ -112,8 +119,9 @@ export function chainRolls(contracts: ChainContract[], rank: 1 | 2, today: strin
   const out: ChainRoll[] = [];
   for (let i = 0; i + rank < sorted.length; i++) {
     const expiry = sorted[i].expiry;
-    if (expiry >= today) break;
-    out.push({ t: Date.parse(`${expiry}T00:00:00Z`), from: sorted[i + rank - 1].secid, to: sorted[i + rank].secid, expiry });
+    const rollDay = contractRollDay(sorted[i]);
+    if (rollDay > today) break;
+    out.push({ t: Date.parse(`${nextDay(rollDay, -1)}T00:00:00Z`), from: sorted[i + rank - 1].secid, to: sorted[i + rank].secid, expiry });
   }
   return out;
 }
