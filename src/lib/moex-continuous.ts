@@ -1,7 +1,7 @@
 import { ruCaFetch } from "./algopack-tls";
 import { getIssJson, type Feed } from "./algopack-feed";
 import { mskDate } from "./moex-contracts";
-import { buildContinuous, continuousSymbol, nextDay, rollDelta, type ChainBar, type ChainContract, type ChainRequest } from "./continuous-futures";
+import { buildContinuous, continuousSymbol, isDatedFortsContract, nextDay, rollDelta, type ChainBar, type ChainContract, type ChainRequest } from "./continuous-futures";
 
 const ISS = "https://iss.moex.com/iss";
 type Block = { columns: string[]; data: unknown[][] };
@@ -99,7 +99,7 @@ export async function loadNgBars(secid: string, interval: number, from: string, 
 }
 
 async function fetchNgBars(secid: string, interval: number, from: string, till: string, feed?: Feed): Promise<ChainBar[]> {
-  if (!/^[A-Za-z]{1,6}[FGHJKMNQUVXZ]\d{1,2}$/.test(secid)) throw new Error("Invalid dated FORTS contract: " + secid);
+  if (!isDatedFortsContract(secid)) throw new Error("Invalid dated FORTS contract: " + secid);
   const out: ChainBar[] = [];
   let start = 0;
   for (let page = 0; ; page++) {

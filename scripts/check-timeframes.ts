@@ -215,7 +215,7 @@ eq("seconds helpers", [isSecondsInterval("15s"), isSecondsInterval("15"), second
   const T = (s: string, src = "bybit") => parseTypedInterval(s, src);
   eq("numbers are minutes", [T("15"), T("3"), T("1440"), T("0"), T("5000")], ["15", "3", "D", null, null]);
   eq("units: m h s d w y (latin and cyrillic)", [T("45m"), T("2h"), T("2ч"), T("30s"), T("30с"), T("d"), T("1д"), T("w"), T("н"), T("y"), T("3d")], ["45", "120", "120", "30s", "30s", "D", "D", "W", "W", "Y", "4320"]);
-  eq("capital M is the month, small m is minutes", [T("M"), T("1M"), T("5m"), T("2M")], ["M", "M", "5", null]);
+  eq("capital M is the month, small m is minutes", [T("M"), T("1M"), T("5m"), T("2M")], ["M", "M", "5", "2M"]);
   eq("seconds only where they exist, and only the table ones", [T("15s", "moex"), T("15s", "bybit"), T("7s", "bybit"), T("30s", "")], [null, "15s", null, null]);
   eq("junk", [T(""), T("abc"), T("h"), T("1x"), T("-5")], [null, null, null, null, null]);
 }

@@ -9,6 +9,8 @@ import { IND_ICONS } from "./icons";
 import { CS_ICONS } from "./icons-cs";
 import { useMoexSeconds } from "@/lib/chart/moex-seconds-client";
 import { formatInterval, intervalOrder, isSecondsInterval, isValidInterval, pickerIntervals, tfRowIds } from "@/lib/chart/intervals";
+import { parseTypedInterval } from "@/lib/chart/timeframes";
+import { calendarInterval } from "@/lib/calendar-interval";
 
 interface Props {
   interval: string;
@@ -25,7 +27,7 @@ interface Props {
 
 function group(id: string): "s" | "m" | "h" | "d" {
   if (isSecondsInterval(id)) return "s";
-  if (id === "D" || id === "W" || id === "M" || id === "Y") return "d";
+  if (calendarInterval(id)) return "d";
   return Number(id) >= 60 ? "h" : "m";
 }
 
@@ -34,7 +36,7 @@ export default function IntervalControl({ interval: intervalProp, onInterval, fa
   const { t } = useT();
   useMoexSeconds(source); // MOEX: the «Секунды» group appears when the server says the feed is there
   const [num, setNum] = useState("");
-  const [unit, setUnit] = useState<"m" | "h">("m");
+  const [unit, setUnit] = useState("m");
   const [mobileOpen, setMobileOpen] = useState(false);
 
   // every pinned interval (also the seconds pinned on another symbol), and the ones this symbol can show; junk / nothing pinned -> the defaults, the
@@ -47,10 +49,8 @@ export default function IntervalControl({ interval: intervalProp, onInterval, fa
   const addCustom = (close: () => void) => {
     const n = Math.floor(Number(num));
     if (!isFinite(n) || n < 1) return;
-    const minutes = unit === "h" ? n * 60 : n;
-    // whole days are the D interval
-    const id = minutes === 1440 ? "D" : String(minutes);
-    if (!isValidInterval(id)) return;
+    const id = parseTypedInterval(`${n}${unit}`, source);
+    if (!id || !isValidInterval(id)) return;
     if (!pinned.includes(id)) onFavorites([...pinned, id]);
     onInterval(id);
     setNum("");
@@ -126,7 +126,7 @@ export default function IntervalControl({ interval: intervalProp, onInterval, fa
                 <input
                   type="number"
                   min={1}
-                  max={4320}
+                  max={unit === "m" || unit === "h" ? 4320 : 1000}
                   value={num}
                   onChange={(e) => setNum(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && addCustom(close)}
@@ -135,11 +135,15 @@ export default function IntervalControl({ interval: intervalProp, onInterval, fa
                 />
                 <select
                   value={unit}
-                  onChange={(e) => setUnit(e.target.value as "m" | "h")}
+                  onChange={(e) => setUnit(e.target.value)}
                   className="h-8 rounded-[9px] border border-[#e5e5ea] dark:border-[#3a3a3c] bg-[var(--tv3-card)] px-1.5 text-[13px] cursor-pointer"
                 >
                   <option value="m">{t("cs.iv.unitMin")}</option>
                   <option value="h">{t("cs.iv.unitHour")}</option>
+                  <option value="d">{t("cs.iv.unitDay")}</option>
+                  <option value="w">{t("cs.iv.unitWeek")}</option>
+                  <option value="M">{t("cs.iv.unitMonth")}</option>
+                  <option value="y">{t("cs.iv.unitYear")}</option>
                 </select>
                 <button onClick={() => addCustom(close)} className="h-8 px-3 rounded-[9px] bg-[var(--tv3-accent)] text-white text-[13px] cursor-pointer hover:bg-[var(--tv3-accent-hover)]">
                   {t("cs.iv.add")}

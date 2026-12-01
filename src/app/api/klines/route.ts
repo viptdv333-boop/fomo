@@ -9,7 +9,8 @@ import { getIssJson, labelTail, type Feed } from "@/lib/algopack-feed";
 import { getAlgopackAccess, getViewer, PRIVATE_HEADERS } from "@/lib/algopack-access";
 import { guestRealtimeFlag } from "@/lib/guest-delay";
 import { getForexCandles, type ForexCandlesResult } from "@/lib/forex";
-import { aggregateYearly } from "@/lib/kline-aggregate";
+import { aggregateYearly, aggregateCalendarSpan } from "@/lib/kline-aggregate";
+import { calendarInterval } from "@/lib/calendar-interval";
 import { isSecondsInterval, serverIntervals } from "@/lib/chart/timeframes";
 import { binanceCandles } from "@/lib/binance";
 import { getUserKey } from "@/lib/data/user-key";
@@ -583,7 +584,7 @@ async function handle(request: NextRequest) {
   }
   // what the source serves itself (timeframes.ts): the chart asks for these and merges the rest on the client. Anything else used to fall back
   // to daily bars silently.
-  if (!serverIntervals(source).includes(interval)) {
+  if (!serverIntervals(source).includes(interval) && !calendarInterval(interval)) {
     return NextResponse.json({ error: "unsupported-interval", interval, supported: serverIntervals(source) }, { status: 400, headers: { "Cache-Control": "no-store" } });
   }
 
@@ -605,8 +606,10 @@ async function handle(request: NextRequest) {
 
   // Yearly bars («1Г», "Y") are the monthly bars of the source merged by calendar year, for every source. The monthly request is sized for `limit` years (+1 for the cut one).
   const yearly = interval === "Y";
-  const srcInterval = yearly ? "M" : interval;
-  const srcLimit = yearly ? Math.min(Math.max(limit, 1) * 12 + 12, 1500) : limit;
+  const customCalendar = !["D", "W", "M", "Y"].includes(interval) ? calendarInterval(interval) : null;
+  const srcInterval = customCalendar ? customCalendar.unit === "Y" ? "M" : customCalendar.unit : yearly ? "M" : interval;
+  const factor = customCalendar ? customCalendar.count * (customCalendar.unit === "Y" ? 12 : 1) : 1;
+  const srcLimit = customCalendar ? Math.min((limit + 2) * factor, 5000) : yearly ? Math.min(Math.max(limit, 1) * 12 + 12, 1500) : limit;
 
   if (source === "moex") {
     if (ngContinuousRank(ticker)) {
@@ -676,6 +679,11 @@ async function handle(request: NextRequest) {
   }
 
   candles = cleanRows(candles, source === "moex" && !!ngContinuousRank(ticker) && searchParams.get("backadjust") === "1");
+  if (customCalendar) {
+    const off = source === "moex" ? -new Date().getTimezoneOffset() * 60_000 : 0;
+    candles = aggregateCalendarSpan(candles, interval, off, candles.length >= srcLimit)
+      .filter(c => toMs === undefined || c.timestamp <= toMs).slice(-limit);
+  }
   if (yearly) {
     // MOEX monthly bars are Moscow wall clocks parsed in the server's zone (its offset is the wall clock shift); the others are real UTC
     const off = source === "moex" ? -new Date().getTimezoneOffset() * 60_000 : 0;

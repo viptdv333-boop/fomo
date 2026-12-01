@@ -70,7 +70,7 @@ eq("M1: slot over by 20 s, no successor -> rolls to the next minute", left("2026
 eq("S5: quiet seconds keep counting on the grid", barCountdownMs(utc("2026-10-13T14:32:00"), 5000, utc("2026-10-13T14:32:47")), 3000);
 eq("M1: stale by more than the grace -> nothing", left("2026-10-13T14:32:00", MIN, "2026-10-13T14:40:00"), null);
 eq("grace of M1 is 2 min, of M15 is 30 min, of H4 is capped at 30 min", [rollGraceMs(MIN), rollGraceMs(15 * MIN), rollGraceMs(4 * HOUR)], [120_000, 30 * MIN, 30 * MIN]);
-eq("D: the bar is over (weekend) -> nothing", left("2026-10-09T00:00:00", DAY, "2026-10-10T08:00:00"), null);
+eq("D: calendar countdown continues through the weekend", left("2026-10-09T00:00:00", DAY, "2026-10-10T08:00:00"), 16 * 3_600_000);
 eq("M1 at the end of the day does not roll into the next day", left("2026-10-13T23:59:00", MIN, "2026-10-14T00:00:30"), null);
 eq("garbage in -> null", [barCountdownMs(NaN, MIN, 5), barCountdownMs(0, 0, 5)], [null, null]);
 

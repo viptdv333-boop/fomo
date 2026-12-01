@@ -6,6 +6,7 @@ import type { Candle } from "./types";
 
 export { MENU_INTERVALS, SECOND_INTERVALS, DEFAULT_FAVORITE_INTERVALS, isValidInterval, intervalOrder, isSecondsInterval, secondsIntervalMs, secondsSupported, secondsPending, pickerIntervals, usableInterval, tfRowIds, type IntervalPlan } from "./timeframes";
 import { isSecondsInterval, timeframePlan, timeframeLabel, type IntervalPlan } from "./timeframes";
+import { calendarInterval } from "../calendar-interval";
 
 /** What the klines API serves natively for every source but MOEX / Bybit (see timeframes.ts for the per-source sets). */
 export const NATIVE_INTERVALS = ["1", "5", "15", "60", "240", "D", "W", "M", "Y"];
@@ -31,6 +32,8 @@ export function standardIntervalKey(id: string): string | null {
 export function formatInterval(id: string, t: (key: string) => string): string {
   const std = STD_KEYS[id];
   if (std) return t(std);
+  const cal = calendarInterval(id);
+  if (cal) return `${cal.count}${cal.unit === "D" ? t("cs.unit.d") : cal.unit === "Y" ? t("cs.unit.y") : t(STD_KEYS[cal.unit])}`;
   if (isSecondsInterval(id)) return `${id.slice(0, -1)}${t("cs.unit.s")}`;
   const m = Number(id);
   if (!isFinite(m) || m <= 0) return id;
@@ -61,7 +64,7 @@ export function aggregateCandles(src: Candle[], ms: number): Candle[] {
       curDay = day;
       dayFirst = c.t;
     }
-    const bucket = dayFirst + Math.floor((c.t - dayFirst) / ms) * ms;
+    const bucket = ms >= DAY ? Math.floor(c.t / ms) * ms : dayFirst + Math.floor((c.t - dayFirst) / ms) * ms;
     if (!cur || cur.t !== bucket) {
       cur = { t: bucket, o: c.o, h: c.h, l: c.l, c: c.c, v: c.v };
       out.push(cur);

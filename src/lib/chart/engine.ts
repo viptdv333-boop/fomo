@@ -109,6 +109,7 @@ const WINDOW_OPTION_KEYS = [
   "clockOffsetMs",
   "intervalMs",
   "intervalLabel",
+  "intervalId",
   "crosshair",
   "rightOffset",
   "sessionBreaks",
@@ -2477,7 +2478,7 @@ export class ChartEngine {
   private countdownText(): string {
     const n = this.candles.length;
     if (n === 0) return "";
-    const left = barCountdownMs(this.candles[n - 1].t, this.opts.intervalMs, Date.now() + this.opts.clockOffsetMs, (this.leader ?? this).flow.wallShiftMs);
+    const left = barCountdownMs(this.candles[n - 1].t, this.opts.intervalMs, Date.now() + this.opts.clockOffsetMs, (this.leader ?? this).flow.wallShiftMs, this.opts.intervalId);
     return left === null ? "" : formatCountdown(left, countdownUnits(this.opts.locale));
   }
 

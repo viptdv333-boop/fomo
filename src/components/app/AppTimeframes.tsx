@@ -6,6 +6,7 @@ import { useT } from "@/lib/i18n/client";
 import { useMoexSeconds } from "@/lib/chart/moex-seconds-client";
 import { formatInterval, intervalOrder, isSecondsInterval, pickerIntervals, secondsSupported, tfRowIds } from "@/lib/chart/intervals";
 import { parseTypedInterval, timeframeById, type TfGroup } from "@/lib/chart/timeframes";
+import { calendarInterval } from "@/lib/calendar-interval";
 import AppIcon from "./AppIcon";
 import { useBackLayer } from "./useBackLayer";
 import MobileTimeframePicker from "@/components/chart/MobileTimeframePicker";
@@ -18,6 +19,7 @@ const GROUPS: { id: TfGroup; key: string }[] = [
 ];
 
 function groupOf(id: string): TfGroup {
+  if (calendarInterval(id)) return "d";
   return timeframeById(id)?.group ?? (Number(id) >= 60 ? "h" : "m");
 }
 
@@ -129,7 +131,7 @@ function TfPicker({
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const ids = [...new Set([...pickerIntervals(source), ...pinned.filter((id) => secondsSupported(source) || !isSecondsInterval(id))])].sort((a, b) => intervalOrder(a) - intervalOrder(b));
+  const ids = [...new Set([...pickerIntervals(source), interval, ...pinned.filter((id) => secondsSupported(source) || !isSecondsInterval(id))])].sort((a, b) => intervalOrder(a) - intervalOrder(b));
   const toggle = (id: string) => onFavs(pinned.includes(id) ? pinned.filter((x) => x !== id) : [...pinned, id]);
   const typedId = typed ? parseTypedInterval(typed, source) : null;
   if (!wide) return <MobileTimeframePicker interval={interval} favorites={pinned} source={source}
@@ -157,13 +159,14 @@ function TfPicker({
             autoFocus
             inputMode="text"
             autoComplete="off"
-            placeholder="15, 2h, 30s, D"
+            placeholder="15, 2h, 2d, 3w, 2M, 2y"
             aria-label={t("appui.tf.title")}
             data-tf-type
             onChange={(e) => setTyped(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && typedId) {
                 e.preventDefault();
+                if (!pinned.includes(typedId)) onFavs([...pinned, typedId]);
                 onPick(typedId);
               }
             }}

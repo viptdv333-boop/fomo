@@ -107,7 +107,7 @@ export default function MobileTimeframePicker({ interval, favorites, source, onP
           <label className="mtf-custom">
             <span>{t("cs.iv.custom")}</span>
             <input value={typed} onChange={(event) => setTyped(event.target.value)}
-              placeholder="15, 2h, 30s, D" autoComplete="off" spellCheck={false}
+              placeholder="15, 2h, 2d, 3w, 2M, 2y" autoComplete="off" spellCheck={false}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && typedId) {
                   if (!favorites.includes(typedId)) onFavorites([...favorites, typedId]);

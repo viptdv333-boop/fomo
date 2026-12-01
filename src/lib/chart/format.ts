@@ -1,4 +1,5 @@
 import type { Candle } from "./types";
+import { calendarIntervalMs } from "../calendar-interval";
 
 /* ───────────── price ticks ───────────── */
 
@@ -129,6 +130,8 @@ export function formatCrosshairTime(t: number, shiftMs: number, locale: string, 
 }
 
 export function intervalToMs(interval: string): number {
+  const calendarMs = calendarIntervalMs(interval);
+  if (calendarMs) return calendarMs;
   // seconds: "15s"
   if (/^\d+s$/.test(interval)) return Number(interval.slice(0, -1)) * 1000;
   switch (interval) {

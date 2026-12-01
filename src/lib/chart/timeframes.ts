@@ -17,6 +17,7 @@
                           pages backwards from real ISS trades / the archive, with no retention cutoff. An unavailable upstream page is
                           reported explicitly, never synthesized from minutes. Offered only when /api/moex-seconds authorizes the viewer. */
 
+import { calendarInterval, calendarIntervalMs } from "../calendar-interval";
 export type TfGroup = "s" | "m" | "h" | "d";
 export type TfLocale = "ru" | "en" | "cn";
 
@@ -98,6 +99,7 @@ export const DEFAULT_FAVORITE_INTERVALS: string[] = ["1", "5", "15", "60", "240"
 export function isValidInterval(id: string): boolean {
   if (typeof id !== "string") return false;
   if (BY_ID.has(id)) return true;
+  if (calendarInterval(id)) return true;
   if (!/^\d+$/.test(id)) return false;
   const m = Number(id);
   return m >= 1 && m <= 1440 * 3;
@@ -107,6 +109,7 @@ export function isValidInterval(id: string): boolean {
 export function intervalOrder(id: string): number {
   const tf = BY_ID.get(id);
   if (tf) return tf.seconds;
+  if (calendarInterval(id)) return calendarIntervalMs(id) / 1000;
   return (Number(id) || 0) * 60;
 }
 
@@ -133,6 +136,11 @@ export function tfRowIds(interval: unknown, favs: unknown, source: string, fallb
 export function timeframeLabel(id: string, locale: TfLocale): string {
   const tf = BY_ID.get(id);
   if (tf) return tf.labels[locale];
+  const c = calendarInterval(id);
+  if (c) {
+    const units = { D: UNIT.d, W: { ru: "Н", en: "W", cn: "周" }, M: { ru: "М", en: "M", cn: "月" }, Y: { ru: "Г", en: "Y", cn: "年" } };
+    return `${c.count}${units[c.unit][locale]}`;
+  }
   const m = Number(id);
   if (!Number.isFinite(m) || m <= 0) return id;
   if (m >= 1440 && m % 1440 === 0) return `${m / 1440}${UNIT.d[locale]}`;
@@ -171,6 +179,7 @@ export function serverIntervals(source: string): string[] {
 
 /** Does the upstream of `source` serve this interval itself (no client merge)? */
 export function isNativeInterval(id: string, source: string): boolean {
+  if (calendarInterval(id)) return true; // calendar multiples are aggregated on the server
   return (NATIVE[source] ?? COMMON_NATIVE).includes(id);
 }
 
@@ -217,6 +226,7 @@ export interface IntervalPlan {
 /** How the bars of interval `id` are obtained for `source`: native, merged from a finer native interval, or built live (seconds). */
 export function timeframePlan(id: string, source: string): IntervalPlan {
   if (isSecondsInterval(id)) return { base: id, ratio: 1, ms: 0, live: true };
+  if (calendarInterval(id)) return { base: id, ratio: 1, ms: 0 };
   const natives = NATIVE[source] ?? COMMON_NATIVE;
   if (natives.includes(id)) return { base: id, ratio: 1, ms: 0 };
   const m = Number(id);
@@ -260,6 +270,7 @@ export function parseTypedInterval(text: string, source = ""): string | null {
     id = String(n);
   } else if (u === "M") {
     if (!withN || n === 1) id = "M";
+    else id = `${n}M`;
   } else {
     switch (u.toLowerCase()) {
       case "m":
@@ -280,11 +291,11 @@ export function parseTypedInterval(text: string, source = ""): string | null {
         break;
       case "w":
       case "н":
-        if (!withN || n === 1) id = "W";
+        id = !withN || n === 1 ? "W" : `${n}W`;
         break;
       case "y":
       case "г":
-        if (!withN || n === 1) id = "Y";
+        id = !withN || n === 1 ? "Y" : `${n}Y`;
         break;
     }
   }

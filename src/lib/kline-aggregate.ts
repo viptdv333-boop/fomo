@@ -1,4 +1,5 @@
 /** Server-side bar aggregation shared by the klines API (and its checks). */
+import { calendarBucket } from "./calendar-interval";
 
 export interface KlineBar {
   timestamp: number;
@@ -7,6 +8,24 @@ export interface KlineBar {
   low: number;
   close: number;
   volume: number;
+}
+
+export function aggregateCalendarSpan(rows: KlineBar[], interval: string, wallOffsetMs = 0, truncated = false): KlineBar[] {
+  const out: KlineBar[] = [];
+  for (const row of rows) {
+    const timestamp = calendarBucket(row.timestamp, interval, wallOffsetMs);
+    const cur = out[out.length - 1];
+    if (!cur || cur.timestamp !== timestamp) out.push({ ...row, timestamp });
+    else {
+      cur.high = Math.max(cur.high, row.high);
+      cur.low = Math.min(cur.low, row.low);
+      cur.close = row.close;
+      cur.volume += row.volume;
+    }
+  }
+  // A capped source window must not expose an incomplete oldest bucket as a full candle.
+  if (truncated && out.length > 1 && rows[0].timestamp > out[0].timestamp) out.shift();
+  return out;
 }
 
 /** UTC calendar boundaries for feeds whose daily bars start at 00:00 UTC. */

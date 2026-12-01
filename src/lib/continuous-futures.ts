@@ -19,6 +19,10 @@ export interface ChainContract { secid: string; first: string; expiry: string }
 export interface ChainSegment { contract: ChainContract; from: string; till: string }
 export interface ChainBar { timestamp: number; open: number; high: number; low: number; close: number; volume: number }
 export type ChainLoader = (secid: string, interval: number, from: string, till: string) => Promise<ChainBar[]>;
+/** ISS distinguishes reused one-digit expiry codes with an archive year suffix. */
+export function isDatedFortsContract(secid: string): boolean {
+  return /^[A-Za-z][A-Za-z0-9]{0,7}[FGHJKMNQUVXZ]\d{1,2}(?:_\d{4})?$/.test(secid);
+}
 
 export function nextDay(day: string, n = 1): string {
   return new Date(Date.parse(day + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);

@@ -9,6 +9,7 @@
        the server zone shift of MOEX candles, 0 for UTC sources).
    The exchange sessions themselves (a break, the end of the evening session) are not known here: a bar is assumed to run to the end of its grid slot. */
 
+import { calendarBucketEnd, calendarInterval } from "../calendar-interval";
 const DAY = 86_400_000;
 
 /** Longest pause (ms) after a bar's end during which the countdown keeps rolling over the grid (the next bar has not been opened by a trade yet). */
@@ -20,7 +21,9 @@ export function rollGraceMs(intervalMs: number): number {
  * Close time (chart time) of the bar that starts at `barStart`, or null when it is not a bar of a known grid.
  * Months and years end on the next 1st of the wall clock; everything shorter ends one slot later but never after the end of its (chart-time) day.
  */
-export function barCloseTime(barStart: number, intervalMs: number, wallShiftMs = 0): number {
+export function barCloseTime(barStart: number, intervalMs: number, wallShiftMs = 0, intervalId?: string): number {
+  if (intervalId && calendarInterval(intervalId)) return calendarBucketEnd(barStart, intervalId, wallShiftMs);
+  if (intervalId && intervalMs >= DAY && /^\d+$/.test(intervalId)) return barStart + intervalMs;
   if (intervalMs >= 360 * DAY) {
     const d = new Date(barStart + wallShiftMs);
     return Date.UTC(d.getUTCFullYear() + 1, 0, 1) - wallShiftMs;
@@ -40,8 +43,10 @@ export function barCloseTime(barStart: number, intervalMs: number, wallShiftMs =
  * (a quiet instrument, a second chart between trades) rolls over to the next slot of the grid for a short while (`rollGraceMs`);
  * calendar timeframes (D/W/M/Y and custom multi-day intervals) use their actual calendar boundary, so the countdown is available on every timeframe.
  */
-export function barCountdownMs(lastStart: number, intervalMs: number, nowChart: number, wallShiftMs = 0): number | null {
+export function barCountdownMs(lastStart: number, intervalMs: number, nowChart: number, wallShiftMs = 0, intervalId?: string): number | null {
   if (!Number.isFinite(lastStart) || !Number.isFinite(nowChart) || !(intervalMs > 0)) return null;
+  if (intervalId && calendarInterval(intervalId)) return Math.max(0, calendarBucketEnd(nowChart, intervalId, wallShiftMs) - nowChart);
+  if (intervalId && intervalMs >= DAY && /^\d+$/.test(intervalId)) return (Math.floor(nowChart / intervalMs) + 1) * intervalMs - nowChart;
   if (intervalMs >= DAY) {
     const wallNow = nowChart + wallShiftMs;
     const d = new Date(wallNow);

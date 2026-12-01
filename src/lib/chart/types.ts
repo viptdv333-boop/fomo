@@ -194,6 +194,8 @@ export interface EngineOptions {
   theme: ChartTheme;
   symbolLabel: string;
   intervalLabel: string;
+  /** Machine interval id, including custom calendar multiples. */
+  intervalId?: string;
   /** Nominal bar length in ms (used to extrapolate labels past the last bar). */
   intervalMs: number;
   fontFamily: string;

@@ -7,6 +7,7 @@
 import type { Candle } from "./types";
 import { intervalToMs } from "./format";
 import { intervalPlan } from "./intervals";
+import { calendarBucket, calendarInterval } from "../calendar-interval";
 
 export const MSK_MS = 3 * 3_600_000;
 export const DAY_MS = 86_400_000;
@@ -28,29 +29,11 @@ export function secondsBucket(utcMs: number, periodMs: number, source: string): 
 /** a quote further than this from the newest close must be confirmed by the next one before it is drawn (one bad print must not stretch a bar) */
 export const JUMP_FRACTION = 0.03;
 
-export const isIntraday = (interval: string): boolean => interval !== "D" && interval !== "W" && interval !== "M" && interval !== "Y";
+export const isIntraday = (interval: string): boolean => intervalToMs(interval) < DAY_MS;
 
 /** Start of the bar containing `nowWall` (ms on the exchange's wall clock, read with UTC getters). */
 export function bucketStartWall(nowWall: number, interval: string): number {
-  if (interval === "W") {
-    const d = new Date(nowWall);
-    d.setUTCHours(0, 0, 0, 0);
-    const day = d.getUTCDay();
-    d.setUTCDate(d.getUTCDate() - (day === 0 ? 6 : day - 1));
-    return d.getTime();
-  }
-  if (interval === "M") {
-    const d = new Date(nowWall);
-    d.setUTCDate(1);
-    d.setUTCHours(0, 0, 0, 0);
-    return d.getTime();
-  }
-  if (interval === "Y") {
-    const d = new Date(nowWall);
-    d.setUTCMonth(0, 1);
-    d.setUTCHours(0, 0, 0, 0);
-    return d.getTime();
-  }
+  if (calendarInterval(interval)) return calendarBucket(nowWall, interval);
   const ms = intervalToMs(interval);
   return Math.floor(nowWall / ms) * ms;
 }
@@ -97,6 +80,7 @@ export function liveTarget(c: LiveContext): LiveTarget {
   const plan = intervalPlan(c.interval, c.source);
   if (plan.ratio > 1) {
     const nowChart = c.now + c.offsetMs;
+    if (plan.ms >= DAY_MS) return { kind: "bar", t: Math.floor(nowChart / plan.ms) * plan.ms };
     if (Math.floor(nowChart / DAY_MS) !== Math.floor(c.last.t / DAY_MS)) return { kind: "reload" };
     if (nowChart <= c.last.t) return { kind: "bar", t: c.last.t };
     return { kind: "bar", t: c.last.t + Math.floor((nowChart - c.last.t) / plan.ms) * plan.ms };
@@ -162,7 +146,7 @@ export function keepLive(server: Candle, memo: LiveMemo | null, now: number, max
 export function onChartGrid(candleT: number, lastT: number, stepMs: number): boolean {
   if (candleT === lastT) return true;
   if (candleT < lastT) return false;
-  if (Math.floor(candleT / DAY_MS) !== Math.floor(lastT / DAY_MS)) return false;
+  if (stepMs < DAY_MS && Math.floor(candleT / DAY_MS) !== Math.floor(lastT / DAY_MS)) return false;
   return (candleT - lastT) % stepMs === 0;
 }
 

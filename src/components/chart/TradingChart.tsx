@@ -983,6 +983,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
         symbolLabel: name || ticker,
         scaleSymbol: ticker,
         intervalLabel: label,
+        intervalId: iv,
         intervalMs: intervalToMs(iv),
         timeShiftMs: displayShiftMs,
         timeZone: resolveZone(csRef.current.settings.tz, source),
