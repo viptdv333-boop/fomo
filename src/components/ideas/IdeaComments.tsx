@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useT } from "@/lib/i18n/client";
 import { getPastedFile } from "@/lib/clipboard-files";
 import AttachMenu from "@/components/shared/AttachMenu";
+import EmojiPicker from "@/components/ui/EmojiPicker";
 import ComposerInput, { type ComposerHandle } from "@/components/shared/ComposerInput";
 
 
@@ -402,6 +403,10 @@ export default function IdeaComments({ ideaId }: Props) {
               placeholder={t("idea.writeComment")}
               className="flex-1 px-3 py-1.5 border dark:border-gray-700 rounded-xl dark:bg-gray-800 dark:text-gray-100"
             />
+            <EmojiPicker align="right" onSelect={(emoji) => {
+              setInput(value => value + emoji);
+              inputRef.current?.focus();
+            }} />
             <button onClick={handleSend} disabled={sending || (!input.trim() && !pendingFile)}
               className="px-3 py-1.5 bg-green-600 text-white text-sm rounded-lg hover:bg-green-700 disabled:opacity-50">→</button>
           </div>

@@ -26,9 +26,10 @@ const CATEGORIES = [
 
 interface EmojiPickerProps {
   onSelect: (emoji: string) => void;
+  align?: "left" | "right";
 }
 
-export default function EmojiPicker({ onSelect }: EmojiPickerProps) {
+export default function EmojiPicker({ onSelect, align = "left" }: EmojiPickerProps) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   const [category, setCategory] = useState(0);
@@ -45,12 +46,15 @@ export default function EmojiPicker({ onSelect }: EmojiPickerProps) {
   }, [open]);
 
   return (
-    <div className="relative inline-block" ref={pickerRef}>
+    <div className="relative inline-block shrink-0" ref={pickerRef}>
       <button
         type="button"
         onClick={() => setOpen(!open)}
         className="p-1.5 text-gray-400 hover:text-green-600 transition rounded"
         title={t("common.emoji.title")}
+        aria-label={t("common.emoji.title")}
+        aria-haspopup="dialog"
+        aria-expanded={open}
       >
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <circle cx="12" cy="12" r="10"/>
@@ -61,7 +65,7 @@ export default function EmojiPicker({ onSelect }: EmojiPickerProps) {
       </button>
 
       {open && (
-        <div className="absolute bottom-10 left-0 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl z-50 w-80">
+        <div role="dialog" aria-label={t("common.emoji.title")} className={`absolute bottom-10 ${align === "right" ? "right-0" : "left-0"} bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl z-50 w-80 max-w-[calc(100vw-24px)]`}>
           <div className="flex border-b border-gray-100 dark:border-gray-700">
             {CATEGORIES.map((cat, i) => (
               <button
