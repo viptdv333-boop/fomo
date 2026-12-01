@@ -82,6 +82,15 @@ export default function IdeaComments({ ideaId }: Props) {
   const queuedComments = useOutboxItems(commentsTarget, serverIds);
   const outboxAll = useOutboxAll();
   const [input, setInput] = useState("");
+  const [editing, setEditing] = useState<Comment | null>(null);
+  const [editText, setEditText] = useState("");
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState("");
+  const editRef = useRef<ComposerHandle>(null);
+  const editEpoch = useRef(0);
+  const commentVersion = useRef(0);
+  useEffect(() => { editEpoch.current++; setEditing(null); setEditSaving(false); setEditError(""); }, [ideaId]);
+  useEffect(() => { if (editing) editRef.current?.focus(); }, [editing?.id]);
   const [replyTo, setReplyTo] = useState<Comment | null>(null);
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -116,10 +125,11 @@ export default function IdeaComments({ ideaId }: Props) {
   }, [ideaId, uid, sessionLoading]);
 
   const loadComments = useCallback(async () => {
+    const version = commentVersion.current;
     const res = await fetch(`/api/ideas/${ideaId}/comments`, { cache: "no-store" });
     if (res.ok) {
       const next = await res.json();
-      if (Array.isArray(next)) setComments((current) => JSON.stringify(current) === JSON.stringify(next) ? current : next);
+      if (Array.isArray(next) && version === commentVersion.current) setComments((current) => JSON.stringify(current) === JSON.stringify(next) ? current : next);
     }
     setLoading(false);
   }, [ideaId]);
@@ -193,6 +203,36 @@ export default function IdeaComments({ ideaId }: Props) {
     }
     setSending(false);
     if (r.state === "sent") void loadComments();
+  }
+
+  function startEditing(comment: Comment) {
+    if (editSaving || comment.pending || comment.user.id !== uid) return;
+    editEpoch.current++;
+    setEditing(comment); setEditText(comment.text); setEditError("");
+  }
+  function cancelEditing() {
+    if (editSaving) return;
+    editEpoch.current++; setEditing(null); setEditError("");
+  }
+  async function saveEdit() {
+    if (!editing || editSaving || (!editText.trim() && !editing.fileUrl)) return;
+    if (editText.trim() === editing.text) { cancelEditing(); return; }
+    const commentId = editing.id;
+    const ticket = editEpoch.current;
+    setEditSaving(true); setEditError("");
+    try {
+      const response = await fetch(`/api/ideas/${ideaId}/comments?commentId=${encodeURIComponent(commentId)}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: editText }),
+      });
+      if (!response.ok) throw new Error("edit");
+      const updated: Comment = await response.json();
+      if (ticket !== editEpoch.current) return;
+      commentVersion.current++;
+      setComments(current => current.map(c => c.id === commentId ? updated : c.replyTo?.id === commentId ? { ...c, replyTo: { ...c.replyTo, text: updated.text } } : c));
+      setEditing(null);
+    } catch {
+      if (ticket === editEpoch.current) setEditError(t("chat2.editFailed"));
+    } finally { if (ticket === editEpoch.current) setEditSaving(false); }
   }
 
   async function handleDelete(commentId: string) {
@@ -319,7 +359,18 @@ export default function IdeaComments({ ideaId }: Props) {
                     ↩ <span className="font-semibold">{c.replyTo.user.displayName}</span>: {c.replyTo.text.slice(0, 50)}
                   </div>
                 )}
-                {c.text && <p className="text-sm text-gray-700 dark:text-gray-300"><Linkify text={c.text} /></p>}
+                {editing?.id === c.id ? (
+                  <div className="my-1 space-y-1.5">
+                    <ComposerInput ref={editRef} value={editText} onChange={setEditText} onSubmit={saveEdit} onFile={() => {}} imagesOnly
+                      placeholder={t("chat2.editingMessage")} className="w-full min-w-0 px-3 py-1.5 border dark:border-gray-700 rounded-xl dark:bg-gray-800 dark:text-gray-100" />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="ml-auto order-last"><EmojiPicker align="right" onSelect={emoji => { setEditText(value => value + emoji); editRef.current?.focus(); }} /></div>
+                      <button type="button" onClick={saveEdit} disabled={editSaving || (!editText.trim() && !c.fileUrl)} className="px-3 py-1.5 text-xs rounded-lg bg-green-600 text-white disabled:opacity-50">{t("common.save")}</button>
+                      <button type="button" onClick={cancelEditing} disabled={editSaving} className="px-2 py-1.5 text-xs text-gray-500 dark:text-gray-400 disabled:opacity-50">{t("common.cancel")}</button>
+                    </div>
+                    {editError && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{editError}</p>}
+                  </div>
+                ) : c.text && <p className="text-sm text-gray-700 dark:text-gray-300"><Linkify text={c.text} /></p>}
                 {c.fileUrl && (
                   <ImageLightbox src={c.fileUrl} alt="" className="mt-1 max-w-[200px] max-h-[200px] rounded-lg object-cover" />
                 )}
@@ -355,6 +406,9 @@ export default function IdeaComments({ ideaId }: Props) {
                   {session?.user && !c.pending && (
                     <button onClick={() => { setReplyTo(c); setInput(`@${c.user.displayName}, `); inputRef.current?.focus(); }}
                       className="text-[10px] text-gray-400 hover:text-green-600 font-medium">↩ {t("idea.reply")}</button>
+                  )}
+                  {!c.pending && editing?.id !== c.id && session?.user?.id === c.user.id && (
+                    <button type="button" onClick={() => startEditing(c)} disabled={editSaving} className="text-[10px] text-gray-400 hover:text-green-600 disabled:opacity-50">{t("common.edit")}</button>
                   )}
                   {!c.pending && (session?.user?.id === c.user.id || (session?.user as any)?.role === "ADMIN") && (
                     <button onClick={() => handleDelete(c.id)}

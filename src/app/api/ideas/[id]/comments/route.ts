@@ -215,3 +215,34 @@ export async function DELETE(request: NextRequest) {
   await prisma.ideaComment.update({ where: { id: commentId }, data: { isDeleted: true } });
   return NextResponse.json({ ok: true });
 }
+
+// PATCH — only the author can change text; attachments, reactions and replies stay intact.
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const session = await auth();
+  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { id: ideaId } = await params;
+  const commentId = request.nextUrl.searchParams.get("commentId");
+  const body = await request.json().catch(() => null);
+  if (!commentId || typeof body?.text !== "string" || body.text.length > 10000) {
+    return NextResponse.json({ error: "Invalid comment text" }, { status: 400 });
+  }
+  const comment = await prisma.ideaComment.findUnique({ where: { id: commentId } });
+  if (!comment || comment.isDeleted || comment.ideaId !== ideaId) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (comment.userId !== session.user.id) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const text = body.text.trim();
+  if (!text && !comment.fileUrl) return NextResponse.json({ error: "Text or file required" }, { status: 400 });
+  const idea = await prisma.idea.findUnique({ where: { id: ideaId }, select: { isPaid: true, authorId: true, tariffId: true } });
+  if (!idea) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (idea.isPaid && !(await canUsePaidIdeaThread(idea, ideaId, session.user.id, (session.user as { role?: string }).role))) {
+    return NextResponse.json({ error: "Access denied" }, { status: 403 });
+  }
+  const result = await prisma.ideaComment.updateMany({
+    where: { id: commentId, ideaId, userId: session.user.id, isDeleted: false }, data: { text },
+  });
+  if (!result.count) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const updated = await prisma.ideaComment.findUnique({ where: { id: commentId }, include: {
+    user: { select: { id: true, displayName: true, avatarUrl: true } },
+    replyTo: { select: { id: true, text: true, user: { select: { displayName: true } } } },
+  } });
+  return NextResponse.json(updated);
+}
