@@ -55,12 +55,14 @@ export default function AdminLayout({
             ))}
           </nav>
           <div className="mt-2 pt-2 border-t border-gray-700 md:mt-8 md:pt-4">
-            <Link
+            {/* Exit the admin layout with a document navigation, independent of the client router/tab cache. */}
+            <a
               href={TERMINAL ? "/terminal" : "/feed"}
+              data-full-navigation=""
               className="block px-3 py-2 text-gray-400 hover:text-white text-xs md:text-sm"
             >
               ← Вернуться на сайт
-            </Link>
+            </a>
           </div>
         </aside>
         <AdminPullToRefresh>

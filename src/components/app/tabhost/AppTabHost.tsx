@@ -196,7 +196,7 @@ export default function AppTabHost({ children }: { children: ReactNode }) {
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
-      if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
+      if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download") || a.hasAttribute("data-full-navigation")) return;
       // the dock decides for itself (its onClick): «Настройки» opens the native screen in the app and must NOT also switch the web view to the profile
       if (a.closest("[data-app-tabbar]")) return;
       const href = a.getAttribute("href") || "";
