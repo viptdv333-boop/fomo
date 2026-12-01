@@ -1,7 +1,7 @@
 // Site mode: the same codebase serves two sites.
 //   main     (default, nothing set)  - https://fomo.spot, the social site: board of ideas, chat, channels, terminal ...
 //   terminal (SITE_MODE=terminal)    - https://terminal.fomo.spot: a separate INSTANCE (own database, own users, own cookies)
-//                                      with the terminal (the calendar lives inside it, next to the watchlist), notifications and the
+//                                      with the terminal, calendar, notifications and the
 //                                      profile only. Everything but the landing and the legal pages needs a signed-in user.
 //
 // Two variables, set to the same value on the terminal instance:
@@ -148,6 +148,7 @@ const TERMINAL_PAGES_EXACT = [
   "/settings",
   // the risk calculator (position size): a terminal tool, MOEX futures specs only (/api/futures/spec), no board / database features
   "/calculator",
+  "/calendar",
   // the user's own market-data keys (MOEX ALGOPACK, Databento): a terminal setting
   "/data-providers",
   "/privacy",
@@ -159,8 +160,7 @@ const TERMINAL_PAGES_EXACT = [
   "/admin/site-settings",
 ];
 const TERMINAL_PAGES_PREFIX = ["/terminal"];
-// Closed although they sit under an open prefix: the features page repeats the main site's copy (and its "free" wording). The standalone
-// /calendar page is not served either: the calendar is a tab of the terminal's right panel / a segment of the app terminal.
+// Closed although it sits under an open prefix: the features page repeats the main site's copy (and its "free" wording).
 const TERMINAL_PAGES_CLOSED = ["/terminal/features"];
 
 /**
@@ -248,8 +248,8 @@ export function routeAllowed(mode: SiteMode, pathname: string, isApi: boolean): 
 }
 
 /**
- * Where a closed page is sent: closed admin sections go back to /admin, the old standalone /calendar (bookmarks, calendar reminder
- * notifications) to the terminal with its calendar tab open, everything else to the terminal.
+ * Where a closed page is sent: closed admin sections go back to /admin, unsupported calendar subpages
+ * fall back to the terminal calendar segment, everything else to the terminal. The exact /calendar page is open.
  */
 export function closedRouteRedirect(pathname: string): string {
   if (underPrefix(pathname, "/admin")) return "/admin";

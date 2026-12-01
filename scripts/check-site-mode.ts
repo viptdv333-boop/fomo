@@ -88,11 +88,11 @@ withEnv({}, () => {
 });
 
 // --- route allowlist ----------------------------------------------------------------------------------------------
-const PAGES_OPEN = ["/", "/login", "/register", "/forgot-password", "/terminal", "/profile", "/calculator", "/calculator/", "/privacy", "/terms", "/admin", "/admin/users", "/admin/broadcast", "/admin/site-settings", "/terminal/"];
+const PAGES_OPEN = ["/", "/login", "/register", "/forgot-password", "/terminal", "/profile", "/calendar", "/calendar/", "/calculator", "/calculator/", "/privacy", "/terms", "/admin", "/admin/users", "/admin/broadcast", "/admin/site-settings", "/terminal/"];
 const PAGES_CLOSED = [
   "/feed", "/feed/btc", "/ideas/5", "/ideas/new", "/chat", "/chat/sber", "/messages", "/channels", "/channels/create", "/authors", "/authors/x", "/calculatorx",
   "/payments", "/subscriptions", "/rooms/1", "/rooms/join/abc", "/instruments", "/instruments/btc", "/profile/u1", "/help", "/share", "/share-target", "/design-preview",
-  "/dev-notifications", "/clip-test", "/admin/ideas", "/admin/chat", "/admin/users/1", "/terminalx", "/calendarx", "/terminal/features", "/calendar", "/calendar/x", "/profilex", "/..%2Ffeed",
+  "/dev-notifications", "/clip-test", "/admin/ideas", "/admin/chat", "/admin/users/1", "/terminalx", "/calendarx", "/terminal/features", "/calendar/x", "/profilex", "/..%2Ffeed",
 ];
 const API_OPEN = [
   "/api/algobots/signals", "/api/algobots/signals/",
@@ -119,7 +119,7 @@ eq("api: the path alone decides (isApi flag false, /api prefix)", [routeAllowed(
 eq("main site: everything is allowed", [...PAGES_CLOSED, ...API_CLOSED, "/feed"].filter((p) => !routeAllowed("main", p, p.startsWith("/api"))), []);
 eq("query strings and trailing slashes are ignored", [routeAllowed("terminal", "/terminal?x=1", false), routeAllowed("terminal", "/feed?x=1", false), routeAllowed("terminal", "/terminal/", false)], [true, false, true]);
 eq("closed pages go to the terminal, closed admin sections to /admin", [closedRouteRedirect("/feed"), closedRouteRedirect("/admin/ideas"), closedRouteRedirect("/chat")], ["/terminal", "/admin", "/terminal"]);
-eq("the standalone /calendar redirects to the terminal with its calendar tab open", [closedRouteRedirect("/calendar"), closedRouteRedirect("/calendar/x"), routeAllowed("terminal", "/calendar", false)], ["/terminal?panel=calendar", "/terminal?panel=calendar", false]);
+eq("terminal calendar page is open; unknown calendar subroutes keep their legacy fallback", [routeAllowed("terminal", "/calendar", false), routeAllowed("terminal", "/calendar/x", false), closedRouteRedirect("/calendar/x")], [true, false, "/terminal?panel=calendar"]);
 eq("main site keeps /calendar and /terminal/features", [routeAllowed("main", "/calendar", false), routeAllowed("main", "/terminal/features", false)], [true, true]);
 
 // --- login gate of the terminal site (the middleware redirects a guest to /login?callbackUrl=...) ------------------------------

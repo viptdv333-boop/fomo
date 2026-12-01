@@ -19,8 +19,8 @@ type SessionUser = { id?: string; name?: string | null; email?: string | null; i
 
 /**
  * Header of the terminal site (terminal.fomo.spot, SITE_MODE=terminal; the main site uses Header.tsx): «FOMO Terminal» brand, then left to
- * right Терминал / Калькулятор / Настройки and the profile avatar with its menu (as on fomo.spot: the profile page, sign-out); language,
- * theme and the bell on the right. Data providers live inside the settings, the calendar is a tab inside the terminal. No messenger, no
+ * right Терминал / Календарь / Калькулятор / Настройки and the profile avatar with its menu (as on fomo.spot: the profile page, sign-out); language,
+ * theme and the bell on the right. Data providers live inside the settings. No messenger, no
  * admin link (the admin panel stays reachable by address for ADMIN / OWNER), no board, chat, channels or authors.
  */
 export default function TerminalHeader() {
@@ -50,10 +50,11 @@ export default function TerminalHeader() {
     return () => document.removeEventListener("mousedown", handleClick);
   }, [profileOpen]);
 
-  // the menu, left to right: terminal, calculator, settings; the profile is the avatar on the right
+  // the menu, left to right: terminal, calendar, calculator, settings; the profile is the avatar on the right
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + "/");
   const links = [
     { href: "/terminal", label: t("nav.terminal") },
+    { href: "/calendar", label: t("nav.calendar") },
     ...(session ? [{ href: "/calculator", label: t("nav.calculator") }] : []),
     { href: "/settings", label: t("appui.tab.settings") },
   ];
