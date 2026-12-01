@@ -141,6 +141,8 @@ interface FrameProps {
   title: ReactNode;
   /** The whole title as text (tooltip: the title is cut with an ellipsis when it does not fit). */
   titleText?: string;
+  /** Chart-symbol pickers need a readable label and may wrap above the window controls. */
+  symbolPicker?: boolean;
   /** The window is closed but its content stays alive (the price chart: the toolbar still drives it). */
   hidden?: boolean;
   /** The buttons of this kind of window (the title bar always ends with: collapse, fill the area, close). */
@@ -161,7 +163,7 @@ interface FrameProps {
  * The frame of a window. With `rect` null it is a plain wrapper that fills the area (children stay mounted when the workspace switches on or
  * off, the price chart's canvas never gets re-created).
  */
-export function WindowFrame({ id, controller, rect, size, z, maximized = false, title, titleText, hidden = false, actions, onClose, closeTitle, onFocus, onScreen, screenOn = false, children }: FrameProps) {
+export function WindowFrame({ id, controller, rect, size, z, maximized = false, title, titleText, symbolPicker = false, hidden = false, actions, onClose, closeTitle, onFocus, onScreen, screenOn = false, children }: FrameProps) {
   const { t } = useT();
   // a window that already fills the area (the lone price chart): the button takes the chart to the full screen instead of doing nothing
   const fillsArea = !!rect && rect.w >= size.w - 2 && rect.h >= size.h - 2;
@@ -233,7 +235,7 @@ export function WindowFrame({ id, controller, rect, size, z, maximized = false, 
     >
       {rect ? (
         <div
-          data-win-head className={`flex h-[24px] pointer-coarse:h-[28px] shrink-0 touch-none select-none items-center justify-between gap-2 border-b border-[var(--tv3-hair)] bg-[var(--tv3-fill)] pl-2.5 pr-1 ${maximized || locked ? "" : "cursor-move"}`}
+          data-win-head data-win-symbol-head={symbolPicker || undefined} className={`flex ${symbolPicker ? "min-h-[28px] flex-wrap py-0.5" : "h-[24px] pointer-coarse:h-[28px]"} shrink-0 touch-none select-none items-center justify-between gap-2 border-b border-[var(--tv3-hair)] bg-[var(--tv3-fill)] pl-2.5 pr-1 ${maximized || locked ? "" : "cursor-move"}`}
           onDoubleClick={(e) => {
             if (!(e.target as HTMLElement).closest("button")) controller.toggleMaximize(id);
           }}
@@ -242,10 +244,10 @@ export function WindowFrame({ id, controller, rect, size, z, maximized = false, 
             startDrag(e, "move");
           }}
         >
-          <span className="flex min-w-0 items-center gap-2 text-[11.5px] font-semibold text-[var(--tv3-muted)]" title={titleText}>
+          <span className={`flex ${symbolPicker ? "min-w-[100px] flex-1" : "min-w-0"} items-center gap-2 text-[11.5px] font-semibold text-[var(--tv3-muted)]`} title={titleText}>
             {title}
           </span>
-          <span className="flex shrink-0 items-center gap-0.5">
+          <span className={`flex shrink-0 items-center gap-0.5 ${symbolPicker ? "max-w-full flex-wrap" : ""}`}>
             {actions}
             <button
               type="button"
@@ -536,6 +538,7 @@ function NewWindow({ win, rect, size, controller, ws, maximized, canChart, hasOt
 function ChartWindow({ win, rect, size, controller, ws, maximized, renderChart, onFocus, onPickInstrument }: Common & { win: WsWindow; renderChart: (w: WsWindow) => ReactNode; onFocus: (id: string | null) => void; onPickInstrument: (winId: string) => void }) {
   const { t } = useT();
   const title = useLive(controller, ws, () => chartTitle(controller, ws, win.id));
+  const symbol = win.tk || controller.chartEngine(win.id)?.opts.scaleSymbol || title;
   return (
     <WindowFrame
       id={win.id}
@@ -545,12 +548,17 @@ function ChartWindow({ win, rect, size, controller, ws, maximized, renderChart, 
       z={win.z}
       maximized={maximized}
       title={
-        // the title is the way to another instrument: it opens the same search the ticker button of the window's toolbar opens
-        <button type="button" className="min-w-0 cursor-pointer truncate text-left hover:text-[var(--tv3-text)] hover:underline" title={t("win.pickInstrument")} aria-label={t("win.pickInstrument")} onClick={() => onPickInstrument(win.id)}>
-          {title}
+        <button type="button" data-win-symbol
+          className="tv3-press inline-flex h-[22px] min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-md border border-[var(--tv3-hair)] bg-[var(--tv3-card)] px-2 text-left text-[11.5px] font-medium text-[var(--tv3-text)] hover:border-[var(--tv3-accent)] hover:bg-[var(--tv3-fill2)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tv3-accent)]"
+          title={`${t("win.pickInstrument")} — ${title}`} aria-label={`${t("win.pickInstrument")}: ${symbol}`} aria-haspopup="dialog"
+          onClick={() => onPickInstrument(win.id)}>
+          <span className="shrink-0 text-[10px] text-[var(--tv3-accent)]">{t("win.symbolButton")}</span>
+          <span className="min-w-0 truncate font-semibold">{symbol}</span>
+          <svg className="shrink-0 opacity-65" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
         </button>
       }
       titleText={title}
+      symbolPicker
       onFocus={onFocus}
       actions={
         <>

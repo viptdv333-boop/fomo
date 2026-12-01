@@ -434,7 +434,7 @@ html[data-tvmac] .tvmac [data-tv="sidetabs"] { grid-column: 4; grid-row: 2 / 4; 
   font-weight: 500 !important;
   color: var(--m-sub) !important;
 }
-.tvmac [data-win-head] button {
+.tvmac [data-win-head] button:not([data-win-symbol]) {
   width: 30px !important;
   height: 28px !important;
   border-radius: 8px;
@@ -443,6 +443,22 @@ html[data-tvmac] .tvmac [data-tv="sidetabs"] { grid-column: 4; grid-row: 2 / 4; 
   width: 22px !important;
   height: 22px !important;
   filter: drop-shadow(0 2px 3px color-mix(in srgb, currentColor 35%, transparent));
+}
+/* The symbol selector is a text button, not a 30px window-control icon. Narrow windows wrap the controls below it. */
+.tvmac [data-win-symbol-head] {
+  height: auto !important;
+  min-height: 36px;
+  padding: 3px 12px !important;
+}
+.tvmac [data-win-head] [data-win-symbol] {
+  width: auto !important;
+  height: 28px !important;
+  border-radius: 8px;
+}
+.tvmac [data-win-head] [data-win-symbol] svg {
+  width: 12px !important;
+  height: 12px !important;
+  filter: none;
 }
 .tvmac [data-win-head] [data-wb="shrink"] { color: #cc9446 !important; }
 .tvmac [data-win-head] [data-wb="max"] { color: #4f9a74 !important; }
