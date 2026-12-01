@@ -9,6 +9,32 @@ export interface KlineBar {
   volume: number;
 }
 
+/** UTC calendar boundaries for feeds whose daily bars start at 00:00 UTC. */
+export function calendarPeriodStart(timestamp: number, interval: "W" | "M"): number {
+  const d = new Date(timestamp);
+  d.setUTCHours(0, 0, 0, 0);
+  if (interval === "W") d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7);
+  else d.setUTCDate(1);
+  return d.getTime();
+}
+
+/** Build actual weeks/months from daily OHLCV; never relabel daily rows as higher timeframes. */
+export function aggregateCalendar(daily: KlineBar[], interval: "W" | "M"): KlineBar[] {
+  const out: KlineBar[] = [];
+  for (const d of daily) {
+    const timestamp = calendarPeriodStart(d.timestamp, interval);
+    const cur = out[out.length - 1];
+    if (!cur || cur.timestamp !== timestamp) out.push({ ...d, timestamp });
+    else {
+      cur.high = Math.max(cur.high, d.high);
+      cur.low = Math.min(cur.low, d.low);
+      cur.close = d.close;
+      cur.volume += d.volume;
+    }
+  }
+  return out;
+}
+
 /**
  * Yearly bars («1Г», interval "Y") for any source: the monthly bars of that source (ascending) merged by calendar year with the usual OHLCV
  * rule (open = first, close = last, high / low = max / min, volume = sum). `offMs` turns a bar time into the wall clock the exchange prints

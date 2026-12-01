@@ -1,5 +1,6 @@
 /** Public InstaForex quote/history feed. No broker account, no shared API credentials. */
 import { instaInstrument, type InstaInstrument } from "./instaforex-meta";
+import { aggregateCalendar, calendarPeriodStart } from "./kline-aggregate";
 
 export interface InstaCandle { timestamp: number; open: number; high: number; low: number; close: number; volume: number }
 export interface InstaQuote { price: number; change: number; changePercent: number; volume: number; time: string }
@@ -60,28 +61,40 @@ export async function getInstaCandles(id: string, interval: string, limit = 600,
   if (!row || !iv) return { candles: [], volume: "none" };
   limit = Math.max(1, Math.min(5000, limit));
   return memo(`c:${row.id}:${interval}:${limit}:${to ?? ""}:${from ?? ""}`, to ? 300000 : 15000, async () => {
+    // The public feed accepts W/M resolutions but silently returns daily rows.
+    // Request daily explicitly and aggregate before trimming, including SOAP fallback.
+    const calendar = interval === "W" || interval === "M" ? interval : undefined;
+    const wireInterval = calendar ? "D" : interval;
     const end = Math.floor((to ?? Date.now()) / 1000);
     // Both timestamps are epoch seconds on the wire; keep enough calendar days for exchange sessions.
-    const start = Math.floor((from ?? (end * 1000 - Math.max(limit * iv[1] * 3, 7 * 86400) * 1000)) / 1000);
+    const windowSeconds = calendar ? (limit + 2) * iv[1] : Math.max(limit * iv[1] * 3, 7 * 86400);
+    const startMs = Math.max(0, from ?? (end * 1000 - windowSeconds * 1000));
+    const start = Math.floor((calendar ? calendarPeriodStart(startMs, calendar) : startMs) / 1000);
+    const finish = (rows: InstaCandle[]) => {
+      const sorted = [...new Map(rows.filter(c => c.timestamp >= start * 1000 && c.timestamp <= end * 1000)
+        .map(c => [c.timestamp, c])).values()].sort((a, b) => a.timestamp - b.timestamp);
+      return (calendar ? aggregateCalendar(sorted, calendar) : sorted)
+        .filter(c => from === undefined || c.timestamp >= from).slice(-limit);
+    };
     for (const symbol of symbolsOf(row)) {
       try {
         const url = new URL("https://charts.ifxdb.com/datafeed/history");
-        url.search = new URLSearchParams({symbol,server:"usa2",from:String(start),to:String(end),resolution:({D:"1D",W:"1W",M:"1M"} as Record<string,string>)[interval] ?? interval}).toString();
+        url.search = new URLSearchParams({symbol,server:"usa2",from:String(start),to:String(end),resolution:wireInterval === "D" ? "1D" : wireInterval}).toString();
         const r = await fetch(url, {cache:"no-store",signal:AbortSignal.timeout(10000)});
         const d = r.ok ? await r.json() : null;
         if (d?.s === "ok" && Array.isArray(d.t)) {
-          const candles: InstaCandle[] = d.t.map((t:number,i:number)=>({timestamp:t*1000,open:+d.o[i],high:+d.h[i],low:+d.l[i],close:+d.c[i],volume:Number(d.v?.[i])||0}))
-            .filter((c:InstaCandle)=>Number.isFinite(c.timestamp) && c.timestamp>0 && c.timestamp<=end*1000 && (from===undefined||c.timestamp>=from) && [c.open,c.high,c.low,c.close].every(v=>Number.isFinite(v)&&v>0) && c.high>=Math.max(c.open,c.close,c.low) && c.low<=Math.min(c.open,c.close)).slice(-limit);
+          const candles = finish(d.t.map((t:number,i:number)=>({timestamp:t*1000,open:+d.o[i],high:+d.h[i],low:+d.l[i],close:+d.c[i],volume:Math.max(0,Number(d.v?.[i])||0)}))
+            .filter((c:InstaCandle)=>Number.isFinite(c.timestamp) && c.timestamp>0 && [c.open,c.high,c.low,c.close].every(v=>Number.isFinite(v)&&v>0) && c.high>=Math.max(c.open,c.close,c.low) && c.low<=Math.min(c.open,c.close)));
           if (candles.length) return {candles,volume:candles.some(c=>c.volume>0)?"tick" as const:"none" as const};
         }
       } catch { /* the older official chart endpoint remains a fallback */ }
       // Symbols originate in the checked provider catalogue, never user XML.
       const escaped = symbol.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
-      const body = `<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><GetCharts xmlns="http://quotesservice"><chartRequest><From>${start}</From><Symbol>${escaped}</Symbol><To>${end}</To><Type>${iv[0]}</Type></chartRequest></GetCharts></s:Body></s:Envelope>`;
+      const body = `<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><GetCharts xmlns="http://quotesservice"><chartRequest><From>${start}</From><Symbol>${escaped}</Symbol><To>${end}</To><Type>${IV[wireInterval][0]}</Type></chartRequest></GetCharts></s:Body></s:Envelope>`;
       try {
         const r = await fetch(CHARTS, { method: "POST", body, cache: "no-store", signal: AbortSignal.timeout(10000), headers: { "Content-Type": "text/xml; charset=utf-8", SOAPAction: '"http://quotesservice/IChartService/GetCharts"' } });
         if (!r.ok) continue;
-        const candles = parseInstaCandles(await r.text()).filter(c => c.timestamp <= end * 1000 && (from === undefined || c.timestamp >= from)).slice(-limit);
+        const candles = finish(parseInstaCandles(await r.text()));
         if (candles.length) return { candles, volume: candles.some(c=>c.volume>0) ? "tick" as const : "none" as const };
       } catch { /* try the other public symbol of this same instrument */ }
     }
