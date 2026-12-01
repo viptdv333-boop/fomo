@@ -86,7 +86,8 @@ export function useCalendarRange(range: DateRange, zone: string, enabled: boolea
       const [f, t] = span.split("..");
       const res = await fetch(`/api/economic-calendar?from=${f}&to=${t}&lang=${lg}&limit=5000`, { signal: ctl.signal });
       const reason = res.headers.get("X-Calendar-Reason") || (res.ok ? "ok" : "upstream-error");
-      const body: unknown = await res.json().catch(() => []);
+      const body: unknown = await res.json();
+      if (!Array.isArray(body)) throw new Error("Invalid calendar response");
       if (ctl.signal.aborted || keyRef.current !== k) return;
       const events = Array.isArray(body) ? (body as CalEvent[]) : [];
       const failed = events.length === 0 && (FAIL_REASONS.has(reason) || !res.ok);
@@ -117,6 +118,9 @@ export function useCalendarRange(range: DateRange, zone: string, enabled: boolea
       if (!memo.get(k)?.events.length) {
         memo.set(k, { events: [], reason: "upstream-error", stale: false, at: Date.now(), source: "none", moex: false, commodity: false, corp: false, russia: false, coverage: null });
         setStatus("error");
+      } else {
+        memo.set(k, { ...memo.get(k)!, reason: "upstream-error", stale: true });
+        setStatus("ok");
       }
       lastRef.current = Date.now();
       bump((n) => n + 1);

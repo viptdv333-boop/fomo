@@ -238,6 +238,15 @@ async function lookup(cache, key, st) {
   const res = await cache.match(new Request(key), { ignoreVary: true });
   if (!res) return null;
   if (header(res, "x-fomo-uid") !== (st.uid || "")) return null; // stored for somebody else / for a guest
+  // Older calendar responses contained raw gzip with no encoding header. Drop only those broken snapshots;
+  // keep valid calendar data and every other cached page/API so tab switches stay instant.
+  if (new URL(key, self.location.origin).pathname === "/api/economic-calendar") {
+    const bytes = new Uint8Array(await res.clone().arrayBuffer());
+    if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
+      await cache.delete(new Request(key));
+      return null;
+    }
+  }
   const at = Number(header(res, "x-fomo-cached-at") || 0);
   const built = header(res, "x-fomo-build");
   return { res, age: Date.now() - at, mismatch: !!(built && st.build && built !== st.build), writtenBeforeWrite: at < (st.lastWrite || 0) };

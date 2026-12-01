@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { gzipSync } from "node:zlib";
 import { localizeCalEvent } from "@/lib/calendar/glossary";
 import { filterEvents } from "@/lib/calendar/normalize";
 import { getCalendarRange } from "@/lib/calendar/source";
@@ -54,12 +53,7 @@ function limited(ip: string, now: number): number {
   return h.n > LIMIT ? Math.max(1, Math.ceil((h.reset - now) / 1000)) : 0;
 }
 
-/* nginx in front of the app may strip Accept-Encoding, so an absent header counts as "yes": every browser takes gzip */
-function acceptsGzip(h: string | null): boolean {
-  return !h || /gzip|[*]/i.test(h);
-}
-
-function reply(events: unknown[], reason: CalReason, extra: Record<string, string> = {}, status = 200, gzip = false) {
+function reply(events: unknown[], reason: CalReason, extra: Record<string, string> = {}, status = 200) {
   const ok = reason === "ok" || reason === "mock" || reason === "clamped" || reason === "partial";
   const headers: Record<string, string> = {
     "Cache-Control": ok && events.length > 0 ? "public, max-age=30, s-maxage=60, stale-while-revalidate=120" : "public, max-age=10, s-maxage=10",
@@ -67,11 +61,7 @@ function reply(events: unknown[], reason: CalReason, extra: Record<string, strin
     Vary: "Accept-Encoding",
     ...extra,
   };
-  // a month of events is ~0.5 MB of JSON and nothing in front of the app compresses it: gzip it here (-> ~60 KB)
-  if (gzip && events.length > 50) {
-    const body = gzipSync(JSON.stringify(events), { level: 6 });
-    return new NextResponse(new Uint8Array(body), { status, headers: { ...headers, "Content-Type": "application/json", "Content-Encoding": "gzip" } });
-  }
+  // The reverse proxy compresses JSON. Next strips Content-Encoding from app-route responses, so emitting gzip bytes here corrupts the response.
   return NextResponse.json(events, { status, headers });
 }
 
@@ -133,7 +123,7 @@ export async function GET(request: NextRequest) {
       ...(res.moex || res.commodity || res.russia || res.corp ? { "X-Calendar-Layers": [res.moex ? "moex" : "", res.commodity ? "commodity" : "", res.russia ? "russia" : "", res.corp ? "corp" : ""].filter(Boolean).join(",") } : {}),
       ...(res.coverage ? { "X-Calendar-Coverage": `${res.coverage.from}..${res.coverage.to}` } : {}),
       "X-Calendar-Range": `${from}..${to}`,
-    }, 200, acceptsGzip(request.headers.get("accept-encoding")));
+    });
   } catch {
     return reply([], "upstream-error");
   }
