@@ -5,7 +5,7 @@ import { parseTypedInterval, isValidInterval, timeframePlan, timeframeLabel, tfR
 import { intervalToMs } from "../src/lib/chart/format";
 import { bucketStartWall, isIntraday, liveTarget } from "../src/lib/chart/live-bar";
 import { barCountdownMs } from "../src/lib/chart/bar-clock";
-import { isDatedFortsContract } from "../src/lib/continuous-futures";
+import { isDatedFortsContract, rollHistoryDelta } from "../src/lib/continuous-futures";
 import { aggregateCandles } from "../src/lib/chart/intervals";
 
 const t = (day: string) => Date.parse(day + "T00:00:00Z");
@@ -51,6 +51,10 @@ for (const id of ["2D","2880","2W","3W","2M","3M","2Y"]) {
 }
 for (const id of ["PDH5_2015","SVH5_2015","GDM6_2006","MXZ6","SiH27","NGZ26","W4U2"]) assert(isDatedFortsContract(id),id);
 for (const id of ["PDH5_2015/../../x","PDH5_2015?x=y","PDH5_15","NG1!","SBER"]) assert(!isDatedFortsContract(id),id);
+assert.equal(rollHistoryDelta([{day:"2016-12-15",close:725,settlement:724}],[{day:"2016-12-15",close:707.95,settlement:708}],"2016-12-15"),707.95-725);
+assert.equal(rollHistoryDelta([{day:"2026-01-01",settlement:10}],[{day:"2026-01-01",settlement:12}],"2026-01-01"),2);
+assert.throws(()=>rollHistoryDelta([{day:"2026-01-01",close:10}],[{day:"2026-01-02",close:12}],"2026-01-01"));
+assert.throws(()=>rollHistoryDelta([{day:"2026-01-01",settlement:0}],[{day:"2026-01-01",settlement:12}],"2026-01-01"));
 const hours = Array.from({length:54},(_,i)=>({t:i*3600000,o:i+10,h:i+12,l:i+9,c:i+11,v:1}));
 assert.deepEqual(aggregateCandles(hours,27*3600000),[
   {t:0,o:10,h:38,l:9,c:37,v:27},

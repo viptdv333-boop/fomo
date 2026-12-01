@@ -15,6 +15,7 @@ export const MAX_AGE_MS = 30 * 24 * 3600 * 1000;
 
 /** What the chart's loader gets back from fetchBars(): the bars and the facts that came with them. */
 export interface BarsResult {
+  adjustmentBoundary?: string;
   /** Seconds: missing upstream pages must remain retryable, not mark the left edge final. */
   historyExhausted?: boolean;
   historyState?: "ready" | "loading" | "unavailable";

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { cleanCandles, mergeCandle } from "../src/lib/chart/candles";
-import { aggregateChain, buildContinuous, chainSegments, continuousDay, continuousRank, continuousSymbol, nextDay, ngContinuousRank, rollDelta, shiftBar, wallDay, type ChainBar, type ChainContract, type ChainLoader } from "../src/lib/continuous-futures";
+import { aggregateChain, buildContinuous, chainSegments, continuousDay, continuousRank, continuousSymbol, MissingRollPriceError, nextDay, ngContinuousRank, rollDelta, shiftBar, wallDay, type ChainBar, type ChainContract, type ChainLoader } from "../src/lib/continuous-futures";
 import { chainContracts } from "../src/lib/ng-symbols";
 
 const contracts: ChainContract[] = [
@@ -48,6 +48,20 @@ async function check() {
   assert.deepEqual([...nextPage, ...page], adjusted.filter((b) => b.timestamp <= to));
   const monthly = await buildContinuous(contracts, { ...request, adjusted: true, interval: "M" }, load, delta);
   assert.deepEqual(monthly.map((b) => [b.open, b.close, b.volume]), [[5.9, 6.2, 15], [6.2, 6.4, 10], [6.4, 6.5, 5]]);
+  let boundary = "";
+  const missing = async (oldId: string,newId: string,expiry: string) => {
+    if (expiry === "2026-01-28") throw new MissingRollPriceError("No common price");
+    return delta(oldId,newId,expiry);
+  };
+  const verified = await buildContinuous(contracts,{...request,adjusted:true,onAdjustmentBoundary: day=>{boundary=day;}},load,missing);
+  assert.equal(boundary,"2026-01-28");
+  assert.deepEqual(verified,adjusted.filter(b=>wallDay(b.timestamp)>boundary),"A missing old price preserves the exact verified recent adjusted series");
+  assert.deepEqual(await buildContinuous(contracts,{...request,adjusted:true,to:new Date("2026-01-28T23:59:59").getTime()},load,missing),[],"Adjusted history ends at the reported boundary, raw history stays available");
+  const cutoff = await buildContinuous(contracts,{...request,adjusted:true},load,async (_a,_b,expiry)=>{
+    if(expiry === "2026-02-25")throw new MissingRollPriceError("No common price");
+    throw new Error("Unused older history offline");
+  });
+  assert.deepEqual(cutoff,adjusted.filter(b=>wallDay(b.timestamp)>"2026-02-25"));
   const weekly = aggregateChain(raw, "W");
   assert.equal(weekly[0].volume, 15, "No duplicated bars or volume at a midweek roll");
   assert.equal(weekly[0].high, 4.4);

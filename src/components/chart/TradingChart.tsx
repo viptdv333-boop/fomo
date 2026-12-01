@@ -196,7 +196,7 @@ interface FxInfo {
   proxy?: string;
 }
 
-async function fetchCandles(source: string, ticker: string, interval: string, limit: number, to?: number, adjusted = false) {
+async function fetchCandles(source: string, ticker: string, interval: string, limit: number, to?: number, adjusted = false): Promise<BarsResult> {
   if (source === "moex" && isSecondsInterval(interval)) {
     const page = await fetchSecondsPage(ticker, interval, limit, to, undefined, adjusted);
     return { candles: page.candles, tzMin: 0, delayed: undefined, fx: undefined, err: undefined, historyExhausted: page.exhausted, historyState: page.state };
@@ -222,7 +222,7 @@ async function fetchCandles(source: string, ticker: string, interval: string, li
   // The keyed provider says why a chart is empty: the request limit is used up, the instrument is not in the plan, the provider does not answer
   // the providers of the user's own key (Twelve Data, Databento) add «the key is not accepted» and «no such symbol»
   const err: ProviderError | undefined = j.error === "limit" || j.error === "plan" || j.error === "network" || j.error === "key" || j.error === "symbol" ? j.error : undefined;
-  return { candles, tzMin: typeof j.serverTzOffsetMin === "number" ? j.serverTzOffsetMin : 0, delayed: typeof j.delayed === "boolean" ? j.delayed : undefined, fx, err, resolved: typeof j.ticker === "string" ? j.ticker : undefined };
+  return { candles, tzMin: typeof j.serverTzOffsetMin === "number" ? j.serverTzOffsetMin : 0, delayed: typeof j.delayed === "boolean" ? j.delayed : undefined, fx, err, resolved: typeof j.ticker === "string" ? j.ticker : undefined, adjustmentBoundary: typeof j.adjustmentBoundary === "string" ? j.adjustmentBoundary : undefined };
 }
 
 /** Bars of any interval: finer candles are fetched and merged on the client when the API has no such interval. */
@@ -233,7 +233,7 @@ async function fetchBars(source: string, ticker: string, interval: string, limit
   if (plan.live) return fetchCandles(source, ticker, interval, limit, to, adjusted);
   if (plan.ratio === 1) return fetchCandles(source, ticker, plan.base, limit, to, adjusted);
   const r = await fetchCandles(source, ticker, plan.base, Math.min(limit * plan.ratio, 3000), to, adjusted);
-  return { candles: aggregateCandles(r.candles, plan.ms), tzMin: r.tzMin, delayed: r.delayed, fx: r.fx, err: r.err, resolved: r.resolved };
+  return { candles: aggregateCandles(r.candles, plan.ms), tzMin: r.tzMin, delayed: r.delayed, fx: r.fx, err: r.err, resolved: r.resolved, adjustmentBoundary: r.adjustmentBoundary };
 }
 
 /**
@@ -357,6 +357,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
   const sessionUserId = (authSession?.user as { id?: string } | undefined)?.id;
   /** spot FX: provider / volume kind of the bars on the chart (drives the "no exchange volume" badge) */
   const [fxInfo, setFxInfo] = useState<FxInfo | null>(null);
+  const [adjustmentBoundary, setAdjustmentBoundary] = useState<string | null>(null);
   const [autoScale, setAutoScale] = useState(true);
   const [fullscreen, setFullscreen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -932,6 +933,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
         const page = await fetchBars(source, ticker, iv, 500, first.t - 1, adjusted);
         const { candles } = page;
         if (cancelled || gen !== genRef.current) return -1;
+        if (page.adjustmentBoundary) setAdjustmentBoundary(page.adjustmentBoundary);
         if (source === "moex" && isSecondsInterval(iv)) {
           const seconds = page as BarsResult;
           if (seconds.historyState !== "ready") setSecMsg("chart.sec.historyUnavailable");
@@ -972,6 +974,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
       shiftRef.current = { tzMs, displayShiftMs, offsetMs };
       setCandlesDelayed(delayedNow(source, delayed, candles[candles.length - 1]?.t, offsetMs, iv));
       setFxInfo(fx ?? null);
+      setAdjustmentBoundary(res.adjustmentBoundary ?? null);
       // sessions / days of the order flow indicators follow the exchange clock
       engine.flow.wallShiftMs = source === "moex" ? tzMs : 0;
       engine.flow.sourceName = source;
@@ -2564,6 +2567,11 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
           >
           <div className="group relative flex-1 min-h-0">
             <div ref={hostRef} className="absolute inset-0" />
+            {adjustmentBoundary && adjusted && !loading && (
+              <div className="absolute top-1.5 left-1/2 -translate-x-1/2 z-10 rounded bg-amber-500/15 px-2 py-1 text-[11px] text-amber-600 max-w-[85%]" data-adjustment-boundary>
+                {t("chart.bAdjBoundary", {date:adjustmentBoundary})}
+              </div>
+            )}
             {loading && (
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                 <span className="inline-block w-6 h-6 border-2 border-[var(--tv3-hair)] border-t-[var(--tv3-accent)] rounded-full animate-spin" />

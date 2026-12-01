@@ -19,6 +19,7 @@ export interface ChainContract { secid: string; first: string; expiry: string }
 export interface ChainSegment { contract: ChainContract; from: string; till: string }
 export interface ChainBar { timestamp: number; open: number; high: number; low: number; close: number; volume: number }
 export type ChainLoader = (secid: string, interval: number, from: string, till: string) => Promise<ChainBar[]>;
+export class MissingRollPriceError extends Error {}
 /** ISS distinguishes reused one-digit expiry codes with an archive year suffix. */
 export function isDatedFortsContract(secid: string): boolean {
   return /^[A-Za-z][A-Za-z0-9]{0,7}[FGHJKMNQUVXZ]\d{1,2}(?:_\d{4})?$/.test(secid);
@@ -52,7 +53,21 @@ export function rollDelta(oldBars: ChainBar[], newBars: ChainBar[], expiry: stri
     const close = newClose.get(day);
     if (day <= expiry && close !== undefined) return close - b.close;
   }
-  throw new Error("No common daily close for B-ADJ at " + expiry);
+  throw new MissingRollPriceError("No common daily close for B-ADJ at " + expiry);
+}
+
+export interface RollHistoryPrice { day: string; close?: number; settlement?: number }
+/** Official daily history can retain closing/settlement prices when its candle archive has holes. */
+export function rollHistoryDelta(oldRows: RollHistoryPrice[], newRows: RollHistoryPrice[], expiry: string): number {
+  for (const field of ["close", "settlement"] as const) {
+    const valid = (r: RollHistoryPrice) => r.day <= expiry && Number.isFinite(r[field]) && r[field] !== 0;
+    const other = new Map(newRows.filter(valid).map(r => [r.day, r[field]!]));
+    for (const r of oldRows.filter(valid).sort((a,b) => b.day.localeCompare(a.day))) {
+      const price = other.get(r.day);
+      if (price !== undefined) return price - r[field]!;
+    }
+  }
+  throw new MissingRollPriceError("No common official price for B-ADJ at " + expiry);
 }
 
 export function shiftBar(b: ChainBar, delta: number): ChainBar {
@@ -103,7 +118,7 @@ export function chainRolls(contracts: ChainContract[], rank: 1 | 2, today: strin
   return out;
 }
 
-export interface ChainRequest { ticker: string; interval: string; limit: number; to?: number; adjusted: boolean; today: string }
+export interface ChainRequest { ticker: string; interval: string; limit: number; to?: number; adjusted: boolean; today: string; onAdjustmentBoundary?: (expiry: string) => void }
 export async function buildContinuous(
   contracts: ChainContract[], request: ChainRequest, load: ChainLoader,
   delta: (oldId: string, newId: string, expiry: string) => Promise<number>,
@@ -151,17 +166,33 @@ export async function buildContinuous(
     if (aggregateChain(gathered, request.interval).length > request.limit) break;
   }
   if (!selected.size) return [];
-  const earliest = Math.min(...selected.keys());
+  let earliest = Math.min(...selected.keys());
+  let adjustmentBoundary: string | undefined;
   const rollChanges = new Map<number, number>();
   if (request.adjusted) {
-    const queue = segments.map((_, i) => i).filter((i) => i >= earliest && i < segments.length - 1);
+    const queue = segments.map((_, i) => i).filter((i) => i >= earliest && i < segments.length - 1).reverse();
+    let missing = -1;
+    const errors = new Map<number, unknown>();
     await Promise.all(Array.from({ length: 4 }, async () => {
       for (;;) {
         const i = queue.shift();
         if (i === undefined) break;
-        rollChanges.set(i, await delta(segments[i].contract.secid, segments[i + 1].contract.secid, segments[i].till));
+        if (i < missing) continue;
+        try { rollChanges.set(i, await delta(segments[i].contract.secid, segments[i + 1].contract.secid, segments[i].till)); }
+        catch (e) {
+          if (e instanceof MissingRollPriceError) missing = Math.max(missing, i);
+          else errors.set(i,e);
+        }
       }
     }));
+    if (missing >= earliest) {
+      // Preserve the verified recent adjusted series. Older RAW history remains available;
+      // do not invent a roll gap or empty the entire graph for one absent common price.
+      request.onAdjustmentBoundary?.(segments[missing].till);
+      adjustmentBoundary = segments[missing].till;
+      earliest = missing + 1;
+    }
+    for (const [i,error] of errors) if (i >= earliest) throw error;
   }
   let offset = 0;
   const result: ChainBar[] = [];
@@ -173,5 +204,6 @@ export async function buildContinuous(
     result.unshift(...(selected.get(i) ?? []).map((b) => shiftBar(b, offset)));
   }
   const unique = [...new Map(result.map((b) => [b.timestamp, b])).values()].sort((a, b) => a.timestamp - b.timestamp);
-  return aggregateChain(unique, request.interval).slice(-request.limit);
+  return aggregateChain(unique, request.interval)
+    .filter(b => !adjustmentBoundary || wallDay(b.timestamp) > adjustmentBoundary).slice(-request.limit);
 }

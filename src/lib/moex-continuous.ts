@@ -1,7 +1,7 @@
 import { ruCaFetch } from "./algopack-tls";
 import { getIssJson, type Feed } from "./algopack-feed";
 import { mskDate } from "./moex-contracts";
-import { buildContinuous, continuousSymbol, isDatedFortsContract, nextDay, rollDelta, type ChainBar, type ChainContract, type ChainRequest } from "./continuous-futures";
+import { buildContinuous, continuousSymbol, isDatedFortsContract, MissingRollPriceError, nextDay, rollDelta, rollHistoryDelta, type RollHistoryPrice, type ChainBar, type ChainContract, type ChainRequest } from "./continuous-futures";
 
 const ISS = "https://iss.moex.com/iss";
 type Block = { columns: string[]; data: unknown[][] };
@@ -122,6 +122,23 @@ async function fetchNgBars(secid: string, interval: number, from: string, till: 
 // Tiny immutable roll differences only, not entire minute histories. Public daily closes are sufficient.
 const deltas = new Map<string, { at: number; value: number }>();
 const deltaPending = new Map<string, Promise<number>>();
+async function loadRollHistory(secid: string, from: string, till: string): Promise<RollHistoryPrice[]> {
+  if (!isDatedFortsContract(secid)) throw new Error("Invalid dated FORTS contract: " + secid);
+  const out: RollHistoryPrice[] = [];
+  let start = 0;
+  for (let page = 0; page < 40; page++) {
+    const j = await publicJson(`${ISS}/history/engines/futures/markets/forts/securities/${secid}.json?from=${from}&till=${till}&start=${start}&iss.meta=off&iss.only=history&history.columns=TRADEDATE,CLOSE,SETTLEPRICE`);
+    const rows = records(j.history);
+    if (!rows.length) return out;
+    for (const row of rows) {
+      const day = String(row.tradedate);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) continue;
+      out.push({ day, ...(row.close == null ? {} : {close:Number(row.close)}), ...(row.settleprice == null ? {} : {settlement:Number(row.settleprice)}) });
+    }
+    start += rows.length;
+  }
+  throw new Error("Roll history pagination limit reached");
+}
 export async function getDelta(oldId: string, newId: string, expiry: string): Promise<number> {
   const key = `${oldId}|${newId}|${expiry}`;
   const hit = deltas.get(key);
@@ -129,8 +146,30 @@ export async function getDelta(oldId: string, newId: string, expiry: string): Pr
   const pending = deltaPending.get(key);
   if (pending) return pending;
   const task = (async () => {
-    const [a, b] = await Promise.all([loadNgBars(oldId, 24, nextDay(expiry, -31), expiry), loadNgBars(newId, 24, nextDay(expiry, -31), expiry)]);
-    const value = rollDelta(a, b, expiry);
+    let from = nextDay(expiry, -31);
+    const calculate = async (start: string) => {
+      try {
+        const [a,b] = await Promise.all([loadNgBars(oldId,24,start,expiry),loadNgBars(newId,24,start,expiry)]);
+        return rollDelta(a,b,expiry);
+      } catch {
+        const [a,b] = await Promise.all([loadRollHistory(oldId,start,expiry),loadRollHistory(newId,start,expiry)]);
+        return rollHistoryDelta(a,b,expiry);
+      }
+    };
+    let value: number;
+    try { value = await calculate(from); }
+    catch (error) {
+      if (!(error instanceof MissingRollPriceError)) throw error;
+      // Illiquid historical contracts may have no common print in the last month.
+      // Use their actual overlapping listing dates, never a guessed/future price.
+      const contracts = [...catalogues.values()].flatMap(c => c.contracts);
+      const oldFirst = contracts.find(c => c.secid === oldId)?.first;
+      const newFirst = contracts.find(c => c.secid === newId)?.first;
+      const overlap = oldFirst && newFirst ? (oldFirst > newFirst ? oldFirst : newFirst) : nextDay(expiry, -730);
+      if (overlap >= from) throw new MissingRollPriceError("No common daily close for B-ADJ at " + expiry);
+      from = overlap;
+      value = await calculate(from);
+    }
     if (deltas.size > 512) deltas.clear();
     deltas.set(key, { at: Date.now(), value });
     return value;

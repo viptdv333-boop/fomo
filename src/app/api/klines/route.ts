@@ -589,6 +589,7 @@ async function handle(request: NextRequest) {
   }
 
   let candles: any[] = [];
+  let adjustmentBoundary: string | undefined;
   let resolvedTicker = ticker;
   let sec: MoexSecurity | undefined;
   let tail: TailResult | undefined;
@@ -614,7 +615,7 @@ async function handle(request: NextRequest) {
   if (source === "moex") {
     if (ngContinuousRank(ticker)) {
       try {
-        candles = await getNgContinuous({ ticker, interval: srcInterval, limit: srcLimit, to: toMs, adjusted: searchParams.get("backadjust") === "1" }, feed);
+        candles = await getNgContinuous({ ticker, interval: srcInterval, limit: srcLimit, to: toMs, adjusted: searchParams.get("backadjust") === "1", onAdjustmentBoundary: expiry => { adjustmentBoundary = expiry; } }, feed);
         tail = { rows: candles, tail: feed.apHits > 0 && feed.apMiss === 0 ? "algopack" : "iss", reason: "continuous-expiry" };
       } catch (e) {
         console.error("[NG continuous]", e instanceof Error ? e.message : "unavailable");
@@ -692,6 +693,8 @@ async function handle(request: NextRequest) {
       .slice(-Math.max(limit, 1));
   }
 
+  if (adjustmentBoundary) candles = candles.filter(c => wallDay(c.timestamp) > adjustmentBoundary!);
+
   // Return object with metadata + candles
   // No cache for realtime (limit<=5), short cache for full loads
   const headers: Record<string, string> = userFeed
@@ -738,6 +741,7 @@ async function handle(request: NextRequest) {
       ...(sec ? { group: sec.group, board: sec.board, unit: sec.unit, auto: sec.auto } : {}),
       // where the live edge of a MOEX chart came from: "algopack" (online gateway), "tinkoff" (T-Invest) or "iss" (delayed ISS only)
       ...(tail ? { tail: tail.tail, tailReason: tail.reason } : {}),
+      ...(adjustmentBoundary ? { adjustmentBoundary } : {}),
       // the newest bars are the 15-minute delayed ISS ones (nothing real-time was added): the chart shows a small "delayed" badge
       ...(tail ? { delayed: tail.tail === "iss" && !/no-new-data/.test(tail.reason) } : {}),
       // spot FX: who served the bars, whether the volume is a tick count ("tick") or absent ("none"), and a proxy instrument (metals)
