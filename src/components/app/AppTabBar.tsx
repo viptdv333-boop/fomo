@@ -8,7 +8,7 @@ import { useT } from "@/lib/i18n/client";
 import { useTheme } from "@/lib/theme";
 import { nativeBridge } from "@/lib/native-app";
 import { useAppMacSkin } from "@/lib/chart/mac-skin";
-import { APP_TABS, activeAppTab, appTabHref, badgeLabel, dockDragScroll, dockKeyAction, dockKeyTarget, dockWheelDelta, isDockDrag, isTabSwipe, raisesKeyboard, swipeAxis, swipeTargetTab, type AppTabId } from "@/lib/app-ui";
+import { APP_NAV_TABS, activeAppTab, appTabHref, badgeLabel, dockDragScroll, dockKeyAction, dockKeyTarget, dockWheelDelta, isDockDrag, isTabSwipe, raisesKeyboard, swipeAxis, swipeTargetTab, type AppTabId } from "@/lib/app-ui";
 import { hiddenTabUnread, tabBadgeLabel } from "@/lib/app-badges";
 import AppIcon, { type AppIconName } from "./AppIcon";
 import { useAppDesktop, useAppTopToolbar, useAppUi } from "./useAppUi";
@@ -295,7 +295,7 @@ function TabBar() {
   const pathActive = activeAppTab(pathname);
   // the terminal site's calendar is a segment of the terminal screen: while it is shown the «Календарь» tab is the lit one (not «Список»)
   const termCal = useTermCal();
-  const calTab = APP_TABS.some((x) => x.id === "calendar" && x.href.startsWith("/terminal"));
+  const calTab = APP_NAV_TABS.some((x) => x.id === "calendar" && x.href.startsWith("/terminal"));
   const active: AppTabId | null = calTab && pathActive === "terminal" && termCal ? "calendar" : pathActive;
   const desktop = useAppDesktop();
   const counts = useTabBadges(active); // red badges: Доска / Терминал / Болталка / Календарь / Каналы (src/lib/app-badges.ts)
@@ -349,7 +349,7 @@ function TabBar() {
   // the phone look: the terminal tab is the watchlist («Список»), a tap on it from the full-screen chart goes back to the list
   const wideTb = useAppTopToolbar();
   const macOn = useAppMacSkin(!wideTb).on;
-  const renderTab = (tab: (typeof APP_TABS)[number]) => {
+  const renderTab = (tab: (typeof APP_NAV_TABS)[number]) => {
     const on = tab.id === active;
     // «Список» only on the terminal site (the dock there is the terminal's own); on fomo.spot the tab stays «Терминал»
     const asList = tab.id === "terminal" && macOn && calTab;
@@ -409,8 +409,8 @@ function TabBar() {
     <div className="app-dock-bg" aria-hidden="true" />
     <div className="app-dock-shell">
     <div className="app-dock-main">
-    <nav ref={bar} className="app-tabbar" data-tabs={APP_TABS.length + 2} style={{ "--app-tab-w": APP_TABS.length + 2 > 5 ? "18.18%" : `${100 / (APP_TABS.length + 2)}%` } as React.CSSProperties} aria-label={t("appui.nav")} data-app-tabbar>
-      {(desktop ? APP_TABS.filter((tab) => tab.id !== "me") : APP_TABS).map(renderTab)}
+    <nav ref={bar} className="app-tabbar" data-tabs={APP_NAV_TABS.length + 2} style={{ "--app-tab-w": APP_NAV_TABS.length + 2 > 5 ? "18.18%" : `${100 / (APP_NAV_TABS.length + 2)}%` } as React.CSSProperties} aria-label={t("appui.nav")} data-app-tabbar>
+      {(desktop ? APP_NAV_TABS.filter((tab) => tab.id !== "me") : APP_NAV_TABS).map(renderTab)}
       {!desktop && <>
       <button
         type="button"
@@ -482,7 +482,7 @@ function TabBar() {
         <span className="app-tab-ico"><AppIcon name="bell" size={24} /></span>
         <span className="app-tab-label">{t("common.notif.title")}</span>
       </Link>}
-      {APP_TABS.filter((tab) => tab.id === "me").map(renderTab)}
+      {APP_NAV_TABS.filter((tab) => tab.id === "me").map(renderTab)}
     </div>}
     </div>
     {languageOpen && <LanguageSheet onClose={() => setLanguageOpen(false)} to={pathActive === "me" && !session ? "/feed" : undefined} />}

@@ -7,7 +7,7 @@ import type { AppChip } from "@/components/chart/app-bridge";
 import InstIcon from "@/components/chart/InstIcon";
 import MacSvg from "@/components/chart/MacSvg";
 import { instName, type TerminalInstrument } from "@/lib/terminal-data";
-import { APP_TABS, appTabHref } from "@/lib/app-ui";
+import { APP_NAV_TABS, appTabHref } from "@/lib/app-ui";
 import { MAC_CHIP_COLORS, macTitle, MAC_QUICK, MAC_TABS, macTone, sparkPath, type MacGlyphDef, type MacTabId } from "@/lib/app-mac";
 import { hostNavigate } from "./tabhost/store";
 import { useTheme } from "@/lib/theme";
@@ -105,7 +105,7 @@ export function MacQuick({ windows, onCompare, onIndicators, onWindow, onSetting
 
 export function MacTabBar({ active, locale, onPick }: { active: MacTabId; locale: "ru" | "en" | "cn"; onPick: (id: MacTabId) => void }) {
   const { t } = useT();
-  const me = APP_TABS.find((x) => x.id === "me");
+  const me = APP_NAV_TABS.find((x) => x.id === "me");
   return (
     <nav className="app-mac-bar" aria-label={t("mac.m.nav")} data-app-mac-bar>
       {MAC_TABS.map((tab) => {
@@ -186,7 +186,7 @@ export function MacMenu({ inList, onFav, onSettings, locale }: { inList: boolean
           {row("set", t("mac.lbl.settings"), onSettings)}
           {row("theme", theme === "light" ? t("common.theme.dark") : t("common.theme.light"), toggleTheme)}
           <div className="app-mac-sep" />
-          {APP_TABS.filter((x) => x.id !== "terminal" && x.id !== "settings" && x.id !== "me").map((tab) => {
+          {APP_NAV_TABS.filter((x) => x.id !== "terminal" && x.id !== "settings" && x.id !== "me").map((tab) => {
             const href = appTabHref(locale, tab);
             return (
               <Link

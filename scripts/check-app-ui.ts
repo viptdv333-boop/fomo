@@ -2,6 +2,8 @@
    Run: npx tsx scripts/check-app-ui.ts   (exit code 1 on a failed assertion) */
 import {
   APP_TABS,
+  APP_NAV_TABS,
+  MAIN_NAV_TABS,
   TERMINAL_APP_TABS,
   activeAppTab,
   agoLabel,
@@ -136,7 +138,9 @@ function eq(name: string, got: unknown, want: unknown) {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : `\n     got  ${JSON.stringify(got)}\n     want ${JSON.stringify(want)}`}`);
 }
 
-// --- tabs: exactly five, in the owner's order
+// --- registered screens and the visible navigation order
+eq("visible primary sections in the requested order", MAIN_NAV_TABS.map(t=>t.id), ["feed","chat","terminal","calendar","calculator","authors","settings"]);
+eq("profile remains a utility, channels stay reachable but outside the dock", APP_NAV_TABS.map(t=>t.id), ["feed","chat","terminal","calendar","calculator","authors","settings","me"]);
 eq("nine tabs in order (the dock carousel): the calculator right after the terminal, settings before the profile, the profile last", APP_TABS.map((t) => t.id), ["feed", "terminal", "calculator", "chat", "calendar", "channels", "authors", "settings", "me"]);
 eq("tab hrefs", APP_TABS.map((t) => t.href), ["/feed", "/terminal", "/calculator", "/chat", "/calendar", "/channels", "/authors", "/settings", "/profile"]);
 eq("tab labels reuse existing keys", APP_TABS.map((t) => t.labelKey), ["nav.feed", "nav.terminal", "nav.calculator", "nav.chat", "nav.calendar", "nav.channels", "nav.authors", "appui.tab.settings", "profile.profile"]);
@@ -277,13 +281,13 @@ eq("Ctrl+0 is not ours (zoom reset)", dockKeyAction({ key: "0", ctrlKey: true })
 eq("Alt+Left / Alt+Right stay Back / Forward", [dockKeyAction({ key: "ArrowLeft", altKey: true }), dockKeyAction({ key: "ArrowRight", altKey: true })], [null, null]);
 eq("plain arrows, Shift / Alt combinations and other keys are ignored", [dockKeyAction({ key: "ArrowRight" }), dockKeyAction({ key: "ArrowRight", ctrlKey: true, shiftKey: true }), dockKeyAction({ key: "ArrowRight", ctrlKey: true, altKey: true }), dockKeyAction({ key: "r", ctrlKey: true }), dockKeyAction({ key: "3" })], [null, null, null, null, null]);
 const STEP = (dir: -1 | 1) => ({ kind: "step", dir }) as const;
-eq("dock key: step from a tab", [dockKeyTarget(STEP(1), "/feed")?.id, dockKeyTarget(STEP(-1), "/terminal")?.id, dockKeyTarget(STEP(1), "/en/calendar")?.id], ["terminal", "feed", "channels"]);
-eq("dock key: a pushed screen belongs to its tab", [dockKeyTarget(STEP(1), "/chat/room1")?.id, dockKeyTarget(STEP(-1), "/profile")?.id], ["calendar", "settings"]);
-eq("dock key: the settings tab is part of the steps (Ctrl+7)", [dockKeyTarget(STEP(1), "/authors")?.id, dockKeyTarget({ kind: "jump", index: 7 }, "/feed")?.id], ["settings", "settings"]);
-eq("dock key: the calculator sits between the terminal and the chat (steps, Ctrl+3)", [dockKeyTarget(STEP(1), "/terminal")?.id, dockKeyTarget(STEP(-1), "/chat")?.id, dockKeyTarget(STEP(1), "/en/calculator")?.id, dockKeyTarget({ kind: "jump", index: 2 }, "/feed")?.id, dockKeyTarget({ kind: "jump", index: 2 }, "/calculator")], ["calculator", "calculator", "chat", "calculator", null]);
+eq("dock key: step from a tab", [dockKeyTarget(STEP(1), "/feed")?.id, dockKeyTarget(STEP(-1), "/terminal")?.id, dockKeyTarget(STEP(1), "/en/calendar")?.id], ["chat", "chat", "calculator"]);
+eq("dock key: a pushed screen belongs to its tab", [dockKeyTarget(STEP(1), "/chat/room1")?.id, dockKeyTarget(STEP(-1), "/profile")?.id], ["terminal", "settings"]);
+eq("dock key: the settings tab is part of the steps (Ctrl+7)", [dockKeyTarget(STEP(1), "/authors")?.id, dockKeyTarget({ kind: "jump", index: 6 }, "/feed")?.id], ["settings", "settings"]);
+eq("dock key: calculator follows calendar; Ctrl+5 opens calculator", [dockKeyTarget(STEP(1), "/terminal")?.id, dockKeyTarget(STEP(-1), "/chat")?.id, dockKeyTarget(STEP(1), "/en/calculator")?.id, dockKeyTarget({ kind: "jump", index: 4 }, "/feed")?.id, dockKeyTarget({ kind: "jump", index: 4 }, "/calculator")], ["calendar", "feed", "authors", "calculator", null]);
 eq("dock key: no wrap at the ends", [dockKeyTarget(STEP(-1), "/feed"), dockKeyTarget(STEP(1), "/profile")], [null, null]);
 eq("dock key: a page of no tab has no neighbours", dockKeyTarget(STEP(1), "/help"), null);
-eq("dock key: jump to a tab, not to the open one", [dockKeyTarget({ kind: "jump", index: 5 }, "/feed")?.id, dockKeyTarget({ kind: "jump", index: 0 }, "/feed")], ["channels", null]);
+eq("dock key: jump to a tab, not to the open one", [dockKeyTarget({ kind: "jump", index: 5 }, "/feed")?.id, dockKeyTarget({ kind: "jump", index: 0 }, "/feed")], ["authors", null]);
 eq("dock key: jump past the dock does nothing", dockKeyTarget({ kind: "jump", index: 9 }, "/feed"), null);
 eq("dock key on the terminal site (5 tabs): steps and jumps", [dockKeyTarget(STEP(1), "/terminal", TERMINAL_APP_TABS)?.id, dockKeyTarget({ kind: "jump", index: 2 }, "/terminal", TERMINAL_APP_TABS)?.id, dockKeyTarget({ kind: "jump", index: 3 }, "/terminal", TERMINAL_APP_TABS)?.id, dockKeyTarget({ kind: "jump", index: 4 }, "/terminal", TERMINAL_APP_TABS)?.id], ["calculator", "calendar", "settings", "me"]);
 eq("wheel: vertical turns sideways", [dockWheelDelta(0, 100), dockWheelDelta(0, -53), dockWheelDelta(5, 100)], [100, -53, 100]);
@@ -689,14 +693,14 @@ console.log("\nall ok");
 eq("swipe: a clear sideways move counts", [isTabSwipe(-120, 10), isTabSwipe(60, -20), isTabSwipe(-56, 0)], [true, true, true]);
 eq("swipe: short / diagonal moves do not", [isTabSwipe(-40, 5), isTabSwipe(-100, 90), isTabSwipe(55, 0)], [false, false, false]);
 eq("swipe axis: sideways / vertical / undecided", [swipeAxis(14, 3), swipeAxis(4, -18), swipeAxis(5, 4), swipeAxis(-30, 28)], ["h", "v", null, "v"]);
-eq("swipe: left goes to the next tab, right to the previous", [swipeTargetTab("/feed", "", 1)?.id, swipeTargetTab("/terminal", "", -1)?.id, swipeTargetTab("/terminal", "", 1)?.id], ["terminal", "feed", "calculator"]);
+eq("swipe: left goes to the next tab, right to the previous", [swipeTargetTab("/feed", "", 1)?.id, swipeTargetTab("/terminal", "", -1)?.id, swipeTargetTab("/terminal", "", 1)?.id], ["chat", "chat", "calendar"]);
 eq("swipe: no wrap at the ends", [swipeTargetTab("/feed", "", -1), swipeTargetTab("/profile", "", 1)], [null, null]);
-eq("swipe: the calculator sits between the terminal and the chat", [swipeTargetTab("/terminal", "", 1)?.id, swipeTargetTab("/chat", "", -1)?.id, swipeTargetTab("/calculator", "", -1)?.id, swipeTargetTab("/en/calculator", "", 1)?.id], ["calculator", "calculator", "terminal", "chat"]);
+eq("swipe: calculator follows calendar and precedes authors", [swipeTargetTab("/terminal", "", 1)?.id, swipeTargetTab("/chat", "", -1)?.id, swipeTargetTab("/calculator", "", -1)?.id, swipeTargetTab("/en/calculator", "", 1)?.id], ["calendar", "feed", "calendar", "authors"]);
 eq("swipe: the calculator with a query (?from=terminal) is a pushed screen: no swipe", [swipeTargetTab("/calculator", "?from=terminal", 1), swipeTargetTab("/calculator", "?from=terminal", -1)], [null, null]);
 eq("swipe on the terminal site: terminal <-> calculator, the settings tab is skipped, then the profile", [swipeTargetTab("/terminal", "", 1, TERMINAL_APP_TABS)?.id, swipeTargetTab("/calculator", "", 1, TERMINAL_APP_TABS)?.id, swipeTargetTab("/profile", "", -1, TERMINAL_APP_TABS)?.id, swipeTargetTab("/terminal", "", -1, TERMINAL_APP_TABS)], ["calculator", "me", "calculator", null]);
 eq("swipe: the settings tab is skipped", swipeTargetTab("/authors", "", 1)?.id, "me");
 eq("swipe: not from a pushed screen, a query screen or a deep page", [swipeTargetTab("/chat/room1", "", 1), swipeTargetTab("/profile", "?tab=finance", -1), swipeTargetTab("/ideas/123", "", 1)], [null, null, null]);
-eq("swipe: locale prefix is ignored", swipeTargetTab("/en/feed", "", 1)?.id, "terminal");
+eq("swipe: locale prefix is ignored", swipeTargetTab("/en/feed", "", 1)?.id, "chat");
 // --- the web terminal toolbar in the app UI: a wide window with a mouse only
 eq("app toolbar: wide window + mouse in the app UI", appTopToolbar({ appUi: true, width: 1500, finePointer: true }), true);
 eq("app toolbar: 900 is wide enough, 899 is not", [appTopToolbar({ appUi: true, width: 900, finePointer: true }), appTopToolbar({ appUi: true, width: 899, finePointer: true })], [true, false]);

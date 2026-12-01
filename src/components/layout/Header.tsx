@@ -1,5 +1,7 @@
 "use client";
 
+import { MAIN_NAV_TABS } from "@/lib/app-ui";
+
 import FomoLogo from "@/components/brand/FomoLogo";
 
 import { useState, useRef, useEffect } from "react";
@@ -75,18 +77,7 @@ export default function Header({ initialHiddenPages = [] }: { initialHiddenPages
 
         {/* Desktop nav — centered */}
         <nav className="hidden md:flex items-center gap-6 flex-1 justify-center">
-          {[
-            { href: "/feed", label: t("nav.feed") },
-            { href: "/channels", label: t("nav.channels") },
-            { href: "/authors", label: t("nav.authors") },
-            { href: "/chat", label: t("nav.chat") },
-            { href: "/terminal", label: t("nav.terminal") },
-            { href: "/calendar", label: t("nav.calendar") },
-            { href: "/calculator", label: t("nav.calculator") },
-            { href: "/help", label: t("nav.help") },
-            { href: "/settings", label: t("appui.tab.settings") },
-            // { href: "/messages", label: "Сообщения" },
-          ].filter((link) => !hiddenPages.includes(link.href.slice(1))).map((link) => (
+          {MAIN_NAV_TABS.map(tab => ({ href: tab.href, label: t(tab.labelKey) })).filter((link) => !hiddenPages.includes(link.href.slice(1))).map((link) => (
             <Link
               key={link.href}
               href={link.href}
@@ -243,17 +234,7 @@ export default function Header({ initialHiddenPages = [] }: { initialHiddenPages
               </div>
             </div>
           )}
-          {[
-            { href: "/feed", label: t("nav.feed") },
-            { href: "/channels", label: t("nav.channels") },
-            { href: "/authors", label: t("nav.authors") },
-            { href: "/chat", label: t("nav.chat") },
-            { href: "/terminal", label: t("nav.terminal") },
-            { href: "/calendar", label: t("nav.calendar") },
-            { href: "/calculator", label: t("nav.calculator") },
-            { href: "/help", label: t("nav.help") },
-            // { href: "/messages", label: "Сообщения" },
-          ].filter((link) => !hiddenPages.includes(link.href.slice(1))).map((link) => (
+          {MAIN_NAV_TABS.map(tab => ({ href: tab.href, label: t(tab.labelKey) })).filter((link) => !hiddenPages.includes(link.href.slice(1))).map((link) => (
             <Link
               key={link.href}
               href={link.href}

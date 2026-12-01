@@ -40,6 +40,15 @@ export const TERMINAL_APP_TABS: readonly AppTabDef[] = MAIN_APP_TABS.filter((tab
 /** The tabs of THIS site: the nine of the board site, or the four of the terminal site (SITE_MODE=terminal). */
 export const APP_TABS: readonly AppTabDef[] = isTerminalSite() ? TERMINAL_APP_TABS : MAIN_APP_TABS;
 
+/** Visible section order shared by the website and app. Channels remain registered
+ * for routing and cached screens; the profile belongs to the separate utility group. */
+const NAV_ORDER: readonly AppTabId[] = ["feed", "chat", "terminal", "calendar", "calculator", "authors", "settings"];
+export const MAIN_NAV_TABS: readonly AppTabDef[] = NAV_ORDER.map(id => MAIN_APP_TABS.find(tab => tab.id === id)!);
+export const APP_NAV_TABS: readonly AppTabDef[] = [...NAV_ORDER, "me"].flatMap(id => {
+  const tab = APP_TABS.find(tab => tab.id === id);
+  return tab ? [tab] : [];
+});
+
 function underPrefix(path: string, prefix: string): boolean {
   return path === prefix || path.startsWith(prefix + "/");
 }
@@ -101,7 +110,7 @@ export function swipeAxis(dx: number, dy: number): "h" | "v" | null {
  * The tab a sideways swipe leads to: dir -1 = swipe right (previous tab), +1 = swipe left (next tab). Only from the root screen of a tab
  * (no query, not a pushed screen) and never around the ends; the «Настройки» tab (a native screen / a pushed profile screen) is not a swipe target.
  */
-export function swipeTargetTab(pathname: string, search: string, dir: -1 | 1, tabs: readonly AppTabDef[] = APP_TABS): AppTabDef | null {
+export function swipeTargetTab(pathname: string, search: string, dir: -1 | 1, tabs: readonly AppTabDef[] = APP_NAV_TABS): AppTabDef | null {
   if (search && search !== "?") return null;
   const clean = stripLocale((pathname || "/").split(/[?#]/)[0]).path.replace(/\/+$/, "") || "/";
   const order = tabs.filter((t) => t.id !== "settings" && t.match.length > 0); // (a tab without paths of its own, the terminal site's «Календарь», is no swipe target either)
@@ -188,7 +197,7 @@ export function dockKeyAction(e: DockKeyEvent): DockKeyAction | null {
  * The dock section a key action leads to from the current page (null: nothing to do). A step goes from the tab the page belongs to and stops at the ends;
  * a page that belongs to no tab (help, a form) has no neighbours. A jump to the tab that is already open is null too.
  */
-export function dockKeyTarget(action: DockKeyAction, pathname: string, tabs: readonly AppTabDef[] = APP_TABS): AppTabDef | null {
+export function dockKeyTarget(action: DockKeyAction, pathname: string, tabs: readonly AppTabDef[] = APP_NAV_TABS): AppTabDef | null {
   const cur = activeAppTab(pathname);
   const i = tabs.findIndex((t) => t.id === cur);
   if (action.kind === "jump") {
