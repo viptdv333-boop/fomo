@@ -14,6 +14,7 @@ import IndicatorEditor from "./IndicatorEditor";
 import { PopupPortal } from "./ModalPortal";
 import IndicatorSettingsDialog from "./IndicatorSettingsDialog";
 import { IND_ICONS } from "./icons";
+import { useDesktopIndicatorPanel } from "./useFloatingIndicatorPanel";
 
 /* TradingView-like indicator legend: a React overlay at the top-left of the chart (under the symbol status line)
    and at the top of every indicator pane. Values follow the crosshair; row actions appear on hover (or on tap). */
@@ -48,6 +49,7 @@ function clampLegendOffset(offset: LegendOffset, host: HTMLElement, pill: HTMLEl
 
 export default function IndicatorLegend({ controller, getEngine, hostRef, mainTop = 6, winId, ready = true, trailing, onAlert }: Props) {
   const { t } = useT();
+  const desktopFloating = useDesktopIndicatorPanel() && !winId;
   const [, tick] = useReducer((n: number) => n + 1, 0);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [collapsed, setCollapsed] = useState(true);
@@ -462,7 +464,8 @@ export default function IndicatorLegend({ controller, getEngine, hostRef, mainTo
   const subTops = Object.values(tops);
   const subTop = subTops.length > 0 ? Math.min(...subTops) : undefined;
   const others = Array.from(groups.entries()).filter(([pid]) => pid !== "main");
-  const showPill = !winId && mainUids.length > 0;
+  const pillUids = desktopFloating ? list.map(item => item.uid) : mainUids;
+  const showPill = !winId && pillUids.length > 0;
 
   useEffect(() => {
     const host = hostRef.current;
@@ -482,7 +485,7 @@ export default function IndicatorLegend({ controller, getEngine, hostRef, mainTo
 
   return (
     <>
-      <div ref={rootRef} className="pointer-events-none absolute inset-0 z-20 select-none overflow-hidden text-[var(--tv3-text2)] md:hidden">
+      <div ref={rootRef} className={`pointer-events-none absolute inset-0 z-20 select-none overflow-hidden text-[var(--tv3-text2)] ${desktopFloating ? "" : "md:hidden"}`}>
         {showPill && (
           <div data-lg-main className="absolute left-1 flex max-w-[calc(100%-80px)] flex-col items-start gap-[3px]" style={{ top: mainTop, bottom: 44, transform: off.x || off.y ? `translate(${off.x}px, ${off.y}px)` : undefined }}>
             {/* design v3: a collapsible "Indicators ( N )" pill, the list opens under it */}
@@ -531,18 +534,18 @@ export default function IndicatorLegend({ controller, getEngine, hostRef, mainTo
                 style={{ maxHeight: subTop !== undefined ? Math.max(120, subTop - mainTop - 44) : undefined, scrollbarWidth: "thin" }}
                 onScroll={() => menuUid && setMenuUid(null)}
               >
-                {mainUids.map((u) => renderRow(u, false, true))}
+                {pillUids.map((u) => renderRow(u, false, true))}
               </div>
             )}
           </div>
         )}
         {/* no indicators on the price chart: the chips stand alone in the same corner */}
-        {!winId && mainUids.length === 0 && trailing && (
+        {!winId && !showPill && trailing && (
           <div className="pointer-events-auto absolute left-1 flex max-w-[calc(100%-80px)] flex-wrap items-center gap-1" style={{ top: mainTop }}>
             {trailing}
           </div>
         )}
-        {(winId || !collapsed) && others.map(([pid, uids]) =>
+        {!desktopFloating && (winId || !collapsed) && others.map(([pid, uids]) =>
           tops[pid] === undefined ? null : (
             <div key={pid} className="absolute left-2.5 flex max-w-[calc(100%-80px)] flex-col items-start gap-[1px]" style={{ top: tops[pid] + (pid.endsWith(":p") ? mainTop : 5) }}>
               {uids.map((u) => renderRow(u, true))}
@@ -551,7 +554,7 @@ export default function IndicatorLegend({ controller, getEngine, hostRef, mainTo
         )}
         {menuUid && fixedPos && <PopupPortal>{renderMenu(menuUid, "pointer-events-auto fixed z-[60] overflow-y-auto overscroll-contain", { left: fixedPos.left, top: fixedPos.top, bottom: fixedPos.bottom, maxHeight: Math.max(160, fixedPos.maxH) })}</PopupPortal>}
       </div>
-      {!winId && trailing && <div className="pointer-events-auto absolute left-1 z-20 hidden max-w-[calc(100%-80px)] flex-wrap items-center gap-1 md:flex" style={{ top: mainTop }}>{trailing}</div>}
+      {!desktopFloating && !winId && trailing && <div className="pointer-events-auto absolute left-1 z-20 hidden max-w-[calc(100%-80px)] flex-wrap items-center gap-1 md:flex" style={{ top: mainTop }}>{trailing}</div>}
       <IndicatorSettingsDialog controller={controller} uid={settingsUid} onClose={() => setSettingsUid(null)} onEditSource={setEditScript} />
       <IndicatorEditor controller={controller} scriptId={editScript} onClose={() => setEditScript(null)} />
     </>

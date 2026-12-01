@@ -6,12 +6,14 @@ import { useT } from "@/lib/i18n/client";
 import { PopupPortal } from "./ModalPortal";
 import { IND_ICONS, UI_ICONS } from "./icons";
 import IndicatorSettingsDialog from "./IndicatorSettingsDialog";
+import { useFloatingIndicatorPanel } from "./useFloatingIndicatorPanel";
 
 /** Hover manages active indicators; click opens the full catalogue. */
 export default function ToolbarIndicators({ controller, onOpen, className, children, title }: {
   controller?: IndicatorsController; onOpen: () => void; className: string; children: ReactNode; title: string;
 }) {
   const { t } = useT();
+  const [floatingPanel, setFloatingPanel] = useFloatingIndicatorPanel();
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -39,6 +41,16 @@ export default function ToolbarIndicators({ controller, onOpen, className, child
     {position && controller && <PopupPortal><div ref={panel} data-active-indicators role="dialog" aria-label={t("audit.active")}
       onMouseEnter={cancel} onMouseLeave={leave} className="fixed z-[75] w-[448px] max-w-[calc(100vw-16px)] overflow-hidden rounded-2xl border border-[var(--tv3-hair)] bg-[var(--tv3-card)] p-3 text-[var(--tv3-text)] shadow-xl" style={position}>
       <div className="mb-2 flex items-center justify-between gap-2"><strong className="text-sm">{t("audit.active")}</strong><button className="rounded-lg bg-[var(--tv3-fill)] px-2 py-1 text-xs text-[var(--tv3-accent)]" onClick={() => { setPosition(null); onOpen(); }}>{t("audit.add")}</button></div>
+      <button type="button" role="switch" aria-checked={floatingPanel} aria-label={t("audit.floatingPanel")}
+        onClick={() => setFloatingPanel(!floatingPanel)}
+        className="mb-3 hidden w-full items-center justify-between gap-3 rounded-xl bg-[var(--tv3-fill)] px-3 py-2 text-left text-xs md:flex">
+        <span>{t("audit.floatingPanel")}</span>
+        <span aria-hidden="true" className="relative h-5 w-9 shrink-0 rounded-full transition-colors"
+          style={{ background: floatingPanel ? "var(--tv3-accent)" : "var(--tv3-hair)" }}>
+          <span className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform"
+            style={{ transform: floatingPanel ? "translateX(16px)" : "translateX(0)" }} />
+        </span>
+      </button>
       <ActiveCards controller={controller} onSettings={id => { setUid(id); setPosition(null); }} />
     </div></PopupPortal>}
     {controller && <IndicatorSettingsDialog controller={controller} uid={uid} onClose={() => setUid(null)} />}

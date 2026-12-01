@@ -6,6 +6,7 @@ const rows: [string, string, string, string][] = [
   ["audit.dayShort", "день", "day", "日"],
   ["audit.24h", "24ч", "24h", "24小时"],
   ["audit.active", "Активные индикаторы", "Active indicators", "已启用指标"],
+  ["audit.floatingPanel", "Включить плавающую панель", "Enable floating panel", "启用浮动面板"],
   ["audit.add", "Добавить индикатор", "Add indicator", "添加指标"],
   ["audit.up", "Переместить выше", "Move up", "上移"],
   ["audit.down", "Переместить ниже", "Move down", "下移"],
