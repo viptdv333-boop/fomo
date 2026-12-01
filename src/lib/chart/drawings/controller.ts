@@ -105,6 +105,8 @@ const MAGIC_CURSOR = "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.or
 const ERASER_CURSOR = "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20'><path d='M3 13L12 4a2 2 0 013 0l3 3a2 2 0 010 3l-7 7H7z' fill='%23f2a1ad' stroke='%23333' stroke-width='1.2'/><path d='M8 15l4-4' stroke='white' stroke-width='1.5'/></svg>\") 8 17, crosshair";
 
 export class DrawingsController implements DrawingsControllerLike, OverlayLayer {
+  constructor(private readonly keyboardActive: () => boolean = () => true) {}
+
   private engine: ChartEngine | null = null;
   private drawings: Drawing[] = [];
   /** Selected drawing ids in selection order; the last one is the primary (the style bar edits it). */
@@ -1722,7 +1724,7 @@ export class DrawingsController implements DrawingsControllerLike, OverlayLayer 
   /* ───────────── keyboard ───────────── */
 
   private onKey = (ev: KeyboardEvent) => {
-    if (!this.engine || ev.defaultPrevented) return;
+    if (!this.engine || !this.keyboardActive() || ev.defaultPrevented) return;
     if (isEditable(ev.target as Element | null) || isEditable(typeof document !== "undefined" ? document.activeElement : null)) return;
     const mod = ev.ctrlKey || ev.metaKey;
     const code = ev.code;

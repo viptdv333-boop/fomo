@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { DrawingsControllerLike } from "@/lib/chart/contracts";
 import { getPropSchema, schemaFromUi } from "@/lib/chart/drawings/props";
 import { getToolDef } from "@/lib/chart/drawings/tools";
@@ -88,7 +88,7 @@ export default function DrawingStyleBar({ controller, onCreateAlert }: { control
     };
   }, []);
   const clampTo = (v: { x: number; y: number }, b: { minX: number; maxX: number; minY: number; maxY: number } | null) =>
-    b ? { x: Math.min(Math.max(b.minX, b.maxX), Math.max(b.minX, v.x)), y: Math.min(Math.max(b.minY, b.maxY), Math.max(b.minY, v.y)) } : v;
+    b ? { x: Math.max(b.minX, Math.min(b.maxX, v.x)), y: Math.max(b.minY, Math.min(b.maxY, v.y)) } : v;
   useEffect(() => {
     try {
       const v = JSON.parse(localStorage.getItem(OFF_KEY) || "null") as { x?: unknown; y?: unknown } | null;
@@ -97,19 +97,32 @@ export default function DrawingStyleBar({ controller, onCreateAlert }: { control
       /* storage unavailable */
     }
   }, []);
-  // a smaller window: the bar stays inside the chart
-  useEffect(() => {
-    const onResize = () => {
-      const cur = offRef.current;
-      const next = clampTo(cur, boundsFor(cur));
-      if (next.x !== cur.x || next.y !== cur.y) setOff(next);
+  // Layout changes resize chart tiles without resizing the browser. Clamp on mount,
+  // selection/tool changes and both parent/bar resize (wrapping also changes height).
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    const parent = bar?.offsetParent as HTMLElement | null;
+    if (!bar || !parent) return;
+    const clamp = () => {
+      setOff((cur) => {
+        const next = clampTo(cur, boundsFor(cur));
+        return Math.abs(next.x - cur.x) < 0.5 && Math.abs(next.y - cur.y) < 0.5 ? cur : next;
+      });
     };
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, [boundsFor]);
+    clamp();
+    const observer = new ResizeObserver(clamp);
+    observer.observe(parent);
+    observer.observe(bar);
+    window.addEventListener("resize", clamp);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", clamp);
+    };
+  }, [boundsFor, sel?.id, sel?.tool, off.x, off.y]);
   const startDrag = (e: React.PointerEvent<HTMLElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
+    e.stopPropagation();
     const sx = e.clientX;
     const sy = e.clientY;
     const o0 = offRef.current;

@@ -15,6 +15,19 @@ import type { ScriptEvent } from "../scripts/store";
 import { canUseTestBots, isTestBot } from '../../algobots-policy';
 import { botInput, type BotInput, type BotResponse, type BotView } from '../algobots';
 
+/** Old templates may contain the entire workspace. Only the source chart's
+ * indicators are portable; price coordinates, sibling charts and window ids are not. */
+function templateIndicators(rows: unknown[]): Array<Record<string, unknown>> {
+  const records = rows.filter((r): r is Record<string, unknown> => !!r && typeof r === "object");
+  const stored = records.find((r) => typeof r.id !== "string" && ("ws" in r || "lay" in r));
+  const ws = stored ? (stored.ws !== undefined ? parseWorkspace(stored.ws) : migrateTree(parseLayout(stored.lay))) : null;
+  return records.filter((r) => {
+    if (typeof r.id !== "string") return false;
+    const win = typeof r.w === "string" ? ws?.wins.find((w) => w.id === r.w && w.kind === "ind") : undefined;
+    return !win || !win.link || win.link === MAIN_ID;
+  }).map(({ w: _window, ...r }) => r);
+}
+
 interface Item {
   inst: IndicatorInstance;
   def: IndicatorDef;
@@ -704,6 +717,29 @@ export class IndicatorsController implements IndicatorsControllerLike {
     // nothing is stored for the default look (the price chart filling the area); an empty workspace (everything closed) is stored
     if (this.ws) out.push({ ws: serializeWorkspace(this.ws) });
     return JSON.stringify(out);
+  }
+
+  /** A reusable indicator set belongs to this chart, not to its sibling charts or window layout. */
+  serializeTemplate(): string {
+    const rows = JSON.parse(this.serialize()) as Array<Record<string, unknown>>;
+    return JSON.stringify(templateIndicators(rows));
+  }
+
+  private templateOwns(row: Record<string, unknown>): boolean {
+    const win = typeof row.w === "string" ? this.eff().wins.find((w) => w.id === row.w && w.kind === "ind") : undefined;
+    return !win || !win.link || win.link === MAIN_ID;
+  }
+
+  /** Accept old templates containing a workspace too, but preserve the destination's
+   * chart windows, tickers, geometry and indicators linked to other charts. */
+  restoreTemplate(json: string): void {
+    let incoming: unknown;
+    try { incoming = JSON.parse(json); } catch { return; }
+    if (!Array.isArray(incoming)) return;
+    const rows = JSON.parse(this.serialize()) as Array<Record<string, unknown>>;
+    const kept = rows.filter((r) => typeof r.id !== "string" || !this.templateOwns(r));
+    const indicators = templateIndicators(incoming);
+    this.restore(JSON.stringify([...indicators, ...kept]));
   }
 
   restore(json: string): void {

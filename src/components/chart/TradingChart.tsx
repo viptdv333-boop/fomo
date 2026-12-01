@@ -318,7 +318,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
   const retryKeyRef = useRef("");
   const loadingHistory = useRef(false);
 
-  const [drawings] = useState(() => new DrawingsController());
+  const [drawings] = useState(() => new DrawingsController(() => activeRef.current));
   const [indicators] = useState(() => new IndicatorsController());
   const [alertsLayer] = useState(() => new AlertsLayer());
   const [eventsLayer] = useState(() => new EventsLayer());
@@ -2223,21 +2223,21 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
     showVolume: prefs.showVolume,
     showGrid: prefs.showGrid,
     showWatermark: prefs.showWatermark,
-    indicators: indicators.serialize(),
+    indicators: indicators.serializeTemplate(),
     drawings: withDrawings ? drawings.serialize() : undefined,
   });
   const applyTemplate = (d: ChartTemplateData) => {
     // the interval favourites belong to the user, not to a template
     csApi.replace({ ...normalizeSettings(d.settings), ui: csApi.settings.ui });
     update({ chartType: d.chartType, showVolume: d.showVolume, showGrid: d.showGrid, showWatermark: d.showWatermark });
-    if (d.indicators) indicators.restore(d.indicators);
+    if (d.indicators) indicators.restoreTemplate(d.indicators);
     if (d.drawings) drawings.restore(d.drawings);
   };
   const getLayout = (): ChartLayoutData => ({ v: 1, source, ticker, name: instrument.name, interval: prefs.interval, template: getTemplate(true) });
   const applyLayout = (l: ChartLayoutData) => {
     const same = l.source === source && l.ticker === ticker;
     if (l.template.drawings && !same) saveDrawingsFor(l.source, l.ticker, l.template.drawings);
-    applyTemplate(l.template);
+    applyTemplate(same ? l.template : { ...l.template, drawings: undefined });
     update({ interval: l.interval });
     if (!same) handleSelectRef.current(findInstrument(l.source, l.ticker) ?? adHocInstrument(l.source as ChartSource, l.ticker));
   };
@@ -2446,7 +2446,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
         }}
         settingsApi={csApi}
         transformBox={transformBox}
-        templates={{ getTemplate, applyTemplate, getLayout, applyLayout, applyIndicators: (json) => indicators.restore(json) }}
+        templates={{ getTemplate, applyTemplate, getLayout, applyLayout, applyIndicators: (json) => indicators.restoreTemplate(json) }}
         onScreenshotCopy={copyScreenshot}
         onOpenShortcuts={() => setShortcutsOpen(true)}
         extra={toolbarExtra}
