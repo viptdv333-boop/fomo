@@ -77,8 +77,8 @@ export const MERGE_LOOKBACK = 12;
 
 /**
  * Puts a bar into the ascending series in place: the newest bar is replaced, a newer one is appended, and an older one replaces
- * the bar with the same time when that is among the last MERGE_LOOKBACK bars (its final numbers arrive after the next bar has
- * already been opened from a quote). Anything else is ignored. Returns what happened.
+ * the bar with the same time among the last MERGE_LOOKBACK bars. A real missing bar between those rows is inserted too:
+ * the stream can open the current bar before HTTP returns the previous one. Older history stays untouched.
  */
 export function mergeCandle(list: Candle[], raw: { t?: unknown; o?: unknown; h?: unknown; l?: unknown; c?: unknown; v?: unknown }, allowZero = false): MergeResult {
   const n = list.length;
@@ -104,7 +104,12 @@ export function mergeCandle(list: Candle[], raw: { t?: unknown; o?: unknown; h?:
       list[i] = c;
       return "older";
     }
-    if (list[i].t < raw.t) break;
+    if (list[i].t < raw.t) {
+      const c = cleanCandle(raw, list[i].c, allowZero);
+      if (!c) return "none";
+      list.splice(i + 1, 0, c);
+      return "older";
+    }
   }
   return "none";
 }

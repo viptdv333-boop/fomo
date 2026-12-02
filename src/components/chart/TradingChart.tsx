@@ -70,7 +70,8 @@ import { listenDrawingSync } from "@/lib/chart/drawing-sync-events";
 import { getSocket } from "@/lib/socket";
 import { KIND_DRAWINGS, KIND_INDICATORS, KIND_PREFS, drawingsKey as drawingsAccountKey, fitDrawings, isEmptyDrawings, isEmptyIndicators, paneKey } from "@/lib/chart/sync-logic";
 import { cleanCandles } from "@/lib/chart/candles";
-import { gateQuote, isIntraday, keepLive, liveTarget, mergeQuote, onChartGrid, quoteDelayed, quoteMoment, remember, retryDelayMs, secondsBasis, type LiveMemo } from "@/lib/chart/live-bar";
+import { aggregateTail, tailRefreshQueue } from "@/lib/chart/live-tail";
+import { gateQuote, isIntraday, keepLive, liveTarget, mergeQuote, quoteDelayed, quoteMoment, remember, retryDelayMs, secondsBasis, type LiveMemo } from "@/lib/chart/live-bar";
 import { candleKey, clockLabel, freshness, peekBars, readBars, readHistory, writeBars, writeHistory, type BarsResult } from "@/lib/chart/candle-cache";
 import { useOnline } from "@/lib/offline/useOnline";
 import { DEFAULT_PREFS, parsePrefs, sanitizePrefs, shownInterval, type Prefs } from "@/lib/chart/prefs";
@@ -204,7 +205,7 @@ async function fetchCandles(source: string, ticker: string, interval: string, li
   let url = `/api/klines?source=${source}&ticker=${encodeURIComponent(ticker)}&interval=${interval}&limit=${limit}`;
   if (source === "moex" && ngContinuousRank(ticker)) url += `&backadjust=${adjusted ? 1 : 0}`;
   if (to) url += `&to=${to}`;
-  const res = await fetch(url);
+  const res = await fetch(url, to === undefined ? { cache: "no-store" } : undefined);
   if (!res.ok && source === "moex" && ngContinuousRank(ticker)) throw new Error("Continuous history unavailable");
   if (!res.ok) return { candles: [] as Candle[], tzMin: 0, delayed: undefined as boolean | undefined, fx: undefined as FxInfo | undefined, err: undefined as ProviderError | undefined };
   const j = await res.json();
@@ -1171,6 +1172,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
     if (isSecondsInterval(iv)) return; // seconds are driven by the trade stream, not by the quote poll
     const intraday = isIntraday(iv);
     const pollMs = intraday ? 4000 : 12000;
+    const hotTail = source === "moex" || source === "bybit" || source === "binance";
     const dataKey = `${source}|${ticker}|${iv}|${adjusted}|${continuous ? chainDay : ""}`;
     let stopped = false;
     let quoteBusy = false;
@@ -1231,6 +1233,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
         if (q?.delayed === true && target.t === last.t) return;
         const bar = mergeQuote(last, target.t, price);
         engine.upsertCandle(bar);
+        if (hotTail && target.t > last.t) tailQueue.request();
         liveMemoRef.current = remember(liveMemoRef.current, bar, price, now);
         refCloseRef.current = Number.isFinite(Number(q?.change)) ? price - Number(q.change) : -1;
         if (q?.delayed !== true) {
@@ -1253,18 +1256,19 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
       if (stopped || barsBusy || !engine || document.hidden || dataKeyRef.current !== dataKey) return;
       barsBusy = true;
       try {
-        const { candles, delayed } = await fetchBars(source, ticker, iv, 3, undefined, adjusted);
-        if (stopped || dataKeyRef.current !== dataKey) return;
-        if (delayed !== undefined) setCandlesDelayed(delayedNow(source, delayed, candles.at(-1)?.t, shiftRef.current.offsetMs, iv, Date.now(), realtimeTailRef.current.key === dataKey ? realtimeTailRef.current.at : 0));
         const plan = intervalPlan(iv, source);
+        const response = plan.ratio > 1
+          ? await fetchCandles(source, ticker, plan.base, Math.min(4 * plan.ratio, 3000), undefined, adjusted)
+          : await fetchBars(source, ticker, iv, 3, undefined, adjusted);
+        if (stopped || dataKeyRef.current !== dataKey) return;
+        const { delayed } = response;
+        const candles = plan.ratio > 1 ? aggregateTail(response.candles, plan.ms, engine.getCandles()) : response.candles;
+        if (delayed !== undefined) setCandlesDelayed(delayedNow(source, delayed, candles.at(-1)?.t, shiftRef.current.offsetMs, iv, Date.now(), realtimeTailRef.current.key === dataKey ? realtimeTailRef.current.at : 0));
         const now = Date.now();
         // the last few bars: the newest one is replaced, the one that closed a moment ago gets its final numbers; the newest keeps the live price
         // a moment (the server's bar may be older than the quote on the chart)
         for (const c of candles) {
-          const cur = engine.getCandles();
-          const last = cur[cur.length - 1];
-          // aggregated intervals: a few base candles are anchored to the middle of the day, only bars on the chart's own grid are the same bars
-          if (last && plan.ratio > 1 && !onChartGrid(c.t, last.t, plan.ms)) continue;
+          // aggregateTail already follows the chart grid and omits the partial first bucket, including for a previous missing bar.
           engine.upsertCandle(keepLive(c, liveMemoRef.current, now, pollMs * 2.5));
         }
         refreshInd();
@@ -1274,24 +1278,36 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
       }
     };
 
+    const tailQueue = tailRefreshQueue(refreshBars, () => !stopped && !document.hidden && dataKeyRef.current === dataKey);
+    const wake = () => {
+      void pollQuote();
+      if (hotTail) tailQueue.request();
+    };
     const q = setInterval(pollQuote, pollMs);
-    const b = setInterval(refreshBars, 60_000);
-    const first = setTimeout(pollQuote, 300);
+    const b = setInterval(tailQueue.request, hotTail ? 15_000 : 60_000);
+    const first = setTimeout(wake, 300);
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("online", wake);
+    window.addEventListener("focus", wake);
     livePokeRef.current = (key) => {
-      if (key === dataKey) void pollQuote();
+      if (key === dataKey) wake();
     };
     return () => {
       stopped = true;
       clearInterval(q);
       clearInterval(b);
       clearTimeout(first);
+      tailQueue.dispose();
+      document.removeEventListener("visibilitychange", wake);
+      window.removeEventListener("online", wake);
+      window.removeEventListener("focus", wake);
       livePokeRef.current = null;
     };
   }, [prefsLoaded, source, ticker, prefs.interval, adjusted, continuous, chainDay, replayActive, refreshInd]);
 
   /* the forming bar tick by tick: the exchange's trade stream moves the newest bar of every minute-or-longer timeframe as trades happen (Bybit and
      Binance: the public WebSocket of the browser; MOEX: the server's T-Invest trade feed, the same socket the second candles use). The 4-second quote
-     poll above stays as the fallback and heals what the stream misses; the 60 s bar refresh still replaces the bar with the exchange's own numbers. */
+     poll above stays as the fallback; the short HTTP tail repairs missed bars with the exchange's own numbers. */
   useEffect(() => {
     const iv = prefs.interval;
     if (!prefsLoaded || !engineReady || replayActive || isSecondsInterval(iv)) return;
