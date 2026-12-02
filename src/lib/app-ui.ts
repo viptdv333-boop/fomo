@@ -40,9 +40,9 @@ export const TERMINAL_APP_TABS: readonly AppTabDef[] = MAIN_APP_TABS.filter((tab
 /** The tabs of THIS site: the nine of the board site, or the four of the terminal site (SITE_MODE=terminal). */
 export const APP_TABS: readonly AppTabDef[] = isTerminalSite() ? TERMINAL_APP_TABS : MAIN_APP_TABS;
 
-/** Visible section order shared by the website and app. Channels remain registered
- * for routing and cached screens; the profile belongs to the separate utility group. */
-const NAV_ORDER: readonly AppTabId[] = ["feed", "chat", "terminal", "calendar", "calculator", "authors", "settings"];
+/** Visible section order shared by the website and app.
+ * The profile belongs to the separate utility group. */
+const NAV_ORDER: readonly AppTabId[] = ["feed", "chat", "terminal", "calendar", "calculator", "authors", "channels", "settings"];
 export const MAIN_NAV_TABS: readonly AppTabDef[] = NAV_ORDER.map(id => MAIN_APP_TABS.find(tab => tab.id === id)!);
 export const APP_NAV_TABS: readonly AppTabDef[] = [...NAV_ORDER, "me"].flatMap(id => {
   const tab = APP_TABS.find(tab => tab.id === id);
