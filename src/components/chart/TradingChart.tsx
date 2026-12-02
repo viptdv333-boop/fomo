@@ -1,5 +1,8 @@
 "use client";
 
+import dynamic from "next/dynamic";
+import { validChartDraft, type ChartIdeaDraft } from "@/lib/chart/publish";
+
 import { publishLiveQuote } from "@/lib/chart/live-quotes";
 
 import { useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
@@ -83,6 +86,8 @@ import { saveBlobAsFile, saveDataUrlAsFile } from "@/lib/save-file";
 import { adHocInstrument, exchangeLabel, findInstrument, instName, type TerminalInstrument } from "@/lib/terminal-data";
 import "@/components/chart/terminal-v3.css";
 import { ensureMacFont, useMacSkin } from "@/lib/chart/mac-skin";
+
+const ChartPublishDialog = dynamic(() => import("./ChartPublishDialog"), { ssr: false });
 
 export type { ChartSource } from "@/lib/terminal-data";
 import type { ChartSource } from "@/lib/terminal-data";
@@ -1938,6 +1943,8 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
     void saveBlobAsFile(blob, `${instrument.ticker}_${prefs.interval}.csv`);
   };
 
+  const [publish, setPublish] = useState<{ draft: ChartIdeaDraft | null; error?: string } | null>(null);
+
   /** The picture of the chart: with extra windows on screen they are put together with the price chart as they are laid out. */
   const snapshotUrl = (): string | undefined => {
     const eng = engineRef.current;
@@ -2500,6 +2507,20 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
   const activeControls = (focusWin && windowControls.current.get(focusWin)?.current) || ownControlsRef.current;
   if (appHandle) appHandle.current = { ...activeControls.appActions, addWindow: ownAppActions.addWindow, toggleDrawTools: ownAppActions.toggleDrawTools, openWatchlist: ownAppActions.openWatchlist, openMacSheet: ownAppActions.openMacSheet };
   const activeAppState = activeControls.appState;
+  const publishChart = () => {
+    try {
+      const engine = activeControls.getEngine();
+      if (!engine || !engine.getCandles().length) throw new Error("empty chart");
+      const chosen = activeControls.toolbar.instrument;
+      const draft: ChartIdeaDraft = {
+        image: engine.screenshot(), ticker: chosen.ticker, dataTicker: chosen.dataTicker,
+        name: instName(chosen, t), source: chosen.source, interval: activeControls.toolbar.interval,
+      };
+      if (!validChartDraft(draft)) throw new Error("invalid picture");
+      setPublish({ draft });
+    } catch { setPublish({ draft: null, error: t("chart.publish.captureError") }); }
+  };
+
   useEffect(() => {
     onAppStateRef.current?.({ ...activeAppState, sideWatch, windows: winGeo.available ? { count: winCount, canAdd: indicators.canAddWindow() } : undefined, sheetOpen: !!macSheet });
   }, [activeAppState.interval, activeAppState.delayed, activeAppState.favIntervals, activeAppState.source, activeAppState.chips, sideWatch, winGeo.available, winCount, indicators, macSheet]);
@@ -2720,10 +2741,13 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
           calendarZone={activeControls.calendarZone}
           alertsApi={activeControls.alertsApi}
           onOpenAlerts={activeControls.toolbar.onOpenAlerts}
+          onPublish={publishChart}
           appPage={appPage}
         />
         </div>
       </div>
+
+      {publish && <ChartPublishDialog draft={publish.draft} error={publish.error} onClose={() => setPublish(null)} />}
 
       <ChartContextMenu
         state={menu}

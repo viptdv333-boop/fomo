@@ -1227,11 +1227,13 @@ interface Props {
   /** Alerts tab: the alerts state shared with the alerts dialog (without it the tab keeps its own) and the opener of the create form. */
   alertsApi?: AlertsApi;
   onOpenAlerts?: () => void;
+  /** Capture the active chart and prepare an idea for the FOMO board or an owned channel. */
+  onPublish?: () => void;
   /** App-only terminal page: the chart is a block inside a scrolling page, so the phone drawer is fixed to the screen instead of the chart block. */
   appPage?: boolean;
 }
 
-export default function RightPanel({ open, mobileOpen, visible, tab: tabProp, onTab, onCollapse, onCloseMobile, selected, onSelect, drawings, indicators, calendarZone, alertsApi, onOpenAlerts, appPage }: Props) {
+export default function RightPanel({ open, mobileOpen, visible, tab: tabProp, onTab, onCollapse, onCloseMobile, selected, onSelect, drawings, indicators, calendarZone, alertsApi, onOpenAlerts, onPublish, appPage }: Props) {
   const { t } = useT();
   const cat = categoryOf(selected);
   // «Стакан» and «ALGOPACK» are there only when the server serves ALGOPACK data to this requester (no key / kill switch / guest: no tab)
@@ -1419,6 +1421,14 @@ export default function RightPanel({ open, mobileOpen, visible, tab: tabProp, on
         {/* icon rail (desktop) */}
         <div data-tv="sidetabs" className="hidden md:flex flex-col items-center w-[66px] shrink-0 py-1.5 overflow-y-auto self-stretch rounded-2xl bg-[var(--tv3-card)]">
           <span className="tv3-rgap" />
+          {onPublish && <>
+            <button type="button" data-testid="publish-chart" onClick={onPublish}
+              title={t("chart.publish.heading")} aria-label={t("chart.publish.heading")}
+              className="tv3-rbtn tv3-press tv3-hov shrink-0 flex items-center justify-center cursor-pointer text-[var(--tv3-accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--tv3-accent)]">
+              <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" /></svg>
+            </button>
+            <span className="tv3-rgap" />
+          </>}
           {/* icons spread evenly over the card height (flexible spacers shrink to 2px on short screens, then the rail scrolls) */}
           {TABS.map((tb) => {
             const on = open && tab === tb.id;
