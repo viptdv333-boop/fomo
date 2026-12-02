@@ -386,11 +386,10 @@ eq("dialog preview: mine", dialogPreviewLine({ text: "привет", senderId: "
 eq("dialog preview: theirs, file", dialogPreviewLine({ text: "", senderId: "u" }, "me", "Вы: ", "Файл"), "\u{1F4CE} Файл");
 eq("dialog preview: none", dialogPreviewLine(null, "me", "Вы: ", "Файл"), "");
 eq("message html escapes tags", messageHtml('<b>x</b> & "q"'), "&lt;b&gt;x&lt;/b&gt; &amp; &quot;q&quot;");
-eq(
-  "message html links, mentions and ticker emoji",
-  messageHtml("hi @bob https://a.b/c :gold:"),
-  'hi <span class="ac-mention">@bob</span> <a href="https://a.b/c" target="_blank" rel="noopener noreferrer nofollow" class="ac-link">https://a.b/c</a> <img src="/icons/instruments/gold.svg" alt="gold" class="ac-emo" />',
-);
+const richMessage = messageHtml("hi @bob https://a.b/c :gold:");
+eq("message html keeps mentions", richMessage.includes('<span class="ac-mention">@bob</span>'), true);
+eq("message html keeps a safe link", richMessage.includes('href="https://a.b/c" target="_blank" rel="noopener noreferrer nofollow"'), true);
+eq("message html resolves known ticker artwork", richMessage.includes('src="/icons/instruments/gold.svg"'), true);
 eq("message html: script is inert", messageHtml("<script>alert(1)</script>").includes("<script"), false);
 
 const conv = (id: string, name: string, last: string | null, upd = "2026-01-01T00:00:00Z") => ({ id, otherUser: { id: "u" + id, displayName: name }, lastMessage: last ? { createdAt: last } : null, updatedAt: upd });

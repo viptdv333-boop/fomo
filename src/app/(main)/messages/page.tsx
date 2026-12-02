@@ -1,4 +1,7 @@
 "use client";
+import EmojiPicker from "@/components/ui/EmojiPicker";
+import { EmojiGlyph } from "@/components/ui/EmojiGlyph";
+import Linkify from "@/components/shared/Linkify";
 
 import { applyMessageUpdate } from "@/lib/deleted-message";
 
@@ -107,12 +110,7 @@ const CHAT_BACKGROUNDS = [
   { id: "warm", label: "Тёплый", labelKey: "msg.themeWarm", class: "bg-gradient-to-b from-amber-50 to-orange-50 dark:from-amber-950/30 dark:to-orange-950/20" },
 ];
 
-const EMOJI_CATEGORIES = [
-  { name: "Часто", labelKey: "msg.freq", emojis: ["👍", "❤️", "😂", "🔥", "👎", "😊", "🎉", "💯", "🙏", "😭", "🤣", "😍", "🥰", "😘", "😎", "🤔"] },
-  { name: "Лица", labelKey: "msg.faces", emojis: ["😀", "😃", "😄", "😁", "😅", "😆", "🤣", "😂", "🙂", "😉", "😊", "😇", "🥰", "😍", "🤩", "😘", "😗", "😚", "😙", "🥲", "😋", "😛", "😜", "🤪", "😝", "🤑", "🤗", "🤭", "🤫", "🤔", "😐", "😑", "😶", "😏", "😒", "🙄", "😬", "😮‍💨", "🤥"] },
-  { name: "Жесты", labelKey: "msg.gestures", emojis: ["👋", "🤚", "🖐️", "✋", "🖖", "👌", "🤌", "🤏", "✌️", "🤞", "🤟", "🤘", "🤙", "👈", "👉", "👆", "🖕", "👇", "☝️", "👍", "👎", "✊", "👊", "🤛", "🤜", "👏", "🙌", "👐", "🤲", "🤝", "🙏"] },
-  { name: "Символы", labelKey: "msg.symbols", emojis: ["❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍", "💔", "❣️", "💕", "💞", "💓", "💗", "💖", "💘", "💝", "⭐", "🌟", "✨", "⚡", "🔥", "💥", "🎉", "🎊", "💯", "✅", "❌", "⚠️", "🚀"] },
-];
+
 
 export default function MessagesPageWrapper() {
   // the Android app (and the ?appui=1 preview) shows the personal dialogs inside its chat screens
@@ -178,8 +176,7 @@ function MessagesPage() {
   const [contactFilter, setContactFilter] = useState("");
 
   // Emoji picker
-  const [showEmoji, setShowEmoji] = useState(false);
-  const [emojiCategory, setEmojiCategory] = useState(0);
+  const [reactionPickerId,setReactionPickerId]=useState<string|null>(null);
 
   // File upload
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -374,7 +371,7 @@ function MessagesPage() {
     flushSync(() => {
       composerRef.current?.clear();
       setOutgoing(prev => [...prev, { convId, message: local }]);
-      setNewText(""); setPendingAttachment(null); setReplyTo(null); setShowEmoji(false);
+      setNewText(""); setPendingAttachment(null); setReplyTo(null);
     });
     const discardLocal = () => setOutgoing(prev => prev.filter(m => m.message.clientId !== clientId));
     const restoreDraft = () => { if (activeConvRef.current !== convId) return; setNewText(value => value || draft.text); setPendingAttachment(value => value ?? draft.file); setReplyTo(value => value ?? draft.replyTo); };
@@ -514,7 +511,7 @@ function MessagesPage() {
   function startEdit(m: Message) {
     setReplyTo(null);
     setPendingAttachment(null);
-    setShowEmoji(false);
+
     setEditMsg(m);
     setNewText(m.text);
   }
@@ -983,7 +980,7 @@ function MessagesPage() {
                         } ${msg.isPinned ? "ring-1 ring-amber-400" : ""} ${sheetMsgId === msg.id ? "ring-2 ring-green-400" : ""}`}
                       >
                         {!msg.isDeleted && renderFileAttachment(msg)}
-                        {msg.text && <p className="whitespace-pre-wrap break-words">{msg.text}</p>}
+                        {msg.text && !msg.isDeleted && <p className="whitespace-pre-wrap break-words"><Linkify text={msg.text} linkClassName={isMe?"text-white underline":"text-green-600 dark:text-green-400 underline"}/></p>}
                         {msg.isDeleted && <p className="whitespace-pre-wrap break-words">{t("msg.deleted")}</p>}
                         <div className={`flex items-center gap-1 mt-1 ${isMe ? "justify-end" : ""}`}>
                           {msg.isPinned && <span className="text-[10px]">📌</span>}
@@ -1027,9 +1024,10 @@ function MessagesPage() {
                                   : "bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700"
                               }`}
                             >
-                              {emoji} {(users as string[]).length}
+                              <EmojiGlyph value={emoji} size={20} /> {(users as string[]).length}
                             </button>
                           ))}
+                          {(hoveredMsgId===msg.id||reactionPickerId===msg.id)&&<EmojiPicker reaction onOpenChange={open=>setReactionPickerId(open?msg.id:null)} selected={Object.entries(msg.reactions||{}).filter(([,ids])=>ids.includes(myId||"")).map(([e])=>e)} onSelect={emoji=>reactToMessage(msg.id,emoji)}/>}
                         </div>
                       )}
 
@@ -1038,7 +1036,7 @@ function MessagesPage() {
                           dropped on touch devices, which use the tap-to-open action sheet instead. */}
                       {!msg.isDeleted && (
                         <div className={`flex gap-0.5 mt-1 min-h-4 pointer-coarse:hidden ${isMe ? "justify-end" : ""}`}>
-                          {hoveredMsgId === msg.id && QUICK_REACTIONS.map((emoji) => (
+                          {(hoveredMsgId === msg.id || reactionPickerId===msg.id) && QUICK_REACTIONS.map((emoji) => (
                             <button
                               key={emoji}
                               onClick={() => reactToMessage(msg.id, emoji)}
@@ -1168,36 +1166,6 @@ function MessagesPage() {
             )}
 
             {/* Emoji Picker */}
-            {showEmoji && (
-              <div className="border-t border-gray-100 dark:border-gray-800/30 bg-white dark:bg-gray-900 px-4 py-3">
-                <div className="flex gap-2 mb-2">
-                  {EMOJI_CATEGORIES.map((cat, i) => (
-                    <button
-                      key={cat.name}
-                      onClick={() => setEmojiCategory(i)}
-                      className={`text-xs px-3 py-1 rounded-full transition ${
-                        emojiCategory === i
-                          ? "bg-green-600 text-white"
-                          : "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700"
-                      }`}
-                    >
-                      {t(cat.labelKey)}
-                    </button>
-                  ))}
-                </div>
-                <div className="grid grid-cols-6 sm:grid-cols-10 gap-1 max-h-[120px] overflow-y-auto">
-                  {EMOJI_CATEGORIES[emojiCategory].emojis.map((emoji, i) => (
-                    <button
-                      key={`${emoji}-${i}`}
-                      onClick={() => setNewText(prev => prev + emoji)}
-                      className="text-xl hover:scale-125 transition-transform p-1 text-center"
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
 
             {/* Pending attachment preview */}
             {pendingAttachment && (
@@ -1243,14 +1211,7 @@ function MessagesPage() {
               />
 
               {/* Emoji toggle */}
-              <button
-                type="button"
-                onClick={() => setShowEmoji(!showEmoji)}
-                className={`p-2 shrink-0 transition ${showEmoji ? "text-green-600" : "text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"}`}
-                title={t("msg.emoji")}
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" x2="9.01" y1="9" y2="9"/><line x1="15" x2="15.01" y1="9" y2="9"/></svg>
-              </button>
+              <EmojiPicker align="right" onSelect={emoji=>{setNewText(prev=>prev+emoji);composerRef.current?.focus()}} />
 
               <button
                 type="submit"

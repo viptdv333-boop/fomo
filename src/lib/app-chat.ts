@@ -1,3 +1,4 @@
+import { emojiMessageHtml } from "@/lib/emoji-catalog";
 // Pure helpers of the app-only Chat screens (src/components/app/chat/*). No React, no DOM: scripts/check-app-ui.ts runs them.
 import { badgeLabel } from "@/lib/app-ui";
 import { stripLocale } from "@/lib/i18n/locale-url";
@@ -420,16 +421,7 @@ export function dialogPreviewLine(last: { text: string; senderId: string } | nul
 /* ---------- message text ---------- */
 
 /** Escapes the text first (it is user input rendered as HTML), then highlights links, @mentions and instrument :shortcodes:. */
-export function messageHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/(https?:\/\/[^\s<>"']+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer nofollow" class="ac-link">$1</a>')
-    .replace(/@(\S+)/g, '<span class="ac-mention">@$1</span>')
-    .replace(/:([a-z0-9-]+):/g, '<img src="/icons/instruments/$1.svg" alt="$1" class="ac-emo" />');
-}
+export function messageHtml(text: string): string { return emojiMessageHtml(text); }
 
 /* ---------- URL state ---------- */
 

@@ -1,3 +1,4 @@
+import { isAllowedReaction } from "@/lib/emoji-catalog";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -13,8 +14,8 @@ export async function POST(req: NextRequest) {
   }
 
   const { commentId, emoji, state: desired } = await req.json();
-  if (!commentId || (emoji !== "👍" && emoji !== "👎")) {
-    return NextResponse.json({ error: "commentId and emoji (👍 or 👎) required" }, { status: 400 });
+  if (!commentId || !isAllowedReaction(emoji)) {
+    return NextResponse.json({ error: "commentId and valid emoji required" }, { status: 400 });
   }
 
   const userId = session.user.id!;
@@ -54,7 +55,7 @@ export async function POST(req: NextRequest) {
     },
   });
 
-  await recalculateRating(comment.userId).catch(() => {});
+  if (emoji === "👍" || emoji === "👎") await recalculateRating(comment.userId).catch(() => {});
 
   // Tell the comment's author about a NEW 👍 (not about a removed one, a 👎 or a self-like; once per liker, bursts merged).
   if (addedLike && comment.userId !== userId) {

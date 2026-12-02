@@ -1,4 +1,5 @@
 "use client";
+import { EmojiGlyph } from "@/components/ui/EmojiGlyph";
 
 import { useRef, type CSSProperties, type ReactNode } from "react";
 import { useT } from "@/lib/i18n/client";
@@ -125,7 +126,7 @@ export function Bubble({
         <div className="ac-meta">
           {reacts.map(([emoji, ids]) => (
             <button key={emoji} type="button" className="ac-react" data-mine={myId && ids.includes(myId) ? "1" : undefined} onClick={() => onReact(emoji)}>
-              {emoji} {ids.length}
+              <EmojiGlyph value={emoji} size={20} /> {ids.length}
             </button>
           ))}
           {!!m.replies && !m.deleted && onReplies && (

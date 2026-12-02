@@ -1,3 +1,4 @@
+import { isAllowedReaction } from "@/lib/emoji-catalog";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -12,7 +13,7 @@ export async function POST(req: NextRequest) {
   }
 
   const { messageId, emoji } = await req.json();
-  if (!messageId || !emoji) {
+  if (!messageId || !isAllowedReaction(emoji)) {
     return NextResponse.json({ error: "messageId and emoji required" }, { status: 400 });
   }
 

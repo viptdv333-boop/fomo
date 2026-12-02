@@ -1,4 +1,6 @@
 "use client";
+import EmojiPicker from "@/components/ui/EmojiPicker";
+import { EmojiGlyph } from "@/components/ui/EmojiGlyph";
 
 import type { ReactNode } from "react";
 import { useT } from "@/lib/i18n/client";
@@ -31,6 +33,7 @@ export default function AppMessageSheet({
   onClose: () => void;
 }) {
   const { t } = useT();
+
   const rows: SheetRow[] = actions.map((a) => ({
     key: a.key,
     label: a.label,
@@ -44,9 +47,10 @@ export default function AppMessageSheet({
       <div className="ac-reacts">
         {reactions.map((e) => (
           <button key={e} type="button" data-on={mine.includes(e) ? "1" : undefined} aria-pressed={mine.includes(e)} onClick={() => onReact(e)}>
-            {e}
+            <EmojiGlyph value={e} size={25} />
           </button>
         ))}
+        <EmojiPicker reaction selected={mine} onSelect={onReact}/>
       </div>
     </AppSheet>
   );

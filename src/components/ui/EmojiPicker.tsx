@@ -1,110 +1,31 @@
 "use client";
+import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from "react";
+import {createPortal} from "react-dom";
+import {useT} from "@/lib/i18n/client";
+import EmojiPanel,{EmojiCategoryIcon} from "./EmojiPanel";
 
-import { useState, useRef, useEffect } from "react";
-import { useT } from "@/lib/i18n/client";
-
-const INSTRUMENT_EMOJIS = [
-  "bitcoin", "ethereum", "solana", "xrp", "bnb", "dogecoin", "cardano", "avalanche",
-  "polkadot", "chainlink", "litecoin", "polygon", "toncoin", "sui-crypto", "pepe",
-  "sberbank", "gazprom", "lukoil", "yandex", "rosneft", "norilsk-nickel", "novatek",
-  "polyus", "magnit", "vtb", "tinkoff", "mts", "aeroflot", "alrosa", "nlmk",
-  "apple", "tesla", "microsoft", "amazon", "google", "nvidia", "meta", "netflix",
-  "amd", "intel", "jpmorgan", "berkshire", "visa", "coca-cola", "disney",
-  "oil", "gas", "euro-gas", "cocoa", "wheat", "sugar", "corn", "soy", "coffee", "gasoline", "orange-juice",
-  "gold", "silver", "platinum", "palladium", "copper",
-  "moex-index", "rts-index", "sp500", "nasdaq100", "dow-jones", "russell2000",
-  "hang-seng", "hscei", "dax40", "ftse100", "nikkei225",
-  "usd-rub", "cny-rub", "eur-usd",
-];
-
-const CATEGORIES = [
-  { name: "common.emoji.frequent", emojis: ["👍", "❤️", "😂", "🔥", "👎", "😊", "🎉", "💯", "🙏", "🚀", "📈", "📉", "💰", "⚡", "🤔", "😎"] },
-  { name: "common.emoji.tickers", emojis: INSTRUMENT_EMOJIS.map(s => `:${s}:`), isCustom: true },
-  { name: "common.emoji.trading", emojis: ["📈", "📉", "💰", "💸", "🏦", "💹", "📊", "🎯", "⚠️", "✅", "❌", "🔥", "🚀", "💎", "🐂", "🐻", "🤑", "💥", "⭐", "🏆"] },
-  { name: "common.emoji.faces", emojis: ["😀", "😃", "😄", "😁", "😅", "🤣", "😂", "🙂", "😉", "😊", "😇", "🥰", "😍", "🤩", "😘", "😗", "😋", "😛", "😜", "🤪", "🤑", "🤗", "🤭", "🤫", "🤔", "😐", "😏", "😒", "🙄", "😬"] },
-];
-
-interface EmojiPickerProps {
-  onSelect: (emoji: string) => void;
-  align?: "left" | "right";
-}
-
-export default function EmojiPicker({ onSelect, align = "left" }: EmojiPickerProps) {
-  const { t } = useT();
-  const [open, setOpen] = useState(false);
-  const [category, setCategory] = useState(0);
-  const pickerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    function handleClick(e: MouseEvent) {
-      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    }
-    if (open) document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
-  }, [open]);
-
-  return (
-    <div className="relative inline-block shrink-0" ref={pickerRef}>
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        className="p-1.5 text-gray-400 hover:text-green-600 transition rounded"
-        title={t("common.emoji.title")}
-        aria-label={t("common.emoji.title")}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-      >
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="12" cy="12" r="10"/>
-          <path d="M8 14s1.5 2 4 2 4-2 4-2"/>
-          <line x1="9" y1="9" x2="9.01" y2="9"/>
-          <line x1="15" y1="9" x2="15.01" y2="9"/>
-        </svg>
-      </button>
-
-      {open && (
-        <div role="dialog" aria-label={t("common.emoji.title")} className={`absolute bottom-10 ${align === "right" ? "right-0" : "left-0"} bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl z-50 w-80 max-w-[calc(100vw-24px)]`}>
-          <div className="flex border-b border-gray-100 dark:border-gray-700">
-            {CATEGORIES.map((cat, i) => (
-              <button
-                key={cat.name}
-                type="button"
-                onClick={() => setCategory(i)}
-                className={`flex-1 py-2 text-xs transition ${
-                  category === i
-                    ? "text-green-600 border-b-2 border-green-600 font-medium"
-                    : "text-gray-400 hover:text-gray-600"
-                }`}
-              >
-                {t(cat.name)}
-              </button>
-            ))}
-          </div>
-          <div className="grid grid-cols-8 gap-0.5 p-2 max-h-52 overflow-y-auto">
-            {CATEGORIES[category].emojis.map((emoji) => {
-              const isCustom = emoji.startsWith(":") && emoji.endsWith(":");
-              const slug = isCustom ? emoji.slice(1, -1) : "";
-              return (
-                <button
-                  key={emoji}
-                  type="button"
-                  onClick={() => { onSelect(emoji); setOpen(false); }}
-                  className="p-1.5 hover:bg-gray-100 dark:hover:bg-gray-700 rounded transition flex items-center justify-center"
-                  title={isCustom ? slug : undefined}
-                >
-                  {isCustom ? (
-                    <img src={`/icons/instruments/${slug}.svg`} alt={slug} className="w-8 h-8 rounded-full" />
-                  ) : (
-                    <span className="text-xl">{emoji}</span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-    </div>
-  );
+export default function EmojiPicker({onSelect,align="left",reaction=false,selected=[],children,onOpenChange,className=""}:{onSelect:(emoji:string)=>void;align?:"left"|"right";reaction?:boolean;selected?:string[];children?:ReactNode;onOpenChange?:(open:boolean)=>void;className?:string}) {
+ const {t}=useT();const [open,setOpen]=useState(false);const [pos,setPos]=useState({left:10,top:10});
+ const trigger=useRef<HTMLButtonElement>(null),panel=useRef<HTMLDivElement>(null);
+ const closeTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+ const fine=()=>window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+ const keep=()=>clearTimeout(closeTimer.current);
+ const change=(value:boolean)=>{setOpen(value);onOpenChange?.(value)};
+ const enter=()=>{keep();if(fine())change(true)};
+ const leave=()=>{keep();if(fine())closeTimer.current=setTimeout(()=>{if(!panel.current?.contains(document.activeElement))change(false)},220)};
+ useEffect(()=>()=>clearTimeout(closeTimer.current),[]);
+ useLayoutEffect(()=>{
+  if(!open)return;
+  const place=()=>{const r=trigger.current?.getBoundingClientRect();if(!r)return;const width=Math.min(380,window.innerWidth-20);const height=panel.current?.getBoundingClientRect().height??Math.min(490,window.innerHeight*.65);const left=Math.max(10,Math.min(window.innerWidth-width-10,align==="right"?r.right-width:r.left));const top=Math.max(10,Math.min(window.innerHeight-height-10,r.top>height+16?r.top-height-8:r.bottom+8));setPos({left,top})};
+  place();window.addEventListener("resize",place);return()=>window.removeEventListener("resize",place);
+ },[open,align]);
+ useEffect(()=>{
+  if(!open)return;
+  const click=(e:PointerEvent)=>{if(!panel.current?.contains(e.target as Node)&&!trigger.current?.contains(e.target as Node))change(false)};
+  const key=(e:KeyboardEvent)=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();change(false);trigger.current?.focus()}};
+  document.addEventListener("pointerdown",click);document.addEventListener("keydown",key,true);
+  return()=>{document.removeEventListener("pointerdown",click);document.removeEventListener("keydown",key,true)};
+ },[open]);
+ return <><button ref={trigger} type="button" className={`${reaction?"femoji-more":"femoji-trigger"} ${className}`} title={t("common.emoji.title")} aria-label={t("common.emoji.title")} aria-haspopup="dialog" aria-expanded={open} onPointerEnter={enter} onPointerLeave={leave} onMouseDown={e=>e.preventDefault()} onClick={()=>change(fine()?true:!open)}>{children??<EmojiCategoryIcon name="smile"/>}</button>
+ {open&&createPortal(<div ref={panel} onPointerEnter={keep} onPointerLeave={leave} className="femoji-popup" role="dialog" aria-label={t("common.emoji.title")} style={pos}><EmojiPanel reaction={reaction} selected={selected} onSelect={value=>{onSelect(value);change(false)}}/></div>,document.body)}</>;
 }

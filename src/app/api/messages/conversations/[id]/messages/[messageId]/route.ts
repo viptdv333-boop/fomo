@@ -1,3 +1,5 @@
+import { Prisma } from "@prisma/client";
+import { isAllowedReaction } from "@/lib/emoji-catalog";
 import { redactDeletedMessage } from "@/lib/deleted-message";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
@@ -86,6 +88,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
   // React with emoji
   if (body.action === "react" && body.emoji) {
+    if (!isAllowedReaction(body.emoji)) return NextResponse.json({error:"Invalid emoji"},{status:400});
     const reactions = (message.reactions as Record<string, string[]>) || {};
     const emoji = body.emoji as string;
 
@@ -101,7 +104,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     await prisma.directMessage.update({
       where: { id: messageId },
-      data: { reactions: Object.keys(reactions).length > 0 ? (reactions as any) : undefined },
+      data: { reactions: Object.keys(reactions).length > 0 ? (reactions as any) : Prisma.JsonNull },
     });
     return NextResponse.json({ ok: true, reactions });
   }

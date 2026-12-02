@@ -1,4 +1,5 @@
 "use client";
+import EmojiPicker from "@/components/ui/EmojiPicker";
 
 import { applyMessageUpdate } from "@/lib/deleted-message";
 
@@ -10,7 +11,7 @@ import { useSession } from "next-auth/react";
 import { getSocket } from "@/lib/socket";
 import { useT } from "@/lib/i18n/client";
 import { consumeSharedFile } from "@/lib/clipboard-files";
-import { DM_EMOJI, DM_PIN_MAX, pinnedLine, quoteDraft } from "@/lib/app-chat";
+import { DM_PIN_MAX, pinnedLine, quoteDraft } from "@/lib/app-chat";
 import AttachMenu from "@/components/shared/AttachMenu";
 import ComposerInput, { type ComposerHandle } from "@/components/shared/ComposerInput";
 import AppIcon from "../AppIcon";
@@ -102,8 +103,6 @@ export default function AppDmThread({
   const [uploading, setUploading] = useState(false);
   const [sending, setSending] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
-  const [emojiOpen, setEmojiOpen] = useState(false);
-  const [emojiCat, setEmojiCat] = useState(0);
   const [error, setError] = useState("");
   const [settings, setSettings] = useState(false);
   const [contactIds, setContactIds] = useState<Set<string>>(new Set());
@@ -425,9 +424,7 @@ export default function AppDmThread({
           )}
           <div className="ac-inwrap" data-emoji="1">
             <ComposerInput ref={composer} value={text} onChange={setText} onSubmit={() => void send()} onFile={uploadAttachment} placeholder={replyTo ? t("msg.replyTo") : t("appui.chat.message")} className="ac-input" />
-            <button type="button" className="ac-emobtn" aria-label={t("appui.chat.emoji")} onClick={() => setEmojiOpen(true)}>
-              <AppIcon name="smile" size={20} stroke={1.8} />
-            </button>
+            <EmojiPicker className="ac-emobtn" align="right" onSelect={e=>{setText(v=>v+e);composer.current?.focus()}} />
           </div>
           <button type="submit" className="ac-send" aria-label={editing ? t("common.save") : t("report.send")} disabled={sending}>
             <AppIcon name={editing ? "check" : "send"} size={18} stroke={editing ? 2.2 : 1.8} />
@@ -466,23 +463,6 @@ export default function AppDmThread({
                 </div>
               </button>
             </div>
-          </div>
-        </AppSheet>
-      )}
-      {emojiOpen && (
-        <AppSheet
-          title={t("appui.chat.emoji")}
-          onClose={() => setEmojiOpen(false)}
-          doneLabel={t("appui.chat.done")}
-          height="full"
-          segs={DM_EMOJI.map((c, i) => ({ key: c.key, label: t(c.labelKey), on: i === emojiCat, onClick: () => setEmojiCat(i) }))}
-        >
-          <div className="ac-emogrid">
-            {DM_EMOJI[emojiCat].emojis.map((e) => (
-              <button key={e} type="button" onClick={() => { setText((v) => v + e); setEmojiOpen(false); composer.current?.focus(); }}>
-                {e}
-              </button>
-            ))}
           </div>
         </AppSheet>
       )}

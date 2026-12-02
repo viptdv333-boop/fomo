@@ -1,4 +1,5 @@
 "use client";
+import EmojiPicker from "@/components/ui/EmojiPicker";
 
 import { useMemo, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type RefObject } from "react";
 import { useT } from "@/lib/i18n/client";
@@ -88,7 +89,6 @@ export interface RoomThreadApi {
   onPaste: (e: ClipboardEvent<HTMLDivElement>) => void;
   onFocusInput: () => void;
   onSend: (e: FormEvent) => void;
-  emoji: EmojiCategory[];
   onInsertEmoji: (emoji: string) => void;
   onBack: () => void;
   /** a name opens the personal conversation with its author (as on the old page) */
@@ -128,8 +128,6 @@ export default function AppRoomThread({ api }: { api: RoomThreadApi }) {
   const { t } = useT();
   const [selected, setSelected] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
-  const [emojiOpen, setEmojiOpen] = useState(false);
-  const [emojiCat, setEmojiCat] = useState(0);
 
   const look = useChatLook();
   const flash = api.info?.flash;
@@ -299,9 +297,7 @@ export default function AppRoomThread({ api }: { api: RoomThreadApi }) {
                   }
                 }}
               />
-              <button type="button" className="ac-emobtn" aria-label={t("appui.chat.emoji")} onClick={() => setEmojiOpen(true)}>
-                <AppIcon name="smile" size={20} stroke={1.8} />
-              </button>
+              <EmojiPicker className="ac-emobtn" align="right" onSelect={api.onInsertEmoji} />
             </div>
             <button type="submit" className="ac-send" aria-label={api.editingId ? t("common.save") : t("report.send")}>
               <AppIcon name={api.editingId ? "check" : "send"} size={18} stroke={api.editingId ? 2.2 : 1.8} />
@@ -352,31 +348,6 @@ export default function AppRoomThread({ api }: { api: RoomThreadApi }) {
               <SectionBox rows={adminRows} />
             </div>
           )}
-        </AppSheet>
-      )}
-      {emojiOpen && (
-        <AppSheet
-          title={t("appui.chat.emoji")}
-          onClose={() => setEmojiOpen(false)}
-          doneLabel={t("appui.chat.done")}
-          height="full"
-          segs={api.emoji.map((c, i) => ({ key: c.key, label: c.label, on: i === emojiCat, onClick: () => setEmojiCat(i) }))}
-        >
-          <div className="ac-emogrid">
-            {api.emoji[emojiCat].emojis.map((e) => {
-              const custom = e.startsWith(":") && e.endsWith(":");
-              return (
-                <button key={e} type="button" onClick={() => { api.onInsertEmoji(e); setEmojiOpen(false); }}>
-                  {custom ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={`/icons/instruments/${e.slice(1, -1)}.svg`} alt={e.slice(1, -1)} />
-                  ) : (
-                    e
-                  )}
-                </button>
-              );
-            })}
-          </div>
         </AppSheet>
       )}
     </div>

@@ -1,4 +1,5 @@
 "use client";
+import { customEmoji, splitCustomEmoji } from "@/lib/emoji-catalog";
 
 import { forwardRef, useEffect, useLayoutEffect, useImperativeHandle, useRef } from "react";
 import { getPastedFile, maybeOfferClipboardImage, readClipboardImageDetailed } from "@/lib/clipboard-files";
@@ -40,6 +41,7 @@ function textOf(el: HTMLElement): string {
   el.childNodes.forEach((node, i) => {
     if (node.nodeType === Node.TEXT_NODE) text += node.textContent || "";
     else if (node instanceof HTMLBRElement) text += "\n";
+    else if (node instanceof HTMLImageElement && customEmoji(node.dataset.emoji || "")) text += node.dataset.emoji;
     else if (node instanceof HTMLElement) {
       if (i > 0 && (node.tagName === "DIV" || node.tagName === "P")) text += "\n";
       text += node.textContent || "";
@@ -75,7 +77,12 @@ const ComposerInput = forwardRef<ComposerHandle, Props>(function ComposerInput({
   useLayoutEffect(() => {
     const node = el.current;
     if (!node || textOf(node) === value) return;
-    node.textContent = value;
+    node.replaceChildren(...splitCustomEmoji(value).map(part => {
+      if (!part.emoji) return document.createTextNode(part.text);
+      const img=document.createElement("img");img.src=part.emoji.src!;img.alt=part.text;img.dataset.emoji=part.text;
+      img.contentEditable="false";img.style.cssText="display:inline-block;width:24px;height:24px;object-fit:contain;vertical-align:middle;margin:0 2px";
+      return img;
+    }));
     if (value && document.activeElement === node) {
       const r = document.createRange();
       r.selectNodeContents(node);
@@ -91,6 +98,7 @@ const ComposerInput = forwardRef<ComposerHandle, Props>(function ComposerInput({
     if (!node) return;
     // an image dropped into the field natively becomes a draft attachment instead of staying in the text
     node.querySelectorAll("img").forEach((img) => {
+      if (customEmoji(img.dataset.emoji || "")) return;
       const src = img.getAttribute("src") || "";
       img.remove();
       if (/^(data|blob):/.test(src)) {

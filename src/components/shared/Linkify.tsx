@@ -1,3 +1,5 @@
+import React from "react";
+import { EmojiText } from "@/components/ui/EmojiGlyph";
 // Turns bare URLs inside plain user text into clickable links, without
 // touching anything else — the text still renders as plain text otherwise
 // (no markdown/HTML), so this can't be used to inject markup.
@@ -19,7 +21,7 @@ export default function Linkify({
   return (
     <>
       {parts.map((part, i) => {
-        if (i % 2 === 0) return part;
+        if (i % 2 === 0) return <EmojiText key={i} text={part} />;
         // Trailing punctuation right after a URL (a period ending the
         // sentence, a closing bracket) reads as part of the link visually
         // but almost never belongs in it — strip it off before linking.

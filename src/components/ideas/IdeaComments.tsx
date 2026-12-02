@@ -1,4 +1,5 @@
 "use client";
+import { EmojiGlyph } from "@/components/ui/EmojiGlyph";
 
 import { useEffect, useState, useRef, useCallback, useMemo } from "react";
 import { useSession } from "next-auth/react";
@@ -240,7 +241,7 @@ export default function IdeaComments({ ideaId }: Props) {
     loadComments();
   }
 
-  async function toggleReaction(commentId: string, emoji: "👍" | "👎") {
+  async function toggleReaction(commentId: string, emoji: string) {
     if (!session?.user || commentId.startsWith("pending:")) return;
     // the DESIRED state is sent (not a toggle): a replay of the request after a lost reply changes nothing
     const have = (shownComments.find((c) => c.id === commentId)?.reactions?.[emoji] || []).includes(session.user.id);
@@ -377,7 +378,7 @@ export default function IdeaComments({ ideaId }: Props) {
                 {/* Always visible (not hover-only) — hover reveals nothing on
                     touch devices, which made replying effectively undiscoverable
                     on mobile. */}
-                <div className="flex items-center gap-2 mt-0.5">
+                <div className="flex flex-wrap items-center gap-2 mt-0.5">
                   {(() => {
                     const reactions = c.reactions || {};
                     const likeIds = reactions["👍"] || [];
@@ -403,6 +404,8 @@ export default function IdeaComments({ ideaId }: Props) {
                       </>
                     );
                   })()}
+                  {Object.entries(c.reactions||{}).filter(([emoji,ids])=>emoji!=="👍"&&emoji!=="👎"&&ids.length).map(([emoji,ids])=><button type="button" key={emoji} disabled={!session?.user} onClick={()=>toggleReaction(c.id,emoji)} className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-xs bg-gray-100 dark:bg-gray-800" aria-pressed={ids.includes(session?.user?.id||"")}><EmojiGlyph value={emoji} size={20}/>{ids.length}</button>)}
+                  {session?.user&&!c.pending&&<EmojiPicker reaction selected={Object.entries(c.reactions||{}).filter(([,ids])=>ids.includes(session.user?.id||"")).map(([e])=>e)} onSelect={emoji=>toggleReaction(c.id,emoji)}/>}
                   {session?.user && !c.pending && (
                     <button onClick={() => { setReplyTo(c); setInput(`@${c.user.displayName}, `); inputRef.current?.focus(); }}
                       className="text-[10px] text-gray-400 hover:text-green-600 font-medium">↩ {t("idea.reply")}</button>

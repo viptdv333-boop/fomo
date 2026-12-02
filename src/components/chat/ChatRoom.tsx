@@ -1,4 +1,8 @@
 "use client";
+import EmojiPicker from "@/components/ui/EmojiPicker";
+import { EmojiGlyph } from "@/components/ui/EmojiGlyph";
+import { CUSTOM_EMOJI_SLUGS, customEmoji, QUICK_REACTIONS } from "@/lib/emoji-catalog";
+import { messageHtml } from "@/lib/app-chat";
 
 import { applyMessageUpdate } from "@/lib/deleted-message";
 
@@ -58,13 +62,7 @@ function getAvatarColor(name: string) {
 // msg.text is user-submitted and rendered via dangerouslySetInnerHTML (to
 // highlight @mentions and inline instrument emoji) — escape it first so a
 // message containing raw HTML/script can't execute for every viewer.
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
+
 
 function getInitials(name: string) {
   const parts = name.trim().split(/\s+/);
@@ -139,42 +137,6 @@ interface ChatRoomProps {
 }
 
 /* ── Constants ── */
-const QUICK_REACTIONS = ["👍", "❤️", "😂", "🔥", "👎", "😮"];
-// Instrument shortcode emojis — rendered as inline images
-const INSTRUMENT_EMOJIS = [
-  // Crypto (15)
-  "bitcoin", "ethereum", "solana", "xrp", "bnb", "dogecoin", "cardano", "avalanche",
-  "polkadot", "chainlink", "litecoin", "polygon", "toncoin", "sui-crypto", "pepe",
-  // RU stocks (15)
-  "sberbank", "gazprom", "lukoil", "yandex", "rosneft", "norilsk-nickel", "novatek",
-  "polyus", "magnit", "vtb", "tinkoff", "mts", "aeroflot", "alrosa", "nlmk",
-  // US stocks (15)
-  "apple", "tesla", "microsoft", "amazon", "google", "nvidia", "meta", "netflix",
-  "amd", "intel", "jpmorgan", "berkshire", "visa", "coca-cola", "disney",
-  // Commodities (11)
-  "oil", "gas", "euro-gas", "cocoa", "wheat", "sugar", "corn", "soy", "coffee", "gasoline", "orange-juice",
-  // Metals (5)
-  "gold", "silver", "platinum", "palladium", "copper",
-  // Indices (11)
-  "moex-index", "rts-index", "sp500", "nasdaq100", "dow-jones", "russell2000",
-  "hang-seng", "hscei", "dax40", "ftse100", "nikkei225",
-  // Currencies (3)
-  "usd-rub", "cny-rub", "eur-usd",
-];
-
-const EMOJI_CATEGORIES = [
-  { name: "Часто", labelKey: "msg.freq", emojis: ["👍", "❤️", "😂", "🔥", "👎", "😊", "🎉", "💯", "🙏", "😭", "🤣", "😍", "🥰", "😘", "😎", "🤔"] },
-  { name: "Тикеры", labelKey: "chat2.tickers", emojis: INSTRUMENT_EMOJIS.map(s => `:${s}:`), isCustom: true },
-  { name: "Лица", labelKey: "msg.faces", emojis: ["😀", "😃", "😄", "😁", "😅", "🤣", "😂", "🙂", "😉", "😊", "😇", "🥰", "😍", "🤩", "😘", "😗", "😚", "😙", "😋", "😛", "😜", "🤪", "😝", "🤑", "🤗", "🤭", "🤫", "🤔", "😐", "😑", "😶", "😏", "😒", "🙄", "😬", "🤥"] },
-  { name: "Жесты", labelKey: "msg.gestures", emojis: ["👋", "🤚", "🖐️", "✋", "👌", "🤌", "🤏", "✌️", "🤞", "🤟", "🤘", "🤙", "👈", "👉", "👆", "👇", "👍", "👎", "✊", "👊", "🤛", "🤜", "👏", "🙌", "🤝", "🙏"] },
-  { name: "Символы", labelKey: "msg.symbols", emojis: ["❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "💔", "⭐", "🌟", "✨", "⚡", "🔥", "💥", "🎉", "🎊", "💯", "✅", "❌", "⚠️", "🚀"] },
-] as const;
-
-/** The custom (ticker) emoji slugs of the picker: `:btc:` in a text is one of them, a plain `:word:` is not. */
-const CUSTOM_EMOJI_SLUGS: ReadonlySet<string> = new Set(
-  EMOJI_CATEGORIES.flatMap((c) => c.emojis as readonly string[]).filter((e) => e.length > 2 && e.startsWith(":") && e.endsWith(":")).map((e) => e.slice(1, -1))
-);
-
 /** What the main composer held when editing of a sent message started; it is put back after save / cancel. */
 interface ComposerDraft {
   text: string;
@@ -325,12 +287,10 @@ export default function ChatRoom({ roomId, roomName, isClosed, isArchived, onOpe
   const [input, setInput] = useState("");
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [hoveredMsg, setHoveredMsg] = useState<string | null>(null);
-  const [showReactionPicker, setShowReactionPicker] = useState<string | null>(null);
   // Touch: tapping a message selects it and opens the action sheet (there is no hover on a phone).
   const [selectedMsgId, setSelectedMsgId] = useState<string | null>(null);
   const lastPointerType = useRef<string>("mouse");
-  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
-  const [emojiCategory, setEmojiCategory] = useState(0);
+  const [reactionPickerId,setReactionPickerId]=useState<string|null>(null);
   const [mentionSearch, setMentionSearch] = useState<string | null>(null);
   const [mentionUsers, setMentionUsers] = useState<{ id: string; displayName: string }[]>([]);
   const [showAdminMenu, setShowAdminMenu] = useState(false);
@@ -541,7 +501,6 @@ export default function ChatRoom({ roomId, roomName, isClosed, isArchived, onOpe
     setInput("");
     if (inputRef.current) inputRef.current.innerHTML = "";
     setReplyTo(null);
-    setShowEmojiPicker(false);
     setPendingAttachment(null);
 
     try {
@@ -656,7 +615,7 @@ export default function ChatRoom({ roomId, roomName, isClosed, isArchived, onOpe
       else if (part.k === "text") el.appendChild(document.createTextNode(part.v));
       else {
         const img = document.createElement("img");
-        img.src = `/icons/instruments/${part.v.slice(1, -1)}.svg`;
+        img.src = customEmoji(part.v)!.src!;
         img.alt = part.v;
         img.className = "inline-block w-6 h-6 rounded-full align-middle mx-0.5";
         img.dataset.emoji = part.v;
@@ -681,7 +640,6 @@ export default function ChatRoom({ roomId, roomName, isClosed, isArchived, onOpe
     setEdit(beginEdit(edit, msg.id, { text: getInputText(), replyTo, pending: pendingAttachment }));
     setReplyTo(null);
     setPendingAttachment(null);
-    setShowEmojiPicker(false);
     setHoveredMsg(null);
     setComposerText(msg.text);
   }
@@ -690,7 +648,6 @@ export default function ChatRoom({ roomId, roomName, isClosed, isArchived, onOpe
   function cancelEdit() {
     const { state, restore } = endEdit(edit);
     setEdit(state);
-    setShowEmojiPicker(false);
     if (!restore) return;
     setComposerText(restore.text);
     setReplyTo(restore.replyTo);
@@ -767,7 +724,6 @@ export default function ChatRoom({ roomId, roomName, isClosed, isArchived, onOpe
         );
       }
     } catch {}
-    setShowReactionPicker(null);
     setSelectedMsgId(null);
   }
 
@@ -814,11 +770,10 @@ export default function ChatRoom({ roomId, roomName, isClosed, isArchived, onOpe
     const el = inputRef.current;
     if (!el) return;
     el.focus();
-    const isCustom = emoji.startsWith(":") && emoji.endsWith(":");
+    const isCustom = !!customEmoji(emoji);
     if (isCustom) {
-      const slug = emoji.slice(1, -1);
       const img = document.createElement("img");
-      img.src = `/icons/instruments/${slug}.svg`;
+      img.src = customEmoji(emoji)!.src!;
       img.alt = emoji;
       img.className = "inline-block w-6 h-6 rounded-full align-middle mx-0.5";
       img.dataset.emoji = emoji;
@@ -947,7 +902,6 @@ export default function ChatRoom({ roomId, roomName, isClosed, isArchived, onOpe
       onPaste: handlePaste,
       onFocusInput: () => { if (!editingId) maybeOfferClipboardImage(uploadAttachment); },
       onSend: sendMessage,
-      emoji: EMOJI_CATEGORIES.map((c) => ({ key: c.name, label: t(c.labelKey), emojis: c.emojis })),
       onInsertEmoji: insertEmoji,
       onBack: onBack || (() => router.back()),
       replyCount: getReplyCount,
@@ -1096,7 +1050,6 @@ export default function ChatRoom({ roomId, roomName, isClosed, isArchived, onOpe
                   onPointerLeave={(e) => {
                     if (e.pointerType !== "mouse") return;
                     setHoveredMsg(null);
-                    if (showReactionPicker === msg.id) setShowReactionPicker(null);
                   }}
                   // Keyboard users tabbing into a message get the same toolbar.
                   onFocus={(e) => { if (e.target instanceof HTMLElement && e.target.matches(":focus-visible")) setHoveredMsg(msg.id); }}
@@ -1109,7 +1062,6 @@ export default function ChatRoom({ roomId, roomName, isClosed, isArchived, onOpe
                     if (msg.isDeleted || editingId === msg.id || isInteractiveTarget(e.target)) return;
                     if (window.getSelection()?.toString()) return; // user is selecting text, not tapping
                     setHoveredMsg(null);
-                    setShowReactionPicker(null);
                     setSelectedMsgId(msg.id);
                   }}
                 >
@@ -1173,19 +1125,7 @@ export default function ChatRoom({ roomId, roomName, isClosed, isArchived, onOpe
                             <p
                               className="text-sm text-gray-800 dark:text-gray-200 whitespace-pre-wrap break-words [overflow-wrap:anywhere] mt-0.5 leading-relaxed"
                               dangerouslySetInnerHTML={{
-                                __html: escapeHtml(msg.text)
-                                  .replace(
-                                    /(https?:\/\/[^\s<>"']+)/g,
-                                    '<a href="$1" target="_blank" rel="noopener noreferrer nofollow" class="text-green-600 dark:text-green-400 hover:underline break-all">$1</a>'
-                                  )
-                                  .replace(
-                                    /@(\S+)/g,
-                                    '<span class="font-semibold text-green-600 dark:text-green-400">@$1</span>'
-                                  )
-                                  .replace(
-                                    /:([a-z0-9-]+):/g,
-                                    '<img src="/icons/instruments/$1.svg" alt="$1" class="inline-block w-8 h-8 rounded-full align-middle mx-0.5" />'
-                                  ),
+                                __html: messageHtml(msg.text),
                               }}
                             />
                           )}
@@ -1223,7 +1163,7 @@ export default function ChatRoom({ roomId, roomName, isClosed, isArchived, onOpe
                                       : "bg-gray-100 dark:bg-gray-800 border-gray-200 dark:border-gray-700 hover:bg-gray-200 dark:hover:bg-gray-700"
                                   }`}
                                 >
-                                  <span>{emoji}</span>
+                                  <EmojiGlyph value={emoji} size={20} />
                                   <span className="text-[10px] text-gray-600 dark:text-gray-400">{userIds.length}</span>
                                 </button>
                               );
@@ -1233,7 +1173,7 @@ export default function ChatRoom({ roomId, roomName, isClosed, isArchived, onOpe
                     </div>
 
                     {/* Hover actions toolbar */}
-                    {isHovered && !msg.isDeleted && editingId !== msg.id && (
+                    {(isHovered || reactionPickerId===msg.id) && !msg.isDeleted && editingId !== msg.id && (
                       <div className="absolute top-0 right-2 flex items-center gap-0.5 bg-white dark:bg-gray-800 shadow-md rounded-lg px-1 py-0.5 border border-gray-200 dark:border-gray-700 z-10">
                         <button
                           onClick={() => startReply(msg)}
@@ -1252,13 +1192,7 @@ export default function ChatRoom({ roomId, roomName, isClosed, isArchived, onOpe
                         >
                           @
                         </button>
-                        <button
-                          onClick={() => setShowReactionPicker(showReactionPicker === msg.id ? null : msg.id)}
-                          className="p-1.5 hover:bg-gray-100 dark:hover:bg-gray-700 rounded text-gray-400 hover:text-gray-600 transition"
-                          title={t("chat2.reaction")}
-                        >
-                          <IconSmile />
-                        </button>
+                        <EmojiPicker reaction onOpenChange={open=>setReactionPickerId(open?msg.id:null)} selected={Object.entries(reactions).filter(([,ids])=>ids.includes(session?.user?.id || "")).map(([e])=>e)} onSelect={emoji=>toggleReaction(msg.id,emoji)} />
                         {msg.user.id === session?.user?.id && (
                           <>
                             {canCompose && (
@@ -1279,21 +1213,6 @@ export default function ChatRoom({ roomId, roomName, isClosed, isArchived, onOpe
                             </button>
                           </>
                         )}
-                      </div>
-                    )}
-
-                    {/* Quick reaction picker */}
-                    {showReactionPicker === msg.id && (
-                      <div className="absolute top-8 right-2 flex items-center gap-0.5 bg-white dark:bg-gray-800 shadow-lg rounded-lg px-1.5 py-1 border border-gray-200 dark:border-gray-700 z-20">
-                        {QUICK_REACTIONS.map((emoji) => (
-                          <button
-                            key={emoji}
-                            onClick={() => toggleReaction(msg.id, emoji)}
-                            className="p-1 hover:bg-gray-100 dark:hover:bg-gray-700 rounded text-sm hover:scale-125 transition-transform"
-                          >
-                            {emoji}
-                          </button>
-                        ))}
                       </div>
                     )}
                   </div>
@@ -1474,58 +1393,10 @@ export default function ChatRoom({ roomId, roomName, isClosed, isArchived, onOpe
               />
 
               {/* Emoji button inside input */}
-              <button
-                type="button"
-                onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition"
-              >
-                <IconSmile />
-              </button>
+              <EmojiPicker align="right" className="absolute right-2 bottom-1" onSelect={insertEmoji} />
             </div>
 
             {/* Emoji picker popup */}
-            {showEmojiPicker && (
-              <>
-                <div className="fixed inset-0 z-40" onClick={() => setShowEmojiPicker(false)} />
-                <div className="absolute bottom-16 left-4 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl z-50 w-72">
-                  <div className="flex border-b border-gray-100 dark:border-gray-800/30">
-                    {EMOJI_CATEGORIES.map((cat, i) => (
-                      <button
-                        key={cat.name}
-                        type="button"
-                        onClick={() => setEmojiCategory(i)}
-                        className={`flex-1 py-2 text-xs transition ${
-                          emojiCategory === i
-                            ? "text-green-600 border-b-2 border-green-600"
-                            : "text-gray-400 hover:text-gray-600"
-                        }`}
-                      >
-                        {t(cat.labelKey)}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="grid grid-cols-8 gap-0.5 p-2 max-h-48 overflow-y-auto">
-                    {EMOJI_CATEGORIES[emojiCategory].emojis.map((emoji) => {
-                      const isCustom = typeof emoji === "string" && emoji.startsWith(":") && emoji.endsWith(":");
-                      const slug = isCustom ? emoji.slice(1, -1) : "";
-                      return (
-                        <button
-                          key={emoji}
-                          type="button"
-                          onClick={() => insertEmoji(emoji)}
-                          className="p-1.5 hover:bg-gray-100 dark:hover:bg-gray-700 rounded text-lg transition flex items-center justify-center"
-                          title={isCustom ? slug : undefined}
-                        >
-                          {isCustom ? (
-                            <img src={`/icons/instruments/${slug}.svg`} alt={slug} className="w-8 h-8 rounded-full" />
-                          ) : emoji}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </>
-            )}
 
             {/* Send button */}
             <button
