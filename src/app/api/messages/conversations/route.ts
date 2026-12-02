@@ -1,3 +1,4 @@
+import { redactDeletedMessage } from "@/lib/deleted-message";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -34,6 +35,7 @@ export async function GET() {
             select: {
               id: true,
               text: true,
+              isDeleted: true,
               createdAt: true,
               senderId: true,
             },
@@ -64,7 +66,7 @@ export async function GET() {
     const otherUser = conv.participants.find(
       (pp) => pp.user.id !== userId
     )?.user;
-    const lastMessage = conv.messages[0] || null;
+    const lastMessage = conv.messages[0] ? redactDeletedMessage(conv.messages[0]) : null;
     const unread = lastMessage && p.lastReadAt
       ? new Date(lastMessage.createdAt) > new Date(p.lastReadAt)
       : !!lastMessage && !p.lastReadAt;

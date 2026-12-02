@@ -253,6 +253,7 @@ export function useAppDms(): DmsData {
     try {
       socket = getSocket(uid);
       socket.on("new_dm", onChanged);
+      socket.on("dm_updated", onChanged);
       socket.on("user_online", up);
       socket.on("user_offline", down);
     } catch {
@@ -264,6 +265,7 @@ export function useAppDms(): DmsData {
       window.removeEventListener("fomo:unread-changed", onChanged);
       try {
         socket?.off("new_dm", onChanged);
+        socket?.off("dm_updated", onChanged);
         socket?.off("user_online", up);
         socket?.off("user_offline", down);
       } catch {

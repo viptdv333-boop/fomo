@@ -1,5 +1,7 @@
 "use client";
 
+import { applyMessageUpdate } from "@/lib/deleted-message";
+
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { flushSync } from "react-dom";
@@ -166,10 +168,19 @@ export default function AppDmThread({
       }
       void load();
     };
+    const onUpdated = (message: DmMsg & { conversationId?: string }) => {
+      if (message?.conversationId !== convId || !message.id || !message.sender) return;
+      messageVersion.current++;
+      setMessages(prev => applyMessageUpdate(prev, message));
+      setLiveMessages(prev => applyMessageUpdate(prev, message));
+      onChanged();
+    };
+    socket.on("dm_updated", onUpdated);
     socket.on("new_dm", onNew);
     return () => {
       socket.emit("leave_conversation", convId);
       socket.off("new_dm", onNew);
+      socket.off("dm_updated", onUpdated);
     };
   }, [convId, myId, load]);
 
@@ -281,11 +292,19 @@ export default function AppDmThread({
   }
 
   async function patch(messageId: string, body: Record<string, unknown>) {
-    await fetch(`/api/messages/conversations/${convId}/messages/${messageId}`, {
+    const response = await fetch(`/api/messages/conversations/${convId}/messages/${messageId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
-    }).catch(() => {});
+    }).catch(() => null);
+    if (response?.ok && body.action === "delete") {
+      const data = await response.json();
+      if (data.message) {
+        messageVersion.current++;
+        setMessages(prev => applyMessageUpdate(prev, data.message));
+        setLiveMessages(prev => applyMessageUpdate(prev, data.message));
+      }
+    }
     await load();
   }
 

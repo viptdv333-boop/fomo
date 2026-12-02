@@ -1,3 +1,4 @@
+import { redactDeletedMessage } from "@/lib/deleted-message";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -37,22 +38,23 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       data: { text, isEdited: true },
       include: {
         user: { select: { id: true, displayName: true, avatarUrl: true } },
-        replyTo: { select: { id: true, text: true, user: { select: { displayName: true } } } },
+        replyTo: { select: { id: true, text: true, isDeleted: true, user: { select: { displayName: true } } } },
       },
     });
   } else if (body.action === "delete") {
     updated = await prisma.chatMessage.update({
       where: { id: messageId },
-      data: { isDeleted: true, text: "Сообщение удалено", fileUrl: null, fileName: null, fileType: null },
+      data: { isDeleted: true, isPinned: false, text: "Сообщение удалено", fileUrl: null, fileName: null, fileType: null },
       include: {
         user: { select: { id: true, displayName: true, avatarUrl: true } },
-        replyTo: { select: { id: true, text: true, user: { select: { displayName: true } } } },
+        replyTo: { select: { id: true, text: true, isDeleted: true, user: { select: { displayName: true } } } },
       },
     });
   } else {
     return NextResponse.json({ error: "Invalid action" }, { status: 400 });
   }
 
+  updated = redactDeletedMessage(updated);
   const io = globalForIO.io;
   if (io) {
     io.to(message.roomId).emit("message_updated", updated);

@@ -1,3 +1,4 @@
+import { redactDeletedMessage } from "@/lib/deleted-message";
 import { after, NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -39,7 +40,7 @@ export async function GET(req: NextRequest) {
   }
 
   const messages = await prisma.chatMessage.findMany({
-    where: { roomId, isDeleted: false },
+    where: { roomId },
     include: {
       user: {
         select: { id: true, displayName: true, avatarUrl: true },
@@ -48,6 +49,7 @@ export async function GET(req: NextRequest) {
         select: {
           id: true,
           text: true,
+          isDeleted: true,
           user: { select: { displayName: true } },
         },
       },
@@ -58,7 +60,7 @@ export async function GET(req: NextRequest) {
     take: 200,
   });
 
-  return NextResponse.json(messages.reverse(), { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json(messages.reverse().map(redactDeletedMessage), { headers: { "Cache-Control": "no-store" } });
 }
 
 // POST: send message with optional replyToId
@@ -157,6 +159,7 @@ export async function POST(req: NextRequest) {
           select: {
             id: true,
             text: true,
+            isDeleted: true,
             user: { select: { displayName: true } },
           },
         },
@@ -166,6 +169,7 @@ export async function POST(req: NextRequest) {
     await claim.release();
     throw e;
   }
+  message = redactDeletedMessage(message);
   await claim.attach(message.id);
   const outgoing = { ...message, ...(clientId ? { clientId } : {}) };
 

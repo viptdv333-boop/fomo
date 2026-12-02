@@ -18,7 +18,7 @@ export async function POST(req: NextRequest) {
 
   const userId = session.user.id!;
   const message = await prisma.chatMessage.findUnique({ where: { id: messageId } });
-  if (!message) {
+  if (!message || message.isDeleted) {
     return NextResponse.json({ error: "Message not found" }, { status: 404 });
   }
   // A reaction is a write into the room: a paid channel's chat is closed to a lapsed subscriber (and to everyone who is not one).

@@ -1,3 +1,4 @@
+import { redactDeletedMessage } from "@/lib/deleted-message";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -36,12 +37,22 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (message.senderId !== userId) {
       return NextResponse.json({ error: "Only sender can delete" }, { status: 403 });
     }
-    await prisma.directMessage.update({
+    const updated = await prisma.directMessage.update({
       where: { id: messageId },
-      data: { isDeleted: true, text: "Сообщение удалено" },
+      data: { isDeleted: true, text: "Сообщение удалено", fileUrl: null, fileName: null, fileType: null, isPinned: false },
+      include: { sender: { select: { id: true, displayName: true, avatarUrl: true } } },
     });
-    return NextResponse.json({ ok: true });
+    const outgoing = redactDeletedMessage(updated);
+    const io = (globalThis as unknown as { io?: any }).io;
+    if (io) {
+      // Personal socket rooms are authenticated; notify only this conversation's participants.
+      const members = await prisma.directConversationParticipant.findMany({ where: { conversationId }, select: { userId: true } });
+      for (const member of members) io.to(`user_${member.userId}`).emit("dm_updated", outgoing);
+    }
+    return NextResponse.json({ ok: true, message: outgoing });
   }
+
+  if (message.isDeleted) return NextResponse.json({ error: "Message deleted" }, { status: 409 });
 
   // Edit the text (only the sender, not a deleted message)
   if (body.action === "edit") {

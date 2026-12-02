@@ -1,3 +1,4 @@
+import { redactDeletedMessage } from "@/lib/deleted-message";
 import { after, NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -62,6 +63,7 @@ export async function GET(
         select: {
           id: true,
           text: true,
+          isDeleted: true,
           sender: { select: { displayName: true } },
         },
       },
@@ -89,7 +91,7 @@ export async function GET(
   }
 
   return NextResponse.json({
-    messages: messages.reverse().map(m => ({ ...m, ...(clientIds.has(m.id) ? { clientId: clientIds.get(m.id) } : {}) })),
+    messages: messages.reverse().map(m => ({ ...redactDeletedMessage(m), ...(clientIds.has(m.id) ? { clientId: clientIds.get(m.id) } : {}) })),
     hasMore,
     nextCursor: hasMore ? messages[0]?.id : null,
     // where the reader stopped BEFORE this request marked the conversation read (the app's «Новые сообщения» divider)
@@ -162,6 +164,7 @@ export async function POST(
         select: {
           id: true,
           text: true,
+          isDeleted: true,
           sender: { select: { displayName: true } },
         },
       },
@@ -193,7 +196,7 @@ export async function POST(
   });
 
   // Emit via Socket.IO to conversation room
-  const outgoing = { ...message, conversationId, ...(clientId ? { clientId } : {}) };
+  const outgoing = { ...redactDeletedMessage(message), conversationId, ...(clientId ? { clientId } : {}) };
   const io = globalForIO.io;
   if (io) {
     io.to(`conv_${conversationId}`).emit("new_dm", outgoing);

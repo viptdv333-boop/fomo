@@ -112,7 +112,7 @@ export function Bubble({
           ) : (
             <div className="ac-who">{m.who}</div>
           ))}
-        {m.reply && <div className="ac-reply">{m.reply}</div>}
+        {m.reply && !m.deleted && <div className="ac-reply">{m.reply}</div>}
         {m.deleted ? (
           <div className="ac-text ac-deleted">{t("msg.deleted")}</div>
         ) : (

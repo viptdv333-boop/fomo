@@ -1,5 +1,7 @@
 "use client";
 
+import { applyMessageUpdate } from "@/lib/deleted-message";
+
 import { useEffect, useState, useRef, useCallback, useMemo } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
@@ -415,7 +417,7 @@ export default function ChatRoom({ roomId, roomName, isClosed, isArchived, onOpe
 
     const onUpdated = (msg: Message) => {
       if (msg.roomId && msg.roomId !== roomId || !history.current.live(roomId, msg.id)) return;
-      setMessages((prev) => prev.map((m) => (m.id === msg.id ? msg : m)));
+      setMessages((prev) => applyMessageUpdate(prev, msg));
     };
     socket.on("message_updated", onUpdated);
 
@@ -715,7 +717,7 @@ export default function ChatRoom({ roomId, roomName, isClosed, isArchived, onOpe
       });
       if (!res.ok) throw new Error(String(res.status));
       const updated = await res.json();
-      if (history.current.live(roomId, updated.id)) setMessages((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
+      if (history.current.live(roomId, updated.id)) setMessages((prev) => applyMessageUpdate(prev, updated));
       cancelEdit();
     } catch {
       // keep the edit open: a long text must not be lost on a failed request
@@ -743,7 +745,7 @@ export default function ChatRoom({ roomId, roomName, isClosed, isArchived, onOpe
       });
       if (res.ok) {
         const updated = await res.json();
-        if (history.current.live(roomId, updated.id)) setMessages((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
+        if (history.current.live(roomId, updated.id)) setMessages((prev) => applyMessageUpdate(prev, updated));
       }
     } catch {}
   }
@@ -1151,7 +1153,7 @@ export default function ChatRoom({ roomId, roomName, isClosed, isArchived, onOpe
                       </div>
 
                       {/* Reply preview */}
-                      {msg.replyTo && (
+                      {msg.replyTo && !msg.isDeleted && (
                         <div className="mt-1 mb-1 pl-3 border-l-2 border-green-400 bg-green-50/50 dark:bg-green-900/20 rounded-r py-1 pr-2 max-w-full">
                           <span className="text-xs font-semibold text-green-600 dark:text-green-400">
                             {msg.replyTo.user.displayName}

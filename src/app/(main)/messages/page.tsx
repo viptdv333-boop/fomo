@@ -1,5 +1,7 @@
 "use client";
 
+import { applyMessageUpdate } from "@/lib/deleted-message";
+
 import { useEffect, useRef, useState, useCallback, Suspense } from "react";
 import { useSession } from "next-auth/react";
 import { useSearchParams } from "next/navigation";
@@ -260,6 +262,18 @@ function MessagesPage() {
       loadConversations();
     };
 
+    const handleUpdatedDm = (msg: Message & { conversationId?: string }) => {
+      if (msg?.conversationId === activeConvRef.current && msg.id && msg.sender) {
+        messageVersion.current++;
+        setMessages(prev => applyMessageUpdate(prev, msg));
+        const updateRows = (rows: { convId: string; message: Message }[]) => rows.map(row => row.convId === msg.conversationId
+          ? { ...row, message: applyMessageUpdate([row.message], msg)[0] } : row);
+        setLiveMessages(updateRows);
+        setOutgoing(updateRows);
+      }
+      void loadConversations();
+    };
+    socket.on("dm_updated", handleUpdatedDm);
     socket.on("new_dm", handleNewDm);
 
     const handleUserOnline = (userId: string) => {
@@ -273,6 +287,7 @@ function MessagesPage() {
 
     return () => {
       socket.off("new_dm", handleNewDm);
+      socket.off("dm_updated", handleUpdatedDm);
       socket.off("user_online", handleUserOnline);
       socket.off("user_offline", handleUserOffline);
     };
@@ -506,11 +521,22 @@ function MessagesPage() {
 
   async function deleteMessage(msgId: string) {
     if (!activeConvId) return;
-    await fetch(`/api/messages/conversations/${activeConvId}/messages/${msgId}`, {
+    const response = await fetch(`/api/messages/conversations/${activeConvId}/messages/${msgId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "delete" }),
     });
+    if (response.ok) {
+      const data = await response.json();
+      if (data.message) {
+        messageVersion.current++;
+        setMessages(prev => applyMessageUpdate(prev, data.message));
+        const updateRows = (rows: { convId: string; message: Message }[]) => rows.map(row => row.convId === activeConvId
+          ? { ...row, message: applyMessageUpdate([row.message], data.message)[0] } : row);
+        setLiveMessages(updateRows);
+        setOutgoing(updateRows);
+      }
+    }
     await loadMessages(activeConvId);
   }
 
