@@ -29,3 +29,11 @@
 .femoji-trigger{display:inline-flex;align-items:center;justify-content:center;padding:6px;color:#849289;border:0;background:transparent;border-radius:8px;cursor:pointer;flex-shrink:0}
 .femoji-trigger:hover{color:#00a34e;background:#00a34e14}
 .femoji-more{border:0;background:transparent;padding:4px}.femoji-packs{scrollbar-width:none}.femoji-packs::-webkit-scrollbar{display:none}
+
+.femoji-quick{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px;margin:0 16px 14px;padding:6px;border-radius:12px;border:1px solid #849b8e25;background:var(--app-card,#f6f7f8)}
+.femoji-quick>button{display:flex;align-items:center;justify-content:center;width:100%;height:44px;min-width:0;border:0;padding:4px;border-radius:9px;background:transparent;color:inherit;cursor:pointer;touch-action:manipulation}
+.femoji-quick>button:hover,.femoji-quick>button[aria-pressed=true]{background:#20bf7924}
+.femoji-quick>button:focus-visible{outline:2px solid #00ac68;outline-offset:-2px}
+.femoji-quick>.femoji-more{width:100%;height:44px}
+.dark .femoji-quick{background:var(--app-card,#232f3b)}
+@media(max-width:359px){.femoji-quick{margin-left:4px;margin-right:4px;grid-template-columns:repeat(6,minmax(0,1fr))}}

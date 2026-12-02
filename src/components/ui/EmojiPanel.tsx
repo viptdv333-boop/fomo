@@ -26,11 +26,12 @@ export default function EmojiPanel({onSelect, selected = [], reaction = false}:{
   const choose=(value:string)=>{
     const next=addRecentEmoji(recent,value);setRecent(next);
     try{localStorage.setItem(RECENT_EMOJI_KEY,JSON.stringify(next))}catch{}
+    window.dispatchEvent(new Event("fomo:emoji-recent"));
     onSelect(value);
   };
   const all=searchEmojis(query,tab==="stickers");
   const categories=EMOJI_CATEGORIES.filter(c=>tab!=="stickers"||["recent","fomo","moex"].includes(c.key));
-  const defaults=[...QUICK_REACTIONS,":fomo-bull:",":fomo-bear:",":fomo-rocket:",":fomo-diamond:",":moex-sber:",":moex-gazp:",":moex-lkoh:",":moex-ydex:"];
+  const defaults=QUICK_REACTIONS;
   const currentRecent=(recent.length?recent:defaults).filter(v=>tab!=="stickers"||["fomo","moex"].includes(customEmoji(v)?.category??""));
   const recentItems:EmojiItem[]=currentRecent.map(value=>({value,name:emojiName(value),category:"recent"}));
   const sections=query.trim()?[{key:"search",name:words.results,items:all}]:categories.map(c=>({key:c.key,name:c.key==="recent"&&!recent.length?words.popular:categoryName(c,locale),items:c.key==="recent"?recentItems:all.filter(e=>e.category===c.key)})).filter(s=>s.items.length);

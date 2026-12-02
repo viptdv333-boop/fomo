@@ -1,4 +1,5 @@
 "use client";
+import {QUICK_REACTIONS} from "@/lib/emoji-catalog";
 import EmojiPicker from "@/components/ui/EmojiPicker";
 import { EmojiGlyph } from "@/components/ui/EmojiGlyph";
 import Linkify from "@/components/shared/Linkify";
@@ -621,8 +622,6 @@ function MessagesPage() {
   useOutboxSent(outboxTarget, () => { if (activeConvId) void loadMessages(activeConvId); });
   const bgClass = CHAT_BACKGROUNDS.find(b => b.id === chatBg)?.class || "";
 
-  const QUICK_REACTIONS = ["👍", "❤️", "😂", "🔥", "👎", "😮"];
-
   const filteredDmUsers = contactFilter
     ? dmUsers.filter(u =>
         u.displayName.toLowerCase().includes(contactFilter.toLowerCase()) ||
@@ -1036,13 +1035,13 @@ function MessagesPage() {
                           dropped on touch devices, which use the tap-to-open action sheet instead. */}
                       {!msg.isDeleted && (
                         <div className={`flex gap-0.5 mt-1 min-h-4 pointer-coarse:hidden ${isMe ? "justify-end" : ""}`}>
-                          {(hoveredMsgId === msg.id || reactionPickerId===msg.id) && QUICK_REACTIONS.map((emoji) => (
+                          {(hoveredMsgId === msg.id || reactionPickerId===msg.id) && QUICK_REACTIONS.slice(0,6).map((emoji) => (
                             <button
                               key={emoji}
                               onClick={() => reactToMessage(msg.id, emoji)}
                               className="text-xs hover:scale-125 transition-transform"
                             >
-                              {emoji}
+                              <EmojiGlyph value={emoji} size={20}/>
                             </button>
                           ))}
                         </div>

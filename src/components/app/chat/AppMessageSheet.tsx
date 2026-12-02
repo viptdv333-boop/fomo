@@ -1,6 +1,5 @@
 "use client";
-import EmojiPicker from "@/components/ui/EmojiPicker";
-import { EmojiGlyph } from "@/components/ui/EmojiGlyph";
+import QuickReactions from "@/components/ui/QuickReactions";
 
 import type { ReactNode } from "react";
 import { useT } from "@/lib/i18n/client";
@@ -44,14 +43,7 @@ export default function AppMessageSheet({
   return (
     <AppSheet childrenFirst title={author} onClose={onClose} left={undefined} right={{ label: t("appui.chat.done"), onClick: onClose }} doneLabel={t("appui.chat.done")} sections={[{ key: "a", rows }]} intro={undefined}>
       {preview && <div className="ac-quotepv">{preview}</div>}
-      <div className="ac-reacts">
-        {reactions.map((e) => (
-          <button key={e} type="button" data-on={mine.includes(e) ? "1" : undefined} aria-pressed={mine.includes(e)} onClick={() => onReact(e)}>
-            <EmojiGlyph value={e} size={25} />
-          </button>
-        ))}
-        <EmojiPicker reaction selected={mine} onSelect={onReact}/>
-      </div>
+      <QuickReactions selected={mine} onReact={onReact} fallback={reactions}/>
     </AppSheet>
   );
 }

@@ -1,4 +1,5 @@
 "use client";
+import {QUICK_REACTIONS} from "@/lib/emoji-catalog";
 import EmojiPicker from "@/components/ui/EmojiPicker";
 
 import { applyMessageUpdate } from "@/lib/deleted-message";
@@ -44,8 +45,6 @@ interface DmMsg {
   sender: { id: string; displayName: string; avatarUrl: string | null };
   replyTo: { id: string; text: string; sender: { displayName: string } } | null;
 }
-
-const QUICK_REACTIONS = ["👍", "❤️", "😂", "🔥", "👎", "😮"] as const;
 const POLL_MS = 10_000;
 
 function toView(m: DmMsg, myId: string | undefined): ViewMsg {

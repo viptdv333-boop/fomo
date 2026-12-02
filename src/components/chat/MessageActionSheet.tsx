@@ -1,6 +1,5 @@
 "use client";
-import EmojiPicker from "@/components/ui/EmojiPicker";
-import { EmojiGlyph } from "@/components/ui/EmojiGlyph";
+import QuickReactions from "@/components/ui/QuickReactions";
 
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -95,26 +94,7 @@ export default function MessageActionSheet({
           {preview && <div className="text-xs text-gray-500 dark:text-gray-400 truncate">{preview}</div>}
         </div>
 
-        <div className="flex gap-1 overflow-x-auto" aria-label={reactionLabel}>
-          {reactions.map((emoji) => {
-            const active = mine.includes(emoji);
-            return (
-              <button
-                key={emoji}
-                type="button"
-                onClick={guarded(() => onReact(emoji))}
-                className={`h-12 min-w-11 flex-1 rounded-xl text-2xl leading-none flex items-center justify-center border transition active:scale-95 ${
-                  active
-                    ? "bg-green-100 dark:bg-green-900/40 border-green-400 dark:border-green-700"
-                    : "bg-gray-100 dark:bg-gray-800 border-transparent"
-                }`}
-              >
-                <EmojiGlyph value={emoji} size={25} />
-              </button>
-            );
-          })}
-          <EmojiPicker reaction selected={mine} onSelect={value=>{if(armed())onReact(value)}}/>
-        </div>
+        <QuickReactions selected={mine} fallback={reactions} onReact={value=>{if(armed())onReact(value)}}/>
 
         {actions.length > 0 && (
           <div className="grid grid-cols-2 gap-2 mt-3">
