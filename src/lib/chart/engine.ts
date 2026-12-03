@@ -1491,8 +1491,8 @@ export class ChartEngine {
     if (this.dirtyBase || more) {
       this.updateBase();
       if (this.updateAutoScale(dt, immediate)) more = true;
-      this.drawBase();
       this.dirtyBase = false;
+      this.drawBase(); // a wider axis may request a second layout/paint
       this.dirtyOver = true;
       this.notifyView();
     }
@@ -1752,11 +1752,11 @@ export class ChartEngine {
 
     // keep the axis wide enough for the widest label
     // macOS look: the scale is a wide column, the tags carry their names inside (design: 132px)
-    const need = Math.max(this.opts.macLook && !this.leader ? 88 : this.opts.showTagCaptions ? 58 : 52, Math.ceil(maxLabelW + 18));
+    const need = Math.max(this.opts.macLook && !this.leader ? 88 : this.opts.showTagCaptions ? 58 : 52, Math.ceil(maxLabelW + 18), this.axisTagsWidth());
     this.naturalAxisW = need;
     // windows of one group ask for one common width (minAxisW), a lone chart keeps its small hysteresis
     const want = Math.max(need, this.minAxisW);
-    if (this.minAxisW > 0 ? want !== this.axisW : Math.abs(want - this.axisW) > 6) {
+    if (this.minAxisW > 0 ? want !== this.axisW : want > this.axisW || want < this.axisW - 6) {
       this.axisW = want;
       if (this.leader) this.resync = true;
       this.dirtyBase = true;
@@ -2586,6 +2586,38 @@ export class ChartEngine {
     return out;
   }
 
+  private axisTagName(t: EngineTag): string {
+    return (t.caption ?? t.lineName ?? "").replace(/^(\S+) \1(?=\s|$)/, "$1");
+  }
+
+  /** The scale must fit the whole name AND value, using the fonts that paint them. */
+  private axisTagsWidth(): number {
+    const ctx = this.bctx;
+    const fs = this.opts.scaleFontSize;
+    const ff = this.opts.fontFamily;
+    let width = 0;
+    ctx.save();
+    for (const t of this.collectAxisTags()) {
+      ctx.font = `500 ${fs}px ${ff}`;
+      const valueW = ctx.measureText(t.text).width;
+      let need = valueW + (t.icon ? 31 : 18);
+      if (this.opts.macLook && !(this.opts.phoneTags && t.id.startsWith("ind:"))) {
+        const name = this.axisTagName(t);
+        if (name) {
+          ctx.font = `500 ${Math.max(10, fs - 2)}px ${ff}`;
+          need = Math.max(need, ctx.measureText(name).width + valueW + 24);
+        }
+      }
+      if (t.extra) {
+        ctx.font = `500 ${fs}px ${ff}`;
+        need = Math.max(need, ctx.measureText(t.extra).width + 18);
+      }
+      width = Math.max(width, Math.ceil(need));
+    }
+    ctx.restore();
+    return width;
+  }
+
   private drawAxisTags(ctx: CanvasRenderingContext2D) {
     const tags = this.collectAxisTags();
     if (tags.length === 0) return;
@@ -2649,7 +2681,7 @@ export class ChartEngine {
         // macOS look: one rounded tag with the name on the left and the value on the right (the price tag solid, the others outlined)
         if (this.opts.macLook && (t.caption || t.id === "last" || t.lineName)) {
           const solid = t.id === "last" || t.id.startsWith("layer:");
-          const name = (t.caption ?? t.lineName ?? "").replace(/^(\S+) \1(?=\s|$)/, "$1");
+          const name = this.axisTagName(t);
           ctx.save();
           ctx.beginPath();
           // Keep the countdown inside the price tag, like TradingView. Drawing it as a second,
@@ -2672,15 +2704,11 @@ export class ChartEngine {
           ctx.textAlign = "right";
           ctx.font = `500 ${fs}px ${ff}`;
           ctx.fillText(t.text, x0 + w - 8, cy2);
-          const vw = ctx.measureText(t.text).width;
           if (name) {
             ctx.textAlign = "left";
             ctx.font = `500 ${Math.max(10, fs - 2)}px ${ff}`;
             ctx.globalAlpha = 0.85;
-            let nm = name;
-            const room = w - 16 - vw - 6;
-            while (nm.length > 1 && ctx.measureText(nm).width > room) nm = nm.slice(0, -1);
-            ctx.fillText(nm, x0 + 8, cy2);
+            ctx.fillText(name, x0 + 8, cy2);
             ctx.globalAlpha = 1;
           }
           if (t.extra) {
