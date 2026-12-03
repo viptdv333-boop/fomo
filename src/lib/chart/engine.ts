@@ -1639,7 +1639,7 @@ export class ChartEngine {
     // vertical grid
     if (this.opts.showGrid && this.opts.gridV) {
       ctx.strokeStyle = th.grid;
-      ctx.lineWidth = 1;
+      ctx.lineWidth = 0.5;
       ctx.beginPath();
       for (const tk of timeTicks) {
         const x = this.snap(tk.x);
@@ -1677,7 +1677,7 @@ export class ChartEngine {
       const ticks = this.priceTicks(pane);
       if (this.opts.showGrid && this.opts.gridH) {
         ctx.strokeStyle = th.grid;
-        ctx.lineWidth = 1;
+        ctx.lineWidth = 0.5;
         ctx.beginPath();
         for (const v of ticks) {
           const y = pane.top + this.snap(this.paneY(pane, v));

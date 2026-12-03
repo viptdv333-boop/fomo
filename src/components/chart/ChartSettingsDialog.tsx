@@ -344,7 +344,7 @@ export default function ChartSettingsDialog({ open, onClose, api, theme, autoSca
         {sw(theme.crosshair, (c) => col("crosshair", c))}
       </Row>
       <Row label={t("cs.ch.width")}>
-        <Sel value={ch.width} options={[1, 2, 3].map((n) => ({ id: n, label: `${n} px` }))} onChange={(v) => set((x) => ({ ...x, crosshair: { ...x.crosshair, width: Number(v) } }))} width={90} />
+        <Sel value={ch.width} options={[0.5, 1, 2, 3].map((n) => ({ id: n, label: `${n.toLocaleString(locale)} px` }))} onChange={(v) => set((x) => ({ ...x, crosshair: { ...x.crosshair, width: Number(v) } }))} width={90} />
       </Row>
       <Row label={t("cs.ch.style")}>
         <Sel
