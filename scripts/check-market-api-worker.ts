@@ -24,6 +24,7 @@ async function boot(worker: boolean) {
  assert.equal(jobs, worker ? 0 : 1, 'Only the main server owns sockets and scheduled jobs');
  assert.equal(options.hostname, worker ? '127.0.0.1' : '0.0.0.0');
  assert.equal(bind[0], worker ? 3101 : 3000);
+  assert.equal(bind[1], worker ? '127.0.0.1' : '0.0.0.0', 'HTTP socket binds to the intended interface');
  const request = (method: string, url: string) => { let status = 200; const res = { writeHead(n: number) { status = n; }, end() {} }; handler({ method, url, headers: {} }, res); return status; };
  assert.equal(request('GET', '/api/quotes?symbols=BR'), 200);
  assert.equal(request('POST', '/api/orderflow'), 200);

@@ -145,7 +145,7 @@ app.prepare().then(() => {
   // notification, subscription or reminder jobs. Those have one owner only.
   if (!marketApi) initSocket(httpServer);
 
-  httpServer.listen(port, () => {
+  httpServer.listen(port, hostname, () => {
     console.log(`> Ready on http://${hostname}:${port}`);
   });
 });
