@@ -27,7 +27,7 @@ import {
 import { transformBars } from "./transforms";
 import { MIN_SUB_RATIO, dragRatio, isCompactWidth, layoutHeights } from "./pane-layout";
 import { WIN_PANE } from "./windows-layout";
-import { cleanCandles, mergeCandle } from "./candles";
+import { cleanCandles, mergeCandleTail, mergeCandle } from "./candles";
 import { withAlpha } from "./settings";
 import { barCountdownMs, countdownUnits, formatCountdown } from "./bar-clock";
 import { drawBell, drawLock, stackTags, tagCaption, type TagBlock } from "./axis-tags";
@@ -589,6 +589,20 @@ export class ChartEngine {
     if (this.pinch) this.pinch.index += shift;
     this.invalidate();
     for (const f of this.followers) f.adopt(this, false);
+  }
+
+  /** Subscription/history tails repair several bars with one display rebuild, preserving the visible chart time. */
+  upsertTail(incoming: Candle[]) {
+    const merged=mergeCandleTail(this.candles,incoming,this.opts.allowZeroPrices);
+    if(!merged) return;
+    const nb=this.bars.length;
+    const atLatest=this.r>=nb-1-0.5 && this.r<=nb-1+this.plotW()/this.barSpacing;
+    const rightTime=this.indexToTime(this.r);
+    this.candles=merged;
+    this.rebuildDisplay();
+    this.r=atLatest ? this.r+this.bars.length-nb : this.timeToIndex(rightTime);
+    this.invalidate();
+    for(const f of this.followers) f.adopt(this,false);
   }
 
   /**

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
-import { mergeCandle, MERGE_LOOKBACK } from "../src/lib/chart/candles";
+import { mergeCandle, mergeCandleTail, MERGE_LOOKBACK } from "../src/lib/chart/candles";
 import { aggregateTail, tailRefreshQueue } from "../src/lib/chart/live-tail";
 import { keepLive } from "../src/lib/chart/live-bar";
 import type { Candle } from "../src/lib/chart/types";
@@ -77,7 +77,7 @@ async function main() {
     const key="moex|PLD1!|15|false|";
     const dataKeyRef={current:key};
     const livePokeRef:any={current:null};
-    const engine={getCandles:()=>chart,upsertCandle:(c:Candle)=>mergeCandle(chart,c)};
+    const engine={getCandles:()=>chart,upsertCandle:(c:Candle)=>mergeCandle(chart,c),upsertTail:(cs:Candle[])=>{chart=mergeCandleTail(chart,cs)??chart}};
     const payload=()=>({candles:[bar(start+15*min,972),bar(start+30*min,973)],delayed:false});
     const context:any={
       prefsLoaded:true,source:"moex",ticker:"PLD1!",prefs:{interval:"15"},adjusted:false,continuous:false,chainDay:"",replayActive:false,

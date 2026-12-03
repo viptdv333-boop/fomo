@@ -113,3 +113,22 @@ export function mergeCandle(list: Candle[], raw: { t?: unknown; o?: unknown; h?:
   }
   return "none";
 }
+
+/** Apply a bounded authoritative tail in one pass; missing bars are real rows, never synthetic padding. */
+export function mergeCandleTail(list: Candle[], incoming: Candle[], allowZero = false): Candle[] | null {
+  if (!list.length || !incoming.length) return null;
+  const cut = Math.max(0, list.length - 120);
+  const tail = new Map(list.slice(cut).map(c => [c.t, c]));
+  const first = list[cut].t;
+  for (const raw of incoming) {
+    if (raw.t < first) continue;
+    const c = cleanCandle(raw, undefined, allowZero);
+    if (c) tail.set(c.t, c);
+  }
+  const merged = [...tail.values()].sort((a,b) => a.t-b.t);
+  const old = list.slice(cut);
+  if (merged.length === old.length && merged.every((c,i) => {
+    const o=old[i]; return c.t===o.t && c.o===o.o && c.h===o.h && c.l===o.l && c.c===o.c && c.v===o.v;
+  })) return null;
+  return list.slice(0,cut).concat(merged);
+}

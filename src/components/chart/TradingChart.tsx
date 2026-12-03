@@ -5,7 +5,7 @@ import { validChartDraft, type ChartIdeaDraft } from "@/lib/chart/publish";
 
 import { publishLiveQuote } from "@/lib/chart/live-quotes";
 
-import { useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { useSession } from "next-auth/react";
 import { ChartEngine } from "@/lib/chart/engine";
 import { DARK_THEME, LIGHT_THEME, type Candle, type ChartType } from "@/lib/chart/types";
@@ -66,14 +66,14 @@ import { BybitTradeStream, foldTrades, type StreamState } from "@/lib/chart/seco
 import { BinanceTradeStream } from "@/lib/chart/binance-stream";
 import { MoexSecondsFeed, useMoexSeconds } from "@/lib/chart/moex-seconds-client";
 import { fetchSecondsPage } from "@/lib/chart/seconds-history-client";
-import { SecondsAgg, type SecReason } from "@/lib/moex-seconds";
+import { SecondsAgg, type SecReason, type SecSnapshot } from "@/lib/moex-seconds";
 import { setMoexSeconds } from "@/lib/chart/timeframes";
 import { openChannel, type Channel } from "@/lib/chart/account-sync";
 import { listenDrawingSync } from "@/lib/chart/drawing-sync-events";
 import { getSocket } from "@/lib/socket";
 import { KIND_DRAWINGS, KIND_INDICATORS, KIND_PREFS, drawingsKey as drawingsAccountKey, fitDrawings, isEmptyDrawings, isEmptyIndicators, paneKey } from "@/lib/chart/sync-logic";
 import { cleanCandles } from "@/lib/chart/candles";
-import { aggregateTail, tailRefreshQueue } from "@/lib/chart/live-tail";
+import { aggregateTail, tailRefreshQueue, snapshotTail, preserveLoadedLive } from "@/lib/chart/live-tail";
 import { gateQuote, isIntraday, keepLive, liveTarget, mergeQuote, quoteDelayed, quoteMoment, remember, retryDelayMs, secondsBasis, type LiveMemo } from "@/lib/chart/live-bar";
 import { candleKey, clockLabel, freshness, peekBars, readBars, readHistory, writeBars, writeHistory, type BarsResult } from "@/lib/chart/candle-cache";
 import { useOnline } from "@/lib/offline/useOnline";
@@ -319,6 +319,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
   const realtimeTailRef = useRef({ key: "", at: 0 });
   /** the live poll of the current chart: called when new bars were put on the chart, so the newest bar gets the live price at once */
   const livePokeRef = useRef<((key: string) => void) | null>(null);
+  const streamPokeRef = useRef<((key: string) => void) | null>(null);
   /** failed live loads in a row for the chart key (the pause before the next try grows) */
   const retryRef = useRef(0);
   const retryKeyRef = useRef("");
@@ -890,6 +891,18 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
     wasOnline.current = online;
   }, [online, storedAt]);
 
+  // A symbol chip must never spend a paint showing the previous symbol's candles.
+  useLayoutEffect(() => {
+    if(!prefsLoaded) return;
+    const key=`${source}|${ticker}|${prefs.interval}|${adjusted}|${continuous ? chainDay : ""}`;
+    if(dataKeyRef.current && dataKeyRef.current!==key) {
+      dataKeyRef.current="";
+      engineRef.current?.setData([]);
+      setHeadLegend(null);
+      setLoading(true);
+    }
+  },[prefsLoaded,source,ticker,prefs.interval,adjusted,continuous,chainDay]);
+
   /* data for the current symbol and timeframe */
   useEffect(() => {
     if (!prefsLoaded) return;
@@ -970,7 +983,10 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
     (async () => {
       // the picture goes up from the stored bars (if any), the live answer replaces it as soon as it is here; the live feed waits for the live bars
       const apply = (res: BarsResult, stored: number | null) => {
-      const { candles, tzMin, delayed, fx, err, resolved } = res;
+      const { tzMin, delayed, fx, err, resolved } = res;
+      const key = `${source}|${ticker}|${iv}|${adjusted}|${continuous ? chainDay : ""}`;
+      const sameLive = dataKeyRef.current===key && realtimeTailRef.current.key===key && realtimeTailRef.current.at>0;
+      const candles = stored===null && sameLive ? preserveLoadedLive(res.candles,engine.getCandles(),liveMemoRef.current,Date.now()) : res.candles;
       resolvedRef.current = resolved ?? "";
       const tzMs = source === "moex" ? tzMin * 60_000 : 0;
       // labels show the exchange's wall clock: MOEX as parsed on the server, others in the viewer's zone
@@ -978,7 +994,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
       // chart time = real UTC ms + offsetMs (MOEX candles carry Moscow wall time minus the server's zone)
       const offsetMs = (source === "moex" ? MSK_MS : 0) - tzMs;
       shiftRef.current = { tzMs, displayShiftMs, offsetMs };
-      setCandlesDelayed(delayedNow(source, delayed, candles[candles.length - 1]?.t, offsetMs, iv));
+      setCandlesDelayed(delayedNow(source, delayed, candles[candles.length - 1]?.t, offsetMs, iv, Date.now(), sameLive ? realtimeTailRef.current.at : 0));
       setFxInfo(fx ?? null);
       setAdjustmentBoundary(res.adjustmentBoundary ?? null);
       // sessions / days of the order flow indicators follow the exchange clock
@@ -1001,14 +1017,16 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
       });
       // the live answer replaces the stored bars of the SAME series (or a retry refreshes the picture): the user's view stays where it is —
       // zoom, position, scales; a new symbol / interval / chain day opens with the default view
-      const key = `${source}|${ticker}|${iv}|${adjusted}|${continuous ? chainDay : ""}`;
       engine.setData(candles, dataKeyRef.current === key);
       drawings.setHistoryPending(false);
       // the live quote is merged into these bars from now on, stored ones too: a stored picture must not sit on an old last price
       dataKeyRef.current = key;
       sleepingBars.current = { key: dataKeyRef.current, res, stored };
-      liveMemoRef.current = null;
-      realtimeTailRef.current = { key, at: 0 };
+      if(!sameLive) {
+        liveMemoRef.current = null;
+        realtimeTailRef.current = { key, at: 0 };
+      }
+      streamPokeRef.current?.(key);
       refreshInd();
       setEmpty(candles.length === 0);
       setEmptyWhy(candles.length === 0 && (continuous || source === "twelvedata" || source === "databento") ? err ?? null : null);
@@ -1272,10 +1290,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
         const now = Date.now();
         // the last few bars: the newest one is replaced, the one that closed a moment ago gets its final numbers; the newest keeps the live price
         // a moment (the server's bar may be older than the quote on the chart)
-        for (const c of candles) {
-          // aggregateTail already follows the chart grid and omits the partial first bucket, including for a previous missing bar.
-          engine.upsertCandle(keepLive(c, liveMemoRef.current, now, pollMs * 2.5));
-        }
+        engine.upsertTail(candles.map(c=>keepLive(c,liveMemoRef.current,now,pollMs*2.5)));
         refreshInd();
       } catch {
       } finally {
@@ -1322,7 +1337,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
     let stopped = false;
     const liveTickers=new Set([ticker]);
     // ticks of one frame are folded into one move of the bar: the last price, the extremes and the volume
-    let acc: { price: number; hi: number; lo: number; vol: number; at: number } | null = null;
+    let acc: { price: number; open: number; hi: number; lo: number; vol: number; at: number } | null = null;
     let frame: ReturnType<typeof requestAnimationFrame> | undefined;
     let latestTradeAt = 0;
     let latestPrice = 0;
@@ -1340,10 +1355,11 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
       if (!gate.accept) return;
       const { tzMs, offsetMs: off } = shiftRef.current;
       const now = Date.now();
-      const target = liveTarget({ interval: iv, source, now, tzMs, offsetMs: off, last });
+      const target = liveTarget({ interval: iv, source, now: a.at, tzMs, offsetMs: off, last });
       // a new day on an aggregated interval needs the server's bars: the quote poll above reloads them
       if (target.kind === "reload" || target.t < last.t) return;
       let bar = mergeQuote(last, target.t, a.price);
+      if(target.t>last.t) bar={...bar,o:a.open,h:Math.max(bar.h,a.open),l:Math.min(bar.l,a.open)};
       if (a.hi > bar.h) bar = { ...bar, h: a.hi };
       if (a.lo < bar.l) bar = { ...bar, l: a.lo };
       if (a.vol > 0) bar = { ...bar, v: bar.v + a.vol };
@@ -1361,12 +1377,33 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
         refreshInd();
       }
     };
-    const tick = (price: number, hi: number, lo: number, vol: number, at = Date.now()) => {
-      if (!(price > 0)) return;
+    const tick = (price: number, hi: number, lo: number, vol: number, at = Date.now(), open = price) => {
+      if (!(price > 0) || !Number.isFinite(at)) return;
+      if(at < latestTradeAt) {
+        const last=engineRef.current?.getCandles().at(-1);
+        const {tzMs,offsetMs}=shiftRef.current;
+        if(!last) return;
+        const previous=liveTarget({interval:iv,source,now:at,tzMs,offsetMs,last});
+        const newest=liveTarget({interval:iv,source,now:latestTradeAt,tzMs,offsetMs,last});
+        if(previous.kind!=="bar" || newest.kind!=="bar" || previous.t!==newest.t) return;
+        price=latestPrice; // Same-minute delayed OHLC/volume is useful, but cannot rewind the latest trade.
+      }
+      if(acc) {
+        const last=engineRef.current?.getCandles().at(-1);
+        const {tzMs,offsetMs}=shiftRef.current;
+        if(last) {
+          const before=liveTarget({interval:iv,source,now:acc.at,tzMs,offsetMs,last});
+          const next=liveTarget({interval:iv,source,now:at,tzMs,offsetMs,last});
+          if(before.kind!==next.kind || (before.kind==="bar" && next.kind==="bar" && before.t!==next.t)) {
+            if(frame!==undefined) cancelAnimationFrame(frame);
+            flush();
+          }
+        }
+      }
       if (at >= latestTradeAt) { latestPrice = price; latestTradeAt = at; }
       else price = latestPrice;
-      if (!acc) acc = { price, hi: Math.max(hi, price), lo: Math.min(lo, price), vol, at: latestTradeAt };
-      else acc = { price, hi: Math.max(acc.hi, hi, price), lo: Math.min(acc.lo, lo, price), vol: acc.vol + vol, at: latestTradeAt };
+      if (!acc) acc = { price, open, hi: Math.max(hi, price), lo: Math.min(lo, price), vol, at: latestTradeAt };
+      else acc = { price, open: acc.open, hi: Math.max(acc.hi, hi, price), lo: Math.min(acc.lo, lo, price), vol: acc.vol + vol, at: latestTradeAt };
       if (frame === undefined) frame = requestAnimationFrame(flush);
     };
     let stop: () => void = () => {};
@@ -1380,10 +1417,38 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
     } else if (sessionUserId) {
       // the trade feed delivers 1-second bars: every update carries the second's close, extremes and (cumulative) volume
       const seenVol = new Map<number, number>();
+      let pending: SecSnapshot | null=null;
+      const applySnapshot=(key:string) => {
+        const engine=engineRef.current;
+        if(stopped || key!==dataKey || dataKeyRef.current!==dataKey || !engine || !pending || !engine.getCandles().length) return;
+        const snapshot=pending;
+        pending=null;
+        const bars=snapshotTail(snapshot,iv,engine.getCandles(),shiftRef.current.tzMs);
+        if(!bars.length) return;
+        const now=Date.now();
+        engine.upsertTail(bars.map(c=>keepLive(c,liveMemoRef.current,now,60_000)));
+        const last=engine.getCandles().at(-1)!;
+        if(bars.at(-1)!.t===last.t) {
+          liveMemoRef.current={t:last.t,price:last.c,hi:last.h,lo:last.l,at:now};
+          if(realtimeTailRef.current.key!==dataKey || snapshot.last>realtimeTailRef.current.at) realtimeTailRef.current={key:dataKey,at:snapshot.last};
+          if(now-snapshot.last<60_000) { setCandlesDelayed(false);setQuoteDelayedMark(false); }
+        }
+        refreshInd();
+      };
+      streamPokeRef.current=applySnapshot;
       const feed = new MoexSecondsFeed(ticker, sessionUserId, {
         onSnapshot: snapshot => {
           const split=snapshot.key.lastIndexOf("_");
           if(split>0) liveTickers.add(snapshot.key.slice(0,split));
+          for(const w of snapshot.bars.slice(-400)) seenVol.set(w[0],Math.max(seenVol.get(w[0])??0,Number(w[5])||0));
+          const last=snapshot.bars.at(-1);
+          if(last && last[4]>0 && snapshot.last>latestTradeAt) {
+            latestTradeAt=snapshot.last;
+            latestPrice=last[4];
+            if(acc && acc.at<snapshot.last) acc=null;
+          }
+          pending=snapshot;
+          applySnapshot(dataKey);
         },
         onQuote: q => tick(q.price, q.price, q.price, 0, q.time),
         onBars: (wire) => {
@@ -1393,14 +1458,17 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
             const vol = Math.max(0, (Number(w[5]) || 0) - prev);
             seenVol.set(w[0], Number(w[5]) || 0);
             if (seenVol.size > 400) seenVol.delete(seenVol.keys().next().value as number);
-            tick(w[4], w[2], w[3], vol, w[0]);
+            tick(w[4], w[2], w[3], vol, w[0], w[1]);
           }
         },
         onState: () => {},
         onRefused: () => {},
       });
       feed.start();
-      stop = () => feed.stop();
+      stop = () => {
+        feed.stop();
+        if(streamPokeRef.current===applySnapshot) streamPokeRef.current=null;
+      };
     }
     return () => {
       stopped = true;
