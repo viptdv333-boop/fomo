@@ -61,6 +61,7 @@ function parseCoverage(h: string | null): { from: number; to: number } | null {
 }
 
 const EMPTY: CalEvent[] = [];
+const REQUEST_TIMEOUT_MS = 45_000;
 
 /** Events of a date range (in the display zone) with auto refresh: every minute while visible, every 15 s around releases. */
 export function useCalendarRange(range: DateRange, zone: string, enabled: boolean, lang = "ru"): CalData {
@@ -75,11 +76,20 @@ export function useCalendarRange(range: DateRange, zone: string, enabled: boolea
   const keyRef = useRef(key);
   keyRef.current = key;
 
-  const load = useCallback(async (silent: boolean) => {
+  const load = useCallback(async (silent: boolean, force = false) => {
     const k = keyRef.current;
+    // The 5 s scheduler and mobile wake events must not restart a slow request.
+    // Only an explicit refresh or a changed range replaces the previous load.
+    if (abortRef.current && !abortRef.current.signal.aborted && !force) return;
     abortRef.current?.abort();
     const ctl = new AbortController();
     abortRef.current = ctl;
+    lastRef.current = Date.now();
+    let timedOut = false;
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      ctl.abort();
+    }, REQUEST_TIMEOUT_MS);
     if (!silent && !memo.has(k)) setStatus("loading");
     try {
       const [lg, span] = k.split("|");
@@ -88,7 +98,7 @@ export function useCalendarRange(range: DateRange, zone: string, enabled: boolea
       const reason = res.headers.get("X-Calendar-Reason") || (res.ok ? "ok" : "upstream-error");
       const body: unknown = await res.json();
       if (!Array.isArray(body)) throw new Error("Invalid calendar response");
-      if (ctl.signal.aborted || keyRef.current !== k) return;
+      if (ctl.signal.aborted || abortRef.current !== ctl || keyRef.current !== k) return;
       const events = Array.isArray(body) ? (body as CalEvent[]) : [];
       const failed = events.length === 0 && (FAIL_REASONS.has(reason) || !res.ok);
       const entryNew: CacheEntry = {
@@ -113,8 +123,8 @@ export function useCalendarRange(range: DateRange, zone: string, enabled: boolea
       lastRef.current = Date.now();
       bump((n) => n + 1);
     } catch (e) {
-      if ((e as { name?: string })?.name === "AbortError") return;
-      if (keyRef.current !== k) return;
+      if (ctl.signal.aborted && !timedOut) return;
+      if (abortRef.current !== ctl || keyRef.current !== k) return;
       if (!memo.get(k)?.events.length) {
         memo.set(k, { events: [], reason: "upstream-error", stale: false, at: Date.now(), source: "none", moex: false, commodity: false, corp: false, russia: false, coverage: null });
         setStatus("error");
@@ -124,6 +134,9 @@ export function useCalendarRange(range: DateRange, zone: string, enabled: boolea
       }
       lastRef.current = Date.now();
       bump((n) => n + 1);
+    } finally {
+      clearTimeout(timeout);
+      if (abortRef.current === ctl) abortRef.current = null;
     }
   }, []);
 
@@ -148,17 +161,21 @@ export function useCalendarRange(range: DateRange, zone: string, enabled: boolea
       if (now - lastRef.current >= (hot ? 15_000 : 60_000)) void load(true);
     }, 5000);
     const onVis = () => {
-      if (!document.hidden && Date.now() - lastRef.current > 60_000) void load(true);
+      if (!document.hidden && (Date.now() - lastRef.current > 60_000 || !memo.get(keyRef.current)?.events.length)) void load(true);
     };
     document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("pageshow", onVis);
+    window.addEventListener("online", onVis);
     return () => {
       clearInterval(id);
       document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("pageshow", onVis);
+      window.removeEventListener("online", onVis);
     };
   }, [enabled, load]);
 
   const cur = memo.get(key);
-  const refresh = useCallback(() => void load(false), [load]);
+  const refresh = useCallback(() => void load(false, true), [load]);
   return {
     events: cur?.events ?? EMPTY,
     status,
