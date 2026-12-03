@@ -27,6 +27,7 @@ export const RAIL_GLYPHS: Record<string, Glyph> = {
 };
 
 export const SIDE_GLYPHS: Record<string, Glyph> = {
+  publish: ["#F4CB78", "#C98B3C", "M9 18h6M10 21h4M8.4 14.2a5.5 5.5 0 1 1 7.2 0c-1 .9-1.6 2-1.6 3.8h-4c0-1.8-.6-2.9-1.6-3.8ZM12 1v1M3 9H2M22 9h-1M4.2 2.2l1.4 1.4M19.8 2.2l-1.4 1.4", "M8.4 14.2a5.5 5.5 0 1 1 7.2 0c-1 .9-1.6 2-1.6 3.8h-4c0-1.8-.6-2.9-1.6-3.8Z"],
   watchlist: ["#7CC29B", "#4F9A74", "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01", ""],
   info: ["#7DB0D6", "#5B8FC0", "M12 3a9 9 0 100 18 9 9 0 000-18zM12 11v5M12 8h.01", "M12 3a9 9 0 100 18 9 9 0 000-18z"],
   ideas: ["#E6B877", "#CC9446", "M7 3h7l4 4v14H7zM14 3v4h4M10 13h5M10 17h5", "M7 3h7l4 4v14H7z"],

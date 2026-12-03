@@ -1424,8 +1424,9 @@ export default function RightPanel({ open, mobileOpen, visible, tab: tabProp, on
           {onPublish && <>
             <button type="button" data-testid="publish-chart" onClick={onPublish}
               title={t("chart.publish.heading")} aria-label={t("chart.publish.heading")}
-              className="tv3-rbtn tv3-press tv3-hov shrink-0 flex items-center justify-center cursor-pointer text-[var(--tv3-accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--tv3-accent)]">
-              <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" /></svg>
+              className="tv3-rbtn tv3-press tv3-hov shrink-0 flex items-center justify-center cursor-pointer text-[var(--tv3-orange)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current">
+              <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M8.4 14.2a5.5 5.5 0 1 1 7.2 0c-1 .9-1.6 2-1.6 3.8h-4c0-1.8-.6-2.9-1.6-3.8ZM12 1v1M3 9H2M22 9h-1M4.2 2.2l1.4 1.4M19.8 2.2l-1.4 1.4" /></svg>
+              <MacGlyph set="side" k="publish" />
             </button>
             <span className="tv3-rgap" />
           </>}

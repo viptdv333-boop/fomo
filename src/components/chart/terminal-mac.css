@@ -1357,3 +1357,10 @@ html.dark .tvmac [data-fav-bar] .fav-b[data-c="5"] { --rc: #de96a0; }
   .tvmac [data-fav-bar][data-compact] .fav-b svg, .tvmac [data-fav-bar][data-compact] .fav-b .mg { width: 19px; height: 19px; }
   .tvmac [data-fav-bar][data-compact] .fav-grip, .tvmac [data-fav-bar][data-compact] .fav-x { height: 28px; }
 }
+
+/* Every right-rail action uses the same glyph box, including the publish bulb. */
+.tvmac [data-tv="sidetabs"] .tv3-rbtn > svg {
+  width: var(--rail-icon) !important;
+  height: var(--rail-icon) !important;
+  flex: none;
+}

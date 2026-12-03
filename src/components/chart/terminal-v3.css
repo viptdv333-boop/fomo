@@ -308,3 +308,22 @@
     font-size: 12px;
   }
 }
+
+/* Equal right-rail controls: selection is a small marker, not an oversized tile. */
+.tv3 [data-tv="sidetabs"] button.tv3-rbtn { position: relative; }
+.tv3 [data-tv="sidetabs"] button.tv3-rbtn[aria-pressed="true"] {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.tv3 [data-tv="sidetabs"] button.tv3-rbtn[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--tv3-accent);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
