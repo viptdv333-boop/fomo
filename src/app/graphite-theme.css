@@ -1,0 +1,160 @@
+/* Owner-selected «Мягкий графит». Shared dark surfaces only; chart paint and
+   semantic/accent colours keep their existing settings. Light mode is untouched. */
+html.dark:root {
+  --graphite-page: #2f3339;
+  --graphite-wall: linear-gradient(145deg, #3c4045 0%, #2f3339 48%, #25282e 100%);
+  --graphite-card: #363b42;
+  --graphite-raised: #3e444c;
+  --graphite-line: #515964;
+  --graphite-text: #f6f7f9;
+  --graphite-muted: #c1c8d1;
+  --graphite-faint: #b2bdc9;
+
+  --color-gray-50: #fafbfc;
+  --color-gray-100: var(--graphite-text);
+  --color-gray-200: #e7ebf0;
+  --color-gray-300: #d9dee6;
+  --color-gray-400: var(--graphite-muted);
+  --color-gray-500: var(--graphite-faint);
+  --color-gray-600: #738091;
+  --color-gray-700: var(--graphite-line);
+  --color-gray-800: var(--graphite-raised);
+  --color-gray-900: var(--graphite-card);
+  --color-gray-950: #25282e;
+
+  --mac-wall: var(--graphite-wall);
+  --pf-wall: var(--graphite-wall);
+}
+
+html.dark:root body,
+html.app-ui.dark:root body {
+  background: var(--graphite-wall);
+  background-attachment: fixed;
+  color: var(--graphite-text);
+}
+
+html.app-ui.dark:root,
+html.web-settings.dark:root {
+  --color-gray-700: var(--graphite-line);
+  --color-gray-800: var(--graphite-raised);
+  --color-gray-900: var(--graphite-card);
+  --app-bg: var(--graphite-page);
+  --app-card: var(--graphite-card);
+  --app-card2: var(--graphite-raised);
+  --app-line: var(--graphite-line);
+  --app-tx: var(--graphite-text);
+  --app-tx2: var(--graphite-muted);
+  --app-tx3: var(--graphite-faint);
+  --app-nav: rgba(54, 59, 66, 0.96);
+  --app-sheet: var(--graphite-card);
+  --app-off: var(--graphite-line);
+  --app-gb: 1px solid var(--graphite-line);
+  --ach-gb: 1px solid var(--graphite-line);
+}
+
+/* These skins load their own wallpaper declarations after the root layout. */
+html.dark[data-tvmac]:root {
+  --mac-wall: var(--graphite-wall);
+}
+
+html.dark[data-pfmac]:root {
+  --pf-wall: var(--graphite-wall);
+}
+
+/* The profile skin defines local tokens on sheets, so root inheritance alone
+   would leave those screens on the previous nearly-black palette. */
+:is(html.app-ui, html.web-settings).dark.app-prof-mac:root :is(.ap, .ac-sheet-wrap, .ac-toast) {
+  --app-card: var(--graphite-card);
+  --app-card2: var(--graphite-raised);
+  --app-line: var(--graphite-line);
+  --app-tx: var(--graphite-text);
+  --app-tx2: var(--graphite-muted);
+  --app-tx3: var(--graphite-faint);
+  --app-nav: rgba(54, 59, 66, 0.96);
+  --app-sheet: var(--graphite-card);
+  --pm-bg: var(--graphite-page);
+  --pm-ring: 0 0 0 0.5px var(--graphite-line);
+  --pm-sh: 0 0 0 0.5px var(--graphite-line);
+}
+
+html.app-ui.app-mac-on.dark:root {
+  --m-bg: var(--graphite-page);
+  --m-card: var(--graphite-card);
+  --m-tx: var(--graphite-text);
+  --m-tx2: var(--graphite-muted);
+  --m-tx3: var(--graphite-faint);
+  --m-seg-on: var(--graphite-raised);
+  --m-bar: rgba(54, 59, 66, 0.96);
+  --m-line: var(--graphite-line);
+  --m-sheet: var(--graphite-card);
+}
+
+html.app-ui.app-mac-on.dark:root .app-mac,
+html.app-ui.app-mac-on.dark:root .app-mac .app-mac-list,
+html.app-ui.dark:root .ac-thread {
+  background: var(--graphite-wall);
+  background-attachment: fixed;
+}
+
+html.dark:root .pfmac {
+  --pf-card: var(--graphite-card);
+  --pf-card-in: var(--graphite-raised);
+  --pf-tx: var(--graphite-text);
+  --pf-sub: var(--graphite-muted);
+  --pf-mut: var(--graphite-faint);
+  --pf-hair: var(--graphite-line);
+  --pf-seg-on: var(--graphite-raised);
+}
+
+html.app-ui.app-calc-mac.dark:root,
+html.dark:root .calc-mac {
+  --c-wall: var(--graphite-wall);
+  --c-card: var(--graphite-card);
+  --c-card-hi: var(--graphite-raised);
+  --c-tx: var(--graphite-text);
+  --c-tx2: var(--graphite-muted);
+  --c-tx3: var(--graphite-faint);
+  --c-hair: var(--graphite-line);
+  --c-nav: rgba(54, 59, 66, 0.96);
+  --c-sheet: var(--graphite-card);
+}
+
+html.dark:root .tvmac {
+  --m-win: var(--graphite-card);
+  --m-card: var(--graphite-card);
+  --m-card2: var(--graphite-raised);
+  --m-text: var(--graphite-text);
+  --m-sub: var(--graphite-muted);
+  --m-seg-on: var(--graphite-line);
+}
+
+html.dark:root .tv3 {
+  --tv3-canvas: var(--graphite-page);
+  --tv3-card: var(--graphite-card);
+  --tv3-text: var(--graphite-text);
+  --tv3-text2: #d9dee6;
+  --tv3-muted: var(--graphite-muted);
+  --tv3-hair: var(--graphite-line);
+  --tv3-hair2: var(--graphite-line);
+  --tv3-fill: var(--graphite-raised);
+  --tv3-fill2: var(--graphite-line);
+  --tv3-fill3: var(--graphite-raised);
+  --tv3-fill-on: var(--graphite-line);
+  --tv3-glass: var(--graphite-card);
+  --tv3-pop-bg: var(--graphite-raised);
+  --tv3-pop-border: var(--graphite-line);
+}
+
+/* The terminal header previously used its own hard-coded translucent fill. */
+html.dark[data-tvmac]:root header[data-app-hide] {
+  background: rgba(54, 59, 66, 0.96) !important;
+}
+
+/* Respect the existing low-power mode: the same palette, without wallpaper. */
+html.dark[data-lite]:root {
+  --graphite-wall: var(--graphite-page);
+}
+
+html.dark[data-lite]:root .tv3 .tv3-pop {
+  background: var(--graphite-raised);
+}
