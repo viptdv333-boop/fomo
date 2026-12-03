@@ -5,10 +5,12 @@ import { PopupPortal } from "./ModalPortal";
 import { IND_ICONS } from "./icons";
 
 interface List { id: string; name: string; count: number; color?: string }
-interface Props { lists: List[]; activeId: string; selectList: (id: string) => void; moveList: (id: string, to: number) => void; colorList: (id: string, color: string) => void }
+interface Props { lists: List[]; activeId: string; selectList: (id: string) => void; moveList: (id: string, to: number) => void; colorList: (id: string, color: string) => void; createList: (name: string) => string | null | undefined }
 export default function WatchlistPicker({ wl }: { wl: Props }) {
   const { t } = useT(); const button = useRef<HTMLButtonElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const [adding,setAdding] = useState(false);
+  const [name,setName] = useState("");
   const label = (l: List) => l.name || t("wl.main"); const cur = wl.lists.find(l => l.id === wl.activeId) ?? wl.lists[0];
   useEffect(() => { const key = (e: KeyboardEvent) => { if (e.key === "Escape") setPos(null); }; document.addEventListener("keydown", key); return () => document.removeEventListener("keydown", key); }, []);
   return <>
@@ -22,6 +24,12 @@ export default function WatchlistPicker({ wl }: { wl: Props }) {
           <button title={t("audit.up")} disabled={index === 0} className="text-[#5790b6] disabled:opacity-25" onClick={() => wl.moveList(l.id, index - 1)}>{IND_ICONS.chevronUp(18)}</button>
           <button title={t("audit.down")} disabled={index === wl.lists.length - 1} className="text-[#5790b6] disabled:opacity-25" onClick={() => wl.moveList(l.id, index + 1)}>{IND_ICONS.chevronDown(18)}</button>
         </div></div>)}</div>
+      <div className="mt-3 shrink-0 border-t border-[var(--tv3-hair)] pt-3">
+        {adding ? <form onSubmit={e => {e.preventDefault();const value=name.trim();if(value && wl.createList(value)){setAdding(false);setName("");setPos(null);}}} className="flex gap-2">
+          <input autoFocus maxLength={40} aria-label={t("wl.namePh")} placeholder={t("wl.namePh")} value={name} onChange={e=>setName(e.target.value)} className="h-9 min-w-0 flex-1 rounded-lg bg-[var(--tv3-fill)] px-2 text-[13px] outline-none focus:ring-2 focus:ring-[var(--tv3-accent)]" />
+          <button type="submit" disabled={!name.trim()} className="h-9 rounded-lg bg-[var(--tv3-accent)] px-3 text-[13px] font-semibold text-white disabled:opacity-40">{t("wl.new")}</button>
+        </form> : <button type="button" data-wl-add disabled={wl.lists.length>20} title={wl.lists.length>20?t("wl.limit"):t("wl.new")} onClick={()=>{setName("");setAdding(true);}} className="tv3-press flex h-9 w-full items-center justify-center gap-2 rounded-xl bg-[var(--tv3-accent-soft)] text-[13px] font-semibold text-[var(--tv3-accent)] disabled:opacity-40"><span aria-hidden>＋</span>{t("wl.new")}</button>}
+      </div>
     </div></PopupPortal>}
   </>;
 }

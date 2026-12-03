@@ -3,6 +3,20 @@ import type { SectionDict } from "./types";
 // Instrument search dialog (watchlist «Добавить инструмент», symbol search, compare): title, filters, futures asset chips, hints; names of the US futures.
 // Rows are [key, ru, en, cn].
 const rows: [string, string, string, string][] = [
+  ["kb.title", "База знаний", "Knowledge base", "知识库"],
+  ["kb.search", "Поиск по функциям, инструкциям и вопросам", "Search features, instructions and questions", "搜索功能、操作说明与问题"],
+  ["kb.sections", "Разделы базы знаний", "Knowledge base sections", "知识库分类"],
+  ["kb.empty", "Ничего не найдено. Попробуйте другое название функции.", "No results. Try another feature name.", "未找到结果，请尝试其他功能名称。"],
+  ["kb.clear", "Очистить поиск", "Clear search", "清除搜索"],
+  ["kb.found", "Найдено разделов: {n}", "Sections found: {n}", "找到分类：{n}"],
+  ["is.source.title", "Источник инструмента", "Instrument source", "品种来源"],
+  ["is.source.lists", "Списки наблюдения", "Watchlists", "自选列表"],
+  ["is.source.catalog", "Каталог", "Catalogue", "品种目录"],
+  ["is.list.choose", "Выбрать список наблюдения", "Choose a watchlist", "选择自选列表"],
+  ["is.list.empty", "В этом списке пока нет инструментов", "This watchlist has no instruments yet", "此自选列表暂无品种"],
+  ["is.list.noMatches", "В этом списке инструмент не найден", "No matching instrument in this watchlist", "此列表中未找到匹配品种"],
+  ["is.dragToChart", "Перетащите тикер в окно графика", "Drag this symbol into a chart window", "将品种拖入图表窗口"],
+  ["is.dropToChart", "Отпустите, чтобы открыть график", "Drop to open the chart", "松开以打开图表"],
   ["is.title.watchlist", "Добавить инструмент", "Add symbol", "添加品种"],
   ["is.title.symbol", "Поиск символа", "Symbol search", "搜索品种"],
   ["is.title.compare", "Сравнить с", "Compare with", "对比"],

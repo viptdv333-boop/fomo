@@ -6,10 +6,12 @@ import { watchMoexQuotes } from "@/lib/chart/moex-quotes-client";
 import { currentLiveQuote, liveQuoteKey, listQuoteTime, newerListQuote, sameListQuote, subscribeLiveQuotes, withLiveQuote, type ListQuote } from "@/lib/chart/live-quotes";
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useT } from "@/lib/i18n/client";
 import { openChannel, type Channel } from "@/lib/chart/account-sync";
 import { useRowReorder } from "@/lib/use-row-reorder";
 import { cleanWatchItems } from "@/lib/chart/watchlist-items";
+import { writeInstrumentDrag } from "@/lib/chart/instrument-dnd";
 import { MAIN_WATCHLIST_KEY as WL_KEY, readMainWatchlist, editMainWatchlist, refreshMainWatchlist } from "@/lib/chart/watchlist-main-sync";
 import { WATCHLIST_CHANGED as WL_EVENT, readWatchlistPins as pinsRead, writeWatchlistPins as pinsWrite, startWatchlistPins, refreshWatchlistPins } from "@/lib/chart/watchlist-pins";
 export { cleanWatchItems } from "@/lib/chart/watchlist-items";
@@ -54,6 +56,8 @@ import "./terminal-v3.css";
 import "./watchlist-tabs.css";
 import MacGlyph from "./MacGlyph";
 import { PopupPortal } from "./ModalPortal";
+
+const KnowledgeBaseDialog = dynamic(() => import("./KnowledgeBaseDialog"), { ssr: false });
 
 export type PanelTab = "watchlist" | "info" | "ideas" | "news" | "calendar" | "objects" | "alerts" | "orderbook" | "algo";
 
@@ -325,7 +329,7 @@ const WatchRow = memo(function WatchRow({
             </svg>
           )}
         </span>
-        <span className="min-w-0 flex-1">
+        <span className="min-w-0 flex-1 cursor-grab active:cursor-grabbing" draggable data-ticker-drag title={tr("is.dragToChart")} onDragStart={e => writeInstrumentDrag(e.dataTransfer, inst)}>
           <span className="flex items-center gap-1 text-[15px] font-semibold leading-tight text-[var(--tv3-text)]">
             <span className="truncate">{inst.ticker}</span>
             {badge.iso ? (
@@ -641,20 +645,16 @@ export function useWatchlist() {
 /** The watchlists as TABS above the list: the main list, the user's own lists, «+» to add one. The open list has a «⋯» menu. */
 export function ListSwitch({ wl }: { wl: ReturnType<typeof useWatchlist> }) {
   const { t } = useT();
-  const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [value, setValue] = useState("");
   const [menu, setMenu] = useState<{ top: number; left: number } | null>(null);
   const [sure, setSure] = useState(false);
   const [clearSure, setClearSure] = useState(false);
   const moreRef = useRef<HTMLButtonElement | null>(null);
-  const atLimit = wl.lists.length > WLS_MAX_LISTS;
   const cur = wl.lists.find((l) => l.id === wl.activeId) ?? wl.lists[0];
   const finish = () => {
     const v = value.trim();
-    if (adding && v) wl.createList(v);
     if (renaming && v) wl.renameList(wl.activeId, v);
-    setAdding(false);
     setRenaming(false);
     setValue("");
   };
@@ -669,7 +669,6 @@ export function ListSwitch({ wl }: { wl: ReturnType<typeof useWatchlist> }) {
       onKeyDown={(e) => {
         if (e.key === "Enter") finish();
         if (e.key === "Escape") {
-          setAdding(false);
           setRenaming(false);
           setValue("");
         }
@@ -687,26 +686,7 @@ export function ListSwitch({ wl }: { wl: ReturnType<typeof useWatchlist> }) {
     <div className="mb-1.5 flex items-center gap-1.5">
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
         {renaming ? input : <WatchlistPicker wl={wl} />}
-        {adding ? (
-          input
-        ) : (
-          <button
-            type="button"
-            disabled={atLimit}
-            data-wl-add
-            onClick={() => {
-              setValue("");
-              setAdding(true);
-            }}
-            title={atLimit ? t("wl.limit") : t("wl.new")}
-            aria-label={t("wl.new")}
-            className="tv3-press flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--tv3-fill)] text-[var(--tv3-text2)] hover:bg-[var(--tv3-fill2)] cursor-pointer disabled:opacity-40"
-          >
-            <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round">
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-          </button>
-        )}
+
       </div>
       {!renaming && (
         <button
@@ -1235,6 +1215,7 @@ interface Props {
 
 export default function RightPanel({ open, mobileOpen, visible, tab: tabProp, onTab, onCollapse, onCloseMobile, selected, onSelect, drawings, indicators, calendarZone, alertsApi, onOpenAlerts, onPublish, appPage }: Props) {
   const { t } = useT();
+  const [knowledgeOpen, setKnowledgeOpen] = useState(false);
   const cat = categoryOf(selected);
   // «Стакан» and «ALGOPACK» are there only when the server serves ALGOPACK data to this requester (no key / kill switch / guest: no tab)
   const algoAllowed = useAlgopackAllowed();
@@ -1431,6 +1412,11 @@ export default function RightPanel({ open, mobileOpen, visible, tab: tabProp, on
             <span className="tv3-rgap" />
           </>}
           {/* icons spread evenly over the card height (flexible spacers shrink to 2px on short screens, then the rail scrolls) */}
+          <button type="button" data-knowledge-base onClick={() => setKnowledgeOpen(true)} title={t("kb.title")} aria-label={t("kb.title")} aria-haspopup="dialog" aria-pressed={knowledgeOpen} className="tv3-rbtn tv3-press tv3-hov shrink-0 flex items-center justify-center text-[#5b8fc0]">
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 6C9 3 5 3 2 4v15c3-1 7-1 10 2 3-3 7-3 10-2V4c-3-1-7-1-10 2ZM12 6v15"/></svg>
+            <MacGlyph set="side" k="knowledge" />
+          </button><span className="tv3-rgap" />
+          {knowledgeOpen && <KnowledgeBaseDialog onClose={() => setKnowledgeOpen(false)} />}
           {TABS.map((tb) => {
             const on = open && tab === tb.id;
             return (

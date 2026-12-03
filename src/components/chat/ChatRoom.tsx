@@ -1,4 +1,6 @@
 "use client";
+
+import { isEmojiMessage } from "@/lib/emoji-message";
 import EmojiPicker from "@/components/ui/EmojiPicker";
 import { EmojiGlyph } from "@/components/ui/EmojiGlyph";
 import { CUSTOM_EMOJI_SLUGS, customEmoji, QUICK_REACTIONS } from "@/lib/emoji-catalog";
@@ -1124,6 +1126,8 @@ export default function ChatRoom({ roomId, roomName, isClosed, isArchived, onOpe
                           {msg.text && (
                             <p
                               className="text-sm text-gray-800 dark:text-gray-200 whitespace-pre-wrap break-words [overflow-wrap:anywhere] mt-0.5 leading-relaxed"
+                              data-chat-emoji-only={isEmojiMessage(msg.text) || undefined}
+                              style={isEmojiMessage(msg.text) ? { fontSize: "max(32px, calc(var(--ac-fs, 15px) * var(--app-fz, 1) * 2.2))", lineHeight: 1.2 } : undefined}
                               dangerouslySetInnerHTML={{
                                 __html: messageHtml(msg.text),
                               }}

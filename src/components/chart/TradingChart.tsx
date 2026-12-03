@@ -73,6 +73,7 @@ import { listenDrawingSync } from "@/lib/chart/drawing-sync-events";
 import { getSocket } from "@/lib/socket";
 import { KIND_DRAWINGS, KIND_INDICATORS, KIND_PREFS, drawingsKey as drawingsAccountKey, fitDrawings, isEmptyDrawings, isEmptyIndicators, paneKey } from "@/lib/chart/sync-logic";
 import { cleanCandles } from "@/lib/chart/candles";
+import { hasInstrumentDrag, readInstrumentDrag } from "@/lib/chart/instrument-dnd";
 import { aggregateTail, tailRefreshQueue, snapshotTail, preserveLoadedLive } from "@/lib/chart/live-tail";
 import { gateQuote, isIntraday, keepLive, liveTarget, mergeQuote, quoteDelayed, quoteMoment, remember, retryDelayMs, secondsBasis, type LiveMemo } from "@/lib/chart/live-bar";
 import { candleKey, clockLabel, freshness, peekBars, readBars, readHistory, writeBars, writeHistory, type BarsResult } from "@/lib/chart/candle-cache";
@@ -543,6 +544,9 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
     };
   }, [indicators]);
   const winGeo = useWindowsGeometry(indicators, areaRef, !embedded && !compact && engineReady && !winBroken);
+  const chartsEmpty = !!winGeo.ws && !winGeo.ws.wins.some(w => w.id === "main" || w.kind === "chart");
+  const [emptyDrop, setEmptyDrop] = useState(false);
+  useEffect(() => { const clear=()=>setEmptyDrop(false);window.addEventListener("dragend",clear);return()=>window.removeEventListener("dragend",clear); }, []);
   useEffect(() => indicators.subscribeLayout(() => {
     const id = indicators.focusedChart();
     setFocusWin(id === "main" ? null : id);
@@ -2504,7 +2508,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
 
   const ownToolbarElement = (
       <TopToolbar
-        onOpenCalendar={() => update({ panelOpen: true, panelTab: "calendar" })}
+        emptySymbol={chartsEmpty}
         indicators={indicators}
         mobileInstruments={mobileInstruments}
         instrument={instrument}
@@ -2636,9 +2640,14 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
       )}
 
           {/* chart area: with extra windows the price chart is a floating window too (header to move, edges to resize); with none nothing changes */}
-          <div ref={areaRef} data-tv="area" className="relative isolate flex flex-col flex-1 min-h-0">
+          <div ref={areaRef} data-tv="area" className="relative isolate flex flex-col flex-1 min-h-0"
+            onDragOver={e => {if(chartsEmpty && hasInstrumentDrag(e.dataTransfer) && !(e.target as Element).closest("[data-chart-window]")){e.preventDefault();e.dataTransfer.dropEffect="copy";setEmptyDrop(true);}}}
+            onDragLeave={e => {if(!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget))setEmptyDrop(false);}}
+            onDrop={e => {if(!chartsEmpty || !hasInstrumentDrag(e.dataTransfer) || (e.target as Element).closest("[data-chart-window]"))return;e.preventDefault();e.stopPropagation();setEmptyDrop(false);const inst=readInstrumentDrag(e.dataTransfer);if(inst)handleSelect(inst);}}>
+          {emptyDrop && chartsEmpty && <div data-instrument-drop-hint className="pointer-events-none absolute inset-0 z-[60] flex items-center justify-center rounded-xl border-2 border-[var(--tv3-accent)] bg-[var(--tv3-accent-soft)]/80"><span className="rounded-xl bg-[var(--tv3-card)] px-4 py-3 text-sm font-semibold text-[var(--tv3-accent)] shadow-lg">{t("is.dropToChart")}</span></div>}
           <WindowFrame
             id="main"
+            onSymbolDrop={handleSelect}
             controller={indicators}
             rect={winGeo.px.main ?? null}
             hidden={!!winGeo.ws && !winGeo.px.main}
@@ -2747,6 +2756,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
           </div>
           </WindowFrame>
           <ChartWindows
+            onDropChartSymbol={(id, inst) => {const w=winGeo.ws?.wins.find(w=>w.id===id);if(w?.kind==="new")indicators.makeChart(id,inst.source,inst.dataTicker);else pickWindowSymbol(id,inst);focusChart(id);}}
             controller={indicators}
             geo={winGeo}
             onAddIndicator={openIndicatorsFor}

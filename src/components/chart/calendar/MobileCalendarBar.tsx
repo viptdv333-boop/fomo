@@ -9,7 +9,7 @@ import type { CalEvent } from "@/lib/calendar/types";
 import { CategoryFilter, CountryFilter, SearchBox } from "./Filters";
 
 interface Props {
-  mode: "layer" | "page";
+  mode: "layer" | "page" | "dialog";
   onClose?: () => void;
   /** the time zone picker of the public page */
   zoneSlot?: ReactNode;
@@ -40,7 +40,7 @@ export default function MobileCalendarBar({ mode, onClose, zoneSlot, viewTabs, n
   return (
     <div className="shrink-0 border-b border-[var(--tv3-hair)] px-3 pb-2 pt-2">
       <div className="flex min-w-0 items-center gap-2">
-        {mode === "layer" && (
+        {mode !== "page" && (
           <button type="button" onClick={onClose} aria-label={t("ec.back")} className={iconBtn}>
             <span className="scale-[0.92]">{EC_ICONS.prev}</span>
           </button>
@@ -52,8 +52,8 @@ export default function MobileCalendarBar({ mode, onClose, zoneSlot, viewTabs, n
             <span className={`inline-flex scale-[0.92] ${loading ? "animate-spin" : ""}`}>{EC_ICONS.refresh}</span>
           </button>
         )}
-        {mode === "layer" && <ChartEventsButton className={iconBtn} onClassName="bg-[var(--tv3-accent-soft)]! text-[var(--tv3-accent)]!" />}
-        {mode === "layer" && (
+        {mode !== "page" && <ChartEventsButton className={iconBtn} onClassName="bg-[var(--tv3-accent-soft)]! text-[var(--tv3-accent)]!" />}
+        {mode !== "page" && (
           <button type="button" onClick={onClose} aria-label={t("shell.close")} className={iconBtn}>
             <span className="scale-[0.92]">{EC_ICONS.close}</span>
           </button>

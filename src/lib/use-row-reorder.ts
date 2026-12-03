@@ -146,6 +146,7 @@ export function useRowReorder(ref: RefObject<HTMLElement | null>, enabled: boole
       if (d || (e.pointerType === "mouse" && e.button !== 0)) return;
       const t = e.target as HTMLElement | null;
       if (!t || t.closest("[data-no-drag]")) return;
+      if (e.pointerType === "mouse" && t.closest("[data-ticker-drag]")) return;
       const row = t.closest<HTMLElement>("[data-row-key]");
       if (!row || !box.contains(row)) return;
       d = { key: row.dataset.rowKey!, from: -1, to: -1, pid: e.pointerId, touchId: null, touch: false, active: false, startX: e.clientX, startY: e.clientY, startScroll: box.scrollTop, y: e.clientY, timer: null, rows: [], h: 0, raf: 0 };

@@ -1,5 +1,6 @@
 "use client";
 import { EmojiGlyph } from "@/components/ui/EmojiGlyph";
+import { isEmojiMessage } from "@/lib/emoji-message";
 
 import { useRef, type CSSProperties, type ReactNode } from "react";
 import { useT } from "@/lib/i18n/client";
@@ -120,7 +121,7 @@ export function Bubble({
 
           <>
             {m.file && <FileBlock file={m.file} fallback={t("chat2.file")} />}
-            {m.text && <div className="ac-text" dangerouslySetInnerHTML={{ __html: messageHtml(m.text) }} />}
+            {m.text && <div className="ac-text" data-chat-emoji-only={isEmojiMessage(m.text) || undefined} style={isEmojiMessage(m.text) ? { fontSize: "max(32px, calc(var(--ac-fs, 15px) * var(--app-fz, 1) * 2.2))", lineHeight: 1.2 } : undefined} dangerouslySetInnerHTML={{ __html: messageHtml(m.text) }} />}
           </>
         )}
         <div className="ac-meta">

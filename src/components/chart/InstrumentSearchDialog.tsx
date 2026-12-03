@@ -2,7 +2,7 @@
 
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useT } from "@/lib/i18n/client";
-import { ALL_INSTRUMENTS, adHocInstrument, visibleExchangeName, type ChartSource, type TerminalInstrument } from "@/lib/terminal-data";
+import { ALL_INSTRUMENTS, adHocInstrument, exchangeLabel, visibleExchangeName, type ChartSource, type TerminalInstrument } from "@/lib/terminal-data";
 import { itemToInstrument } from "@/lib/market-client";
 import type { FutAsset, GroupTab, MarketItem } from "@/lib/market-types";
 import { FUT_ASSET_CHIPS } from "@/lib/futures-assets";
@@ -10,6 +10,7 @@ import { GROUP_TABS, NO_FILTERS, filterOptions, hasFilters, venueKind, type Filt
 import { buildDisplayRows, selectableRows, type DisplayRow } from "@/lib/instrument-rows";
 import { getRecent, pushRecent, recentFor } from "@/lib/recent-instruments";
 import ModalPortal from "./ModalPortal";
+import { readWatchlistChoices, useWatchlistChoices } from "@/lib/chart/watchlist-choices";
 import { useBackLayer } from "@/components/app/useBackLayer";
 import "./mobile-chart-controls.css";
 import Flag from "./Flag";
@@ -275,6 +276,11 @@ function Dialog({ mode, onClose, onPick, existing, onRemove, current, initialQue
   }, [fullScreen]);
   const { t } = useT();
   const [q, setQ] = useState(initialQuery);
+  const [pane, setPane] = useState<"lists" | "catalog">(() => mode === "symbol" && readWatchlistChoices().lists.some(l => l.items.length) ? "lists" : "catalog");
+  const watchlists = useWatchlistChoices();
+  const [watchId, setWatchId] = useState(() => readWatchlistChoices().active);
+  const watch = watchlists.lists.find(l => l.id === watchId) ?? watchlists.lists[0];
+  const watchItems = useMemo(() => (watch?.items ?? []).filter(i => `${i.ticker} ${i.dataTicker} ${i.name}`.toLocaleLowerCase().includes(q.trim().toLocaleLowerCase())), [watch, q]);
   const [tab, setTab] = useState<GroupTab>("all");
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -284,7 +290,7 @@ function Dialog({ mode, onClose, onPick, existing, onRemove, current, initialQue
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const uid = useId();
-  const search = useInstrumentSearch(q, tab, filters, true);
+  const search = useInstrumentSearch(q, tab, filters, pane === "catalog");
   const needle = q.trim();
   const list = existing ?? [];
 
@@ -329,22 +335,22 @@ function Dialog({ mode, onClose, onPick, existing, onRemove, current, initialQue
   const showRecent = !needle && !hasFilters(filters);
   const recentItems = useMemo(() => (showRecent ? recentFor(tab, recent) : []), [showRecent, tab, recent]);
   const rows = useMemo<DisplayRow[]>(
-    () => buildDisplayRows(search.items, { tab, asset: filters.asset, mix: search.popular && !needle && !hasFilters(filters), recent: recentItems }),
-    [search.items, search.popular, tab, filters, needle, recentItems]
+    () => pane === "catalog" ? buildDisplayRows(search.items, { tab, asset: filters.asset, mix: search.popular && !needle && !hasFilters(filters), recent: recentItems }) : [],
+    [search.items, search.popular, tab, filters, needle, recentItems, pane]
   );
 
   /* «open the exact ticker on MOEX / Bybit»: symbol search and compare only */
   const adhoc = useMemo<TerminalInstrument[]>(() => {
-    if (mode === "watchlist" || !RAW_TICKER.test(needle) || (tab !== "all" && tab !== "crypto")) return [];
+    if (pane !== "catalog" || mode === "watchlist" || !RAW_TICKER.test(needle) || (tab !== "all" && tab !== "crypto")) return [];
     if (ALL_INSTRUMENTS.some((i) => i.ticker.toLowerCase() === needle.toLowerCase())) return [];
     const out: TerminalInstrument[] = [];
     if (tab === "all" && search.items.length === 0 && !search.loading && !search.popular) out.push(adHocInstrument("moex", needle));
     // perpetuals / dated contracts (BTCUSDT.P ...) are not in the spot list: still openable by the exact ticker
     if (!search.items.some((r) => r.source === "bybit") && !search.popular) out.push(adHocInstrument("bybit", needle.toUpperCase()));
     return out;
-  }, [mode, needle, tab, search.items, search.loading, search.popular]);
+  }, [mode, needle, tab, search.items, search.loading, search.popular, pane]);
 
-  const entries = useMemo(() => [...selectableRows(rows).map((r) => ({ key: r.recent ? `r:${r.item.source}:${r.item.secid}` : `${r.item.source}:${r.item.secid}`, row: r })), ...adhoc.map((inst) => ({ key: `open:${inst.source}`, row: null, inst }))], [rows, adhoc]);
+  const entries = useMemo(() => pane === "lists" ? watchItems.map(inst => ({ key: `watch:${inst.source}:${inst.dataTicker}`, row: null, inst })) : [...selectableRows(rows).map((r) => ({ key: r.recent ? `r:${r.item.source}:${r.item.secid}` : `${r.item.source}:${r.item.secid}`, row: r })), ...adhoc.map((inst) => ({ key: `open:${inst.source}`, row: null, inst }))], [rows, adhoc, pane, watchItems]);
   const activeIdx = Math.max(0, entries.findIndex((e) => e.key === activeKey));
   const activeEntry = entries[activeIdx];
   const ridOf = (key: string) => `${uid}-${key.replace(/[^A-Za-z0-9_-]/g, "_")}`;
@@ -491,6 +497,9 @@ function Dialog({ mode, onClose, onPick, existing, onRemove, current, initialQue
               {fullScreen ? <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m14 5-7 7 7 7M7 12h14"/></svg> : ICON.close}
             </button>
           </div>
+          {mode === "symbol" && <div role="tablist" aria-label={t("is.source.title")} className="mx-4 mb-2 flex rounded-xl bg-[var(--tv3-fill)] p-1 sm:mx-5">
+            {(["lists", "catalog"] as const).map(id => <button key={id} type="button" role="tab" aria-selected={pane === id} onClick={() => { setPane(id); setActiveKey(null); }} className={`tv3-press h-9 flex-1 rounded-[9px] px-3 text-[13px] font-semibold ${pane === id ? "bg-[var(--tv3-card)] text-[var(--tv3-accent)] shadow-sm" : "text-[var(--tv3-text2)] hover:bg-[var(--tv3-fill2)]"}`}>{t(`is.source.${id}`)}</button>)}
+          </div>}
           <div className="app-sd-head max-h-[52dvh] overflow-y-auto sm:max-h-none sm:overflow-visible">
             <div className="px-4 pb-1.5 sm:px-5">
               <div className="flex h-11 items-center gap-3 rounded-xl bg-[var(--tv3-fill)] px-3.5 focus-within:ring-2 focus-within:ring-[var(--tv3-accent)]">
@@ -522,6 +531,13 @@ function Dialog({ mode, onClose, onPick, existing, onRemove, current, initialQue
                 )}
               </div>
             </div>
+            {pane === "lists" && <div className="flex items-center gap-2 px-4 pb-3 sm:px-5">
+              <span className="h-3 w-3 shrink-0 rounded" aria-hidden style={{ background: watch?.color || "var(--tv3-accent)" }} />
+              <select aria-label={t("is.list.choose")} value={watch?.id ?? "main"} onChange={e => { setWatchId(e.target.value); setActiveKey(null); }} className="h-9 min-w-0 flex-1 rounded-[10px] bg-[var(--tv3-fill)] px-3 text-[13px] font-semibold text-[var(--tv3-text)] outline-none">
+                {watchlists.lists.map(l => <option key={l.id} value={l.id}>{l.name || t("wl.main")} · {l.items.length}</option>)}
+              </select>
+            </div>}
+            {pane === "catalog" && <>
             <div role="group" aria-label={t("is.chips")} className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5 px-4 pb-1.5 sm:px-5">
               {GROUP_TABS.map((g) => (
                 <Chip key={g} on={tab === g} onClick={() => chooseTab(g)}>
@@ -553,11 +569,22 @@ function Dialog({ mode, onClose, onPick, existing, onRemove, current, initialQue
               />}
               {search.loading && <span className="ml-1 hidden shrink-0 text-[12px] text-[var(--tv3-muted)] sm:block">{t("ms.searching")}</span>}
             </div>
+            </>}
           </div>
         </div>
 
         {/* the list */}
         <div ref={listRef} id={`${uid}-list`} role="listbox" aria-label={title} className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-2">
+          {pane === "lists" && <>
+            {watchItems.map(inst => {
+              const key = `watch:${inst.source}:${inst.dataTicker}`;
+              const selected = current?.source === inst.source && current.ticker === inst.dataTicker;
+              return <button key={key} id={ridOf(key)} type="button" role="option" aria-selected={selected} onMouseEnter={() => onHover(key)} onClick={() => actAdhoc(inst)} className={`flex w-full items-center gap-3 px-4 py-3 text-left sm:px-5 ${activeEntry?.key === key ? "bg-[var(--tv3-fill)]" : "hover:bg-[var(--tv3-fill3)]"}`}>
+                <InstIcon inst={inst} size={28} /><span className="min-w-0 flex-1"><strong className="block truncate text-[14px]">{inst.ticker}</strong><span className="block truncate text-[12px] text-[var(--tv3-muted)]">{inst.name}</span></span><span className="text-[12px] text-[var(--tv3-muted)]">{exchangeLabel(inst.source)}</span>
+              </button>;
+            })}
+            {!watchItems.length && <div className="px-5 py-10 text-center text-[13px] text-[var(--tv3-muted)]">{t(needle ? "is.list.noMatches" : "is.list.empty")}</div>}
+          </>}
           {rows.map((r) => {
             switch (r.kind) {
               case "recent-head":
@@ -618,8 +645,8 @@ function Dialog({ mode, onClose, onPick, existing, onRemove, current, initialQue
           {adhoc.map((inst) => (
             <OpenRow key={inst.source} rid={ridOf(`open:${inst.source}`)} inst={inst} active={activeEntry?.key === `open:${inst.source}`} onAct={actAdhoc} onHover={onHover} />
           ))}
-          {search.loading && entries.length === 0 && <div className="px-5 py-8 text-center text-[13px] text-[var(--tv3-muted)]">{t("ms.searching")}</div>}
-          {empty && !search.failed && (
+          {pane === "catalog" && search.loading && entries.length === 0 && <div className="px-5 py-8 text-center text-[13px] text-[var(--tv3-muted)]">{t("ms.searching")}</div>}
+          {pane === "catalog" && empty && !search.failed && (
             <div className="px-5 py-10 text-center">
               <div className="text-[15px] font-semibold text-[var(--tv3-text2)]">{t("is.empty")}</div>
               <div className="mt-1 text-[13px] text-[var(--tv3-muted)]">{t("is.emptyHint")}</div>
@@ -630,8 +657,8 @@ function Dialog({ mode, onClose, onPick, existing, onRemove, current, initialQue
               )}
             </div>
           )}
-          {empty && search.failed && <div className="px-5 py-10 text-center text-[13px] text-[var(--tv3-muted)]">{t("is.failed")}</div>}
-          {search.hasMore && (
+          {pane === "catalog" && empty && search.failed && <div className="px-5 py-10 text-center text-[13px] text-[var(--tv3-muted)]">{t("is.failed")}</div>}
+          {pane === "catalog" && search.hasMore && (
             <div className="px-4 py-3 sm:px-5">
               <button type="button" onClick={search.loadMore} disabled={search.loadingMore} className="tv3-press h-10 w-full cursor-pointer rounded-[10px] bg-[var(--tv3-fill)] text-[14px] font-semibold hover:bg-[var(--tv3-fill2)] disabled:opacity-60">
                 {search.loadingMore ? "…" : remaining > 0 ? t("is.moreN", { n: remaining }) : t("is.more")}

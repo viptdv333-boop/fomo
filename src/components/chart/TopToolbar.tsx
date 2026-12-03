@@ -9,7 +9,7 @@ import { useRouter } from "next/navigation";
 import { APP_NAV_TABS, appTabHref } from "@/lib/app-ui";
 import { hostNavigate } from "@/components/app/tabhost/store";
 import AppIcon from "@/components/app/AppIcon";
-import { useAppUi } from "@/components/app/useAppUi";
+import dynamic from "next/dynamic";
 import { useT } from "@/lib/i18n/client";
 import type { ChartType } from "@/lib/chart/types";
 import type { DrawingsControllerLike } from "@/lib/chart/contracts";
@@ -28,6 +28,8 @@ import type { ChartSettingsApi } from "./useChartSettings";
 import type { ChartLayoutData, ChartTemplateData } from "@/lib/chart/templates";
 import { exchangeLabel, type TerminalInstrument } from "@/lib/terminal-data";
 import { PopupPortal } from "./ModalPortal";
+
+const CalendarDialog = dynamic(() => import("./calendar/CalendarDialog"), { ssr: false });
 
 export const INTERVALS: { id: string; key: string }[] = [
   { id: "1", key: "inst.period.1m" },
@@ -67,6 +69,7 @@ export type ToggleKey = "showVolume" | "showGrid" | "showWatermark";
 interface Props {
   mobileInstruments?: TerminalInstrument[];
   instrument: TerminalInstrument;
+  emptySymbol?: boolean;
   interval: string;
   onInterval: (id: string) => void;
   chartType: ChartType;
@@ -95,7 +98,6 @@ interface Props {
   favIntervals?: string[];
   onFavIntervals?: (list: string[]) => void;
   onOpenSettings?: () => void;
-  onOpenCalendar?: () => void;
   onOpenCompare?: () => void;
   compareCount?: number;
   /** The symbols compared with the main one: the Compare button opens this list (remove, hide, scale, a candlestick window) when it is not empty. */
@@ -206,22 +208,16 @@ function Menu({
 export default function TopToolbar(p: Props) {
   const { t, locale } = useT();
   const router = useRouter();
-  const appUi = useAppUi();
-  const openSection = (id: "calendar" | "calculator") => {
-    const tab = APP_NAV_TABS.find(tab => tab.id === id);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const openCalculator = () => {
+    const tab = APP_NAV_TABS.find(tab => tab.id === "calculator");
     if (!tab) return;
-    // The terminal site's calendar is the same embedded screen opened by its dock tab.
-    if (id === "calendar" && tab.href.startsWith("/terminal")) {
-      if (appUi) window.dispatchEvent(new Event("fomo:terminal-calendar"));
-      else if (p.onOpenCalendar) p.onOpenCalendar();
-      else window.location.assign(appTabHref(locale as "ru" | "en" | "cn", tab));
-      return;
-    }
     const href = appTabHref(locale as "ru" | "en" | "cn", tab);
     if (!hostNavigate(href)) router.push(href);
   };
   const [, setV] = useState(0);
   const [ctTicker, setCtTicker] = useState<string | null>(null);
+  useEffect(() => { if(p.emptySymbol) setCtTicker(null); }, [p.emptySymbol]);
   useEffect(() => p.drawings.subscribe(() => setV((v) => v + 1)), [p.drawings]);
 
   // design v3: grey rounded buttons on the white card, the "on" state is a darker grey (not green)
@@ -261,7 +257,7 @@ export default function TopToolbar(p: Props) {
         {I.tools}
       </button>
 
-      <div className="tb-market-group">
+      {!p.emptySymbol && <div className="tb-market-group">
       <button onClick={p.onOpenSearch} title={t("shell.symbol.searchTitle")} className={`${btn} tb-sym !h-auto !gap-2 !rounded-xl !py-1 !pl-[5px] !pr-3`}>
         <InstIcon inst={p.instrument} size={28} />
         <span className="tb-sym-classic font-bold text-[16px]">{instrumentFamily(p.instrument)?.name ?? p.instrument.ticker}</span>
@@ -270,7 +266,7 @@ export default function TopToolbar(p: Props) {
         <span className="tb-sym-search text-[var(--tv3-text2)] inline-flex">{I.search}</span>
       </button>
       {p.onPickInstrument && <ContractPicker instrument={p.instrument} onPick={p.onPickInstrument} btn={`${btn} tb-ct`} onShown={setCtTicker} marketLabel />}
-      </div>
+      </div>}
 
       {p.favIntervals && p.onFavIntervals ? (
         <IntervalControl interval={p.interval} onInterval={p.onInterval} favorites={p.favIntervals} onFavorites={p.onFavIntervals} btn={btn} btnOn={btnOn} source={p.instrument.source} single={p.appFull} />
@@ -431,11 +427,11 @@ export default function TopToolbar(p: Props) {
 
       {p.extra && <span className="tb-extra contents">{p.extra}</span>}
       {p.templates && <TemplatesMenu btn={`${btn} tb-tpl`} {...p.templates} />}
-      <button type="button" onClick={() => openSection("calendar")} title={t("nav.calendar")} aria-label={t("nav.calendar")} data-caption={t("nav.calendar")} className={`${ibtn} tb-calendar`}>
+      <button type="button" onClick={() => setCalendarOpen(true)} title={t("nav.calendar")} aria-label={t("nav.calendar")} data-caption={t("nav.calendar")} className={`${ibtn} tb-calendar`}>
         <AppIcon name="cal" size={20} />
         <MacGlyph set="tb" k="calendar" alpha="55" width={1.8} />
       </button>
-      <button type="button" onClick={() => openSection("calculator")} title={t("nav.calculator")} aria-label={t("nav.calculator")} data-caption={t("nav.calculator")} className={`${ibtn} tb-calculator`}>
+      <button type="button" onClick={openCalculator} title={t("nav.calculator")} aria-label={t("nav.calculator")} data-caption={t("nav.calculator")} className={`${ibtn} tb-calculator`}>
         <AppIcon name="calc" size={20} />
         <MacGlyph set="tb" k="calculator" alpha="55" width={1.8} />
       </button>
@@ -520,6 +516,7 @@ export default function TopToolbar(p: Props) {
           {I.panel}
         </button>
       )}
+      {calendarOpen && <CalendarDialog onClose={() => setCalendarOpen(false)} />}
     </div>
   );
 }

@@ -1,5 +1,8 @@
 "use client";
 
+import { hasInstrumentDrag, readInstrumentDrag } from "@/lib/chart/instrument-dnd";
+import type { TerminalInstrument } from "@/lib/terminal-data";
+
 import { Component, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from "react";
 import { useT } from "@/lib/i18n/client";
@@ -156,6 +159,7 @@ interface FrameProps {
   onScreen?: () => void;
   /** The chart-only mode is on: the button shows «back» and is always available. */
   screenOn?: boolean;
+  onSymbolDrop?: (inst: TerminalInstrument) => void;
   children: ReactNode;
 }
 
@@ -163,8 +167,10 @@ interface FrameProps {
  * The frame of a window. With `rect` null it is a plain wrapper that fills the area (children stay mounted when the workspace switches on or
  * off, the price chart's canvas never gets re-created).
  */
-export function WindowFrame({ id, controller, rect, size, z, maximized = false, title, titleText, symbolPicker = false, hidden = false, actions, onClose, closeTitle, onFocus, onScreen, screenOn = false, children }: FrameProps) {
+export function WindowFrame({ id, controller, rect, size, z, maximized = false, title, titleText, symbolPicker = false, hidden = false, actions, onClose, closeTitle, onFocus, onScreen, screenOn = false, onSymbolDrop, children }: FrameProps) {
   const { t } = useT();
+  const [dropOn, setDropOn] = useState(false);
+  useEffect(() => { if (!onSymbolDrop) return; const clear=()=>setDropOn(false);window.addEventListener("dragend",clear);return()=>window.removeEventListener("dragend",clear); }, [!!onSymbolDrop]);
   // a window that already fills the area (the lone price chart): the button takes the chart to the full screen instead of doing nothing
   const fillsArea = !!rect && rect.w >= size.w - 2 && rect.h >= size.h - 2;
   const screenMode = !!onScreen && (screenOn || (fillsArea && !maximized));
@@ -221,6 +227,9 @@ export function WindowFrame({ id, controller, rect, size, z, maximized = false, 
             : "relative flex flex-col flex-1 min-h-0"
       }
       style={style}
+      onDragOver={e => { if (onSymbolDrop && hasInstrumentDrag(e.dataTransfer)) { e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect="copy";setDropOn(true); } }}
+      onDragLeave={e => { if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setDropOn(false); }}
+      onDrop={e => { if (!onSymbolDrop || !hasInstrumentDrag(e.dataTransfer)) return; e.preventDefault();e.stopPropagation();setDropOn(false);const inst=readInstrumentDrag(e.dataTransfer);if(inst) {onFocus?.(id===MAIN_ID ? null : id);onSymbolDrop(inst);} }}
       data-chart-window={rect ? id : undefined}
       data-active-chart={rect && controller.focusedChart() === id ? "true" : undefined}
       // a click anywhere in an indicator window brings it to the front; the price chart (it fills the area) only by its header or edges, or it would bury the windows
@@ -233,6 +242,8 @@ export function WindowFrame({ id, controller, rect, size, z, maximized = false, 
           : undefined
       }
     >
+      {dropOn && <div data-instrument-drop-hint className="pointer-events-none absolute inset-0 z-[60] flex items-center justify-center rounded-lg border-2 border-[var(--tv3-accent)] bg-[var(--tv3-accent-soft)]/80"><span className="rounded-xl bg-[var(--tv3-card)] px-4 py-3 text-sm font-semibold text-[var(--tv3-accent)] shadow-lg">{t("is.dropToChart")}</span></div>}
+
       {rect ? (
         <div
           data-win-head data-win-symbol-head={symbolPicker || undefined} className={`flex ${symbolPicker ? "min-h-[28px] flex-wrap py-0.5" : "h-[24px] pointer-coarse:h-[28px]"} shrink-0 touch-none select-none items-center justify-between gap-2 border-b border-[var(--tv3-hair)] bg-[var(--tv3-fill)] pl-2.5 pr-1 ${maximized || locked ? "" : "cursor-move"}`}
@@ -312,6 +323,7 @@ interface Props {
   onBroken: () => void;
   /** The chart of a chart window (a whole TradingChart with its own instrument, interval and indicators). */
   renderChart: (w: WsWindow) => ReactNode;
+  onDropChartSymbol: (id: string, inst: TerminalInstrument) => void;
   onFocus: (id: string | null) => void;
   /** «Alert on this indicator» from a row of a window's legend. */
   onIndicatorAlert?: (uid: string) => void;
@@ -380,8 +392,8 @@ function Windows(props: Props) {
           const rect = geo.px[w.id];
           if (!rect) return null;
           const common = { rect, size: geo.size, controller, ws, maximized: geo.maxId === w.id };
-          if (w.kind === "chart") return <ChartWindow key={w.id} win={w} {...common} renderChart={props.renderChart} onFocus={props.onFocus} onPickInstrument={props.onPickInstrument} />;
-          if (w.kind === "new") return <NewWindow key={w.id} win={w} {...common} canChart={controller.canMakeChart()} hasOthers={others} onPickChart={props.onPickChart} onPickIndicator={props.onPickIndicator} onReset={props.onReset} />;
+          if (w.kind === "chart") return <ChartWindow key={w.id} win={w} {...common} renderChart={props.renderChart} onFocus={props.onFocus} onPickInstrument={props.onPickInstrument} onSymbolDrop={inst => props.onDropChartSymbol(w.id, inst)} />;
+          if (w.kind === "new") return <NewWindow key={w.id} win={w} {...common} canChart={controller.canMakeChart()} hasOthers={others} onPickChart={props.onPickChart} onPickIndicator={props.onPickIndicator} onReset={props.onReset} onSymbolDrop={inst => props.onDropChartSymbol(w.id, inst)} />;
           return <IndicatorWindow key={w.id} win={w} {...common} leader={controller.chartEngine(w.link)} onAddIndicator={props.onAddIndicator} onIndicatorAlert={props.onIndicatorAlert} covered={covers(ws, geo.maxId, w)} />;
         })}
     </>
@@ -489,12 +501,13 @@ function LinkChip({ win, ws, controller }: { win: WsWindow; ws: Workspace; contr
 }
 
 /** A window nobody has decided about: two big choices. */
-function NewWindow({ win, rect, size, controller, ws, maximized, canChart, hasOthers, onPickChart, onPickIndicator, onReset }: Common & { win: WsWindow; canChart: boolean; hasOthers: boolean; onPickChart: (id: string) => void; onPickIndicator: (id: string) => void; onReset: () => void }) {
+function NewWindow({ win, rect, size, controller, ws, maximized, canChart, hasOthers, onPickChart, onPickIndicator, onReset, onSymbolDrop }: Common & { win: WsWindow; canChart: boolean; hasOthers: boolean; onPickChart: (id: string) => void; onPickIndicator: (id: string) => void; onReset: () => void; onSymbolDrop: (inst: TerminalInstrument) => void }) {
   const { t } = useT();
   const big = "tv3-press flex min-w-0 flex-1 cursor-pointer flex-col items-center gap-1.5 rounded-xl border border-[var(--tv3-hair)] bg-[var(--tv3-fill)] px-3 py-4 text-center hover:border-[var(--tv3-accent)] hover:bg-[var(--tv3-accent-soft)] disabled:cursor-default disabled:opacity-40 disabled:hover:border-[var(--tv3-hair)] disabled:hover:bg-[var(--tv3-fill)]";
   return (
     <WindowFrame
       id={win.id}
+      onSymbolDrop={canChart ? onSymbolDrop : undefined}
       controller={controller}
       rect={rect}
       size={size}
@@ -535,13 +548,14 @@ function NewWindow({ win, rect, size, controller, ws, maximized, canChart, hasOt
 }
 
 /** A window with a chart of its own: the same component as the panes of the multi-chart grid (own instrument picker, interval, indicators). */
-function ChartWindow({ win, rect, size, controller, ws, maximized, renderChart, onFocus, onPickInstrument }: Common & { win: WsWindow; renderChart: (w: WsWindow) => ReactNode; onFocus: (id: string | null) => void; onPickInstrument: (winId: string) => void }) {
+function ChartWindow({ win, rect, size, controller, ws, maximized, renderChart, onFocus, onPickInstrument, onSymbolDrop }: Common & { win: WsWindow; renderChart: (w: WsWindow) => ReactNode; onFocus: (id: string | null) => void; onPickInstrument: (winId: string) => void; onSymbolDrop: (inst: TerminalInstrument) => void }) {
   const { t } = useT();
   const title = useLive(controller, ws, () => chartTitle(controller, ws, win.id));
   const symbol = win.tk || controller.chartEngine(win.id)?.opts.scaleSymbol || title;
   return (
     <WindowFrame
       id={win.id}
+      onSymbolDrop={onSymbolDrop}
       controller={controller}
       rect={rect}
       size={size}

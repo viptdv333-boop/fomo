@@ -27,7 +27,7 @@ interface Props {
   /** IANA zone the times are shown in. */
   zone: string;
   /** "layer": opened from the terminal (back button, Esc); "page": the public /calendar page. */
-  mode: "layer" | "page";
+  mode: "layer" | "page" | "dialog";
   onClose?: () => void;
   /** extra controls in the header (the time zone picker of the public page) */
   zoneSlot?: ReactNode;
@@ -178,8 +178,8 @@ export default function WorldCalendar({ zone, mode, onClose, zoneSlot, visible =
               <span className={`inline-flex scale-[0.92] ${data.status === "loading" ? "animate-spin" : ""}`}>{EC_ICONS.refresh}</span>
             </button>
           )}
-          {mode === "layer" && <ChartEventsButton className={iconBtn} onClassName="bg-[var(--tv3-accent-soft)]! text-[var(--tv3-accent)]!" />}
-          {mode === "layer" && (
+          {mode !== "page" && <ChartEventsButton className={iconBtn} onClassName="bg-[var(--tv3-accent-soft)]! text-[var(--tv3-accent)]!" />}
+          {mode !== "page" && (
             <button type="button" onClick={onClose} aria-label={t("shell.close")} className={iconBtn}>
               <span className="scale-[0.92]">{EC_ICONS.close}</span>
             </button>

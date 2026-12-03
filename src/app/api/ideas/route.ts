@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { recentIdeaIds } from "@/lib/idea-recency";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod/v4";
@@ -223,8 +224,25 @@ export async function GET(request: NextRequest) {
       break;
   }
 
+  // The top K by max(createdAt, editedAt) is contained in the union of the top K of each timestamp.
+  // Fetch only small metadata candidates, then full cards for this page; all visibility filters remain applied.
+  const recentPage = async () => {
+    const skip=(page-1)*limit,take=skip+limit;
+    const select={id:true,createdAt:true,editedAt:true,isPinned:true,pinnedAt:true} as const;
+    const pinOrder=[{isPinned:"desc" as const},{pinnedAt:"desc" as const}];
+    const [created,edited]=await Promise.all([
+      prisma.idea.findMany({where,select,orderBy:[...pinOrder,{createdAt:"desc"},{id:"desc"}],take}),
+      prisma.idea.findMany({where:{AND:[where,{editedAt:{not:null}}]},select,orderBy:[...pinOrder,{editedAt:"desc"},{createdAt:"desc"},{id:"desc"}],take}),
+    ]);
+    const ids=recentIdeaIds(created,edited,skip,limit);
+    if(!ids.length)return [];
+    const cards=await prisma.idea.findMany({where:{AND:[where,{id:{in:ids}}]},select:ideaSelect});
+    const rank=new Map(ids.map((id,index)=>[id,index]));
+    return cards.sort((a,b)=>rank.get(a.id)!-rank.get(b.id)!);
+  };
+  const recentSort=sortOrderParam==="desc" && sortByParam!=="rating" && sortByParam!=="alphabet";
   const [ideas, total] = await Promise.all([
-    prisma.idea.findMany({
+    recentSort ? recentPage() : prisma.idea.findMany({
       where,
       // Pinned posts (channel view only — never set elsewhere) always float
       // to the top, newest pin first; everything else keeps the requested order.
