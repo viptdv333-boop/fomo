@@ -2590,6 +2590,15 @@ export class ChartEngine {
     return (t.caption ?? t.lineName ?? "").replace(/^(\S+) \1(?=\s|$)/, "$1");
   }
 
+  private macTagWidth(t: EngineTag, ctx: CanvasRenderingContext2D): number {
+    const fs = this.opts.scaleFontSize;
+    ctx.font = `500 ${fs}px ${this.opts.fontFamily}`;
+    const valueW = ctx.measureText(t.text).width;
+    const name = this.axisTagName(t);
+    ctx.font = `500 ${Math.max(10, fs - 2)}px ${this.opts.fontFamily}`;
+    return Math.max(24, Math.ceil(valueW + (name ? ctx.measureText(name).width + 12 : 8)));
+  }
+
   /** The scale must fit the whole name AND value, using the fonts that paint them. */
   private axisTagsWidth(): number {
     const ctx = this.bctx;
@@ -2602,15 +2611,11 @@ export class ChartEngine {
       const valueW = ctx.measureText(t.text).width;
       let need = valueW + (t.icon ? 31 : 18);
       if (this.opts.macLook && !(this.opts.phoneTags && t.id.startsWith("ind:"))) {
-        const name = this.axisTagName(t);
-        if (name) {
-          ctx.font = `500 ${Math.max(10, fs - 2)}px ${ff}`;
-          need = Math.max(need, ctx.measureText(name).width + valueW + 24);
-        }
+        need = this.macTagWidth(t, ctx) + 4;
       }
       if (t.extra) {
-        ctx.font = `500 ${fs}px ${ff}`;
-        need = Math.max(need, ctx.measureText(t.extra).width + 18);
+        ctx.font = `500 ${this.opts.macLook ? Math.max(10, fs - 1) : fs}px ${ff}`;
+        need = Math.max(need, ctx.measureText(t.extra).width + (this.opts.macLook ? 8 : 18));
       }
       width = Math.max(width, Math.ceil(need));
     }
@@ -2622,9 +2627,9 @@ export class ChartEngine {
     const tags = this.collectAxisTags();
     if (tags.length === 0) return;
     const fs = this.opts.scaleFontSize;
-    const bodyH = Math.max(20, fs + 8);
+    const bodyH = this.opts.macLook ? Math.max(18, fs + 6) : Math.max(20, fs + 8);
     const capFs = Math.max(10, fs - 1);
-    const extraH = Math.max(16, fs + 4);
+    const extraH = this.opts.macLook ? Math.max(12, fs + 1) : Math.max(16, fs + 4);
     const x0 = this.axisEdge() + 1;
     const w = this.axisW - 2;
     const ff = this.opts.fontFamily;
@@ -2683,10 +2688,11 @@ export class ChartEngine {
           const solid = t.id === "last" || t.id.startsWith("layer:");
           const name = this.axisTagName(t);
           ctx.save();
+          const tagW = Math.min(w - 2, this.macTagWidth(t, ctx));
+          const tagX = x0 + w - 1 - tagW;
           ctx.beginPath();
-          // Keep the countdown inside the price tag, like TradingView. Drawing it as a second,
-          // dimmed plate made the most useful part of the live price tag hard to read.
-          rr(x0 + 1, pl.bodyTop, w - 2, height, 6);
+          // Each plate fits its own text; the optional clock is a small, unfilled row below.
+          rr(tagX, pl.bodyTop, tagW, bodyH, 4);
           if (solid) {
             ctx.fillStyle = t.bg;
             ctx.fill();
@@ -2703,19 +2709,23 @@ export class ChartEngine {
           ctx.fillStyle = ink;
           ctx.textAlign = "right";
           ctx.font = `500 ${fs}px ${ff}`;
-          ctx.fillText(t.text, x0 + w - 8, cy2);
+          ctx.fillText(t.text, tagX + tagW - 4, cy2);
           if (name) {
             ctx.textAlign = "left";
             ctx.font = `500 ${Math.max(10, fs - 2)}px ${ff}`;
             ctx.globalAlpha = 0.85;
-            ctx.fillText(name, x0 + 8, cy2);
+            ctx.fillText(name, tagX + 4, cy2);
             ctx.globalAlpha = 1;
           }
           if (t.extra) {
             ctx.textAlign = "center";
-            ctx.fillStyle = t.fg;
-            ctx.font = `500 ${Math.max(10, fs)}px ${ff}`;
-            ctx.fillText(t.extra, x0 + w / 2, pl.bodyTop + bodyH + extraH / 2 + 0.5);
+            ctx.font = `500 ${Math.max(10, fs - 1)}px ${ff}`;
+            const clockW = Math.max(tagW, ctx.measureText(t.extra).width + 4);
+            const clockX = x0 + w - 1 - clockW;
+            ctx.fillStyle = this.opts.theme.bg;
+            ctx.fillRect(clockX, pl.bodyTop + bodyH, clockW, extraH);
+            ctx.fillStyle = t.bg;
+            ctx.fillText(t.extra, clockX + clockW / 2, pl.bodyTop + bodyH + extraH / 2 + 0.5);
           }
           ctx.restore();
           continue;
