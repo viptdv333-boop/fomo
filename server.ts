@@ -6,9 +6,11 @@ import { createReadStream, statSync, existsSync } from "fs";
 import { pipeline } from "stream";
 import path from "path";
 import { routeAllowed, siteMode } from "./src/lib/site-mode";
+import { marketApiAllowed } from "./server/market-api";
 
 const dev = process.env.NODE_ENV !== "production";
-const hostname = dev ? "localhost" : "0.0.0.0";
+const marketApi = process.env.FOMO_MARKET_API === "1";
+const hostname = marketApi ? "127.0.0.1" : dev ? "localhost" : "0.0.0.0";
 const port = parseInt(process.env.PORT || "3000", 10);
 
 const app = next({ dev, hostname, port });
@@ -124,6 +126,11 @@ function closedApi(req: IncomingMessage, res: ServerResponse): boolean {
 
 app.prepare().then(() => {
   const httpServer = createServer((req, res) => {
+    if (marketApi && !marketApiAllowed(req.method, req.url)) {
+      res.writeHead(404, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+      res.end(JSON.stringify({ error: "Not found" }));
+      return;
+    }
     // Serve uploaded files directly (not through Next.js)
     if (serveUploads(req, res)) return;
     if (closedApi(req, res)) return;
@@ -134,7 +141,9 @@ app.prepare().then(() => {
   // takes longer. Raised to 2 hours; a stalled sender is cut by the route itself (idle timeout), header slowloris by headersTimeout.
   httpServer.requestTimeout = 2 * 60 * 60 * 1000;
 
-  initSocket(httpServer);
+  // The market worker shares this site's auth/database but starts no socket,
+  // notification, subscription or reminder jobs. Those have one owner only.
+  if (!marketApi) initSocket(httpServer);
 
   httpServer.listen(port, () => {
     console.log(`> Ready on http://${hostname}:${port}`);
