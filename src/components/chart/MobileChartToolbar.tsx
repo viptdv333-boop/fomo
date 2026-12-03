@@ -23,6 +23,7 @@ export default function MobileChartToolbar(p: TopToolbarProps & { types: { id: C
   const run = (action?: () => void) => () => { setSheet(null); action?.(); };
   const glyph = (name: string) => { const g = TB_GLYPHS[name] ?? RAIL_GLYPHS[name] ?? TB_GLYPHS.settings; return <MacSvg d={g[2]} fl={g[3]} light={g[0]} stroke={g[1]} size={25} alpha="66" width={1.8} />; };
   return <>
+    <div className="mobile-chart-bar-frame">
     <div data-tv="toolbar" data-mobile-chart-bar className="mobile-chart-bar">
       <MobileTickerWheel current={p.instrument} items={p.mobileInstruments ?? []} onPick={p.onPickInstrument} onSearch={p.onOpenSearch} />
       <AssetMarketPicker mobile instrument={p.instrument} onPick={p.onPickInstrument ?? (() => {})} btn="mobile-market-chip" />
@@ -31,6 +32,7 @@ export default function MobileChartToolbar(p: TopToolbarProps & { types: { id: C
       <button type="button" data-ph="more" title={t("mobile.chart.more")} aria-label={t("mobile.chart.more")} aria-expanded={sheet === "more"} onClick={() => setSheet("more")}><span style={{ color: TB_GLYPHS.indicators[1] }}>{IND_ICONS.more(25)}</span></button>
       <button type="button" data-ph="screen" title={t("chart.fullscreen")} aria-label={t("chart.fullscreen")} onClick={p.onFullscreen}>{glyph("screen")}</button>
       <button type="button" data-ph="share" title={t("appui.fs.share")} aria-label={t("appui.fs.share")} onClick={p.onShare}><span style={{ color: TB_GLYPHS.compare[1] }}><AppIcon name="share" size={24} /></span></button>
+    </div>
     </div>
     {sheet === "drawings" && <MobileDrawingSheet controller={p.drawings} onClose={() => setSheet(null)} />}
     {sheet === "more" && <MobileChartSheet title={t("mobile.chart.analysis")} onClose={() => setSheet(null)}>

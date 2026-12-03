@@ -1,6 +1,7 @@
-.mobile-chart-bar { display: grid; grid-template-columns: minmax(56px,1fr) minmax(64px,82px) 52px repeat(4,30px); align-items: center; gap: 2px; padding: 3px 4px; height: 48px; min-height: 48px; flex-shrink: 0; background: var(--tv3-card); color: var(--tv3-text); border-top: .5px solid var(--tv3-hair); }
+.mobile-chart-bar-frame { width:100%; min-width:0; flex-shrink:0; container:mobile-chart-controls / inline-size; }
+.mobile-chart-bar { display: grid; grid-template-columns: minmax(72px,84px) minmax(64px,80px) 44px repeat(4,minmax(36px,44px)); align-items: center; justify-content: space-between; gap: 6px; padding: 4px 6px; height: 52px; min-height: 52px; flex-shrink: 0; background: var(--tv3-card); color: var(--tv3-text); border-top: .5px solid var(--tv3-hair); }
 .mobile-chart-bar button { -webkit-tap-highlight-color: transparent; cursor: pointer; }
-.mobile-chart-bar > button, .mobile-chart-bar > [data-ph="tf"] { width: 100%; min-width: 0; height: 40px; padding: 0 3px; border: 0; border-radius: 8px; background: transparent; color: inherit; display: flex; align-items: center; justify-content: center; }
+.mobile-chart-bar > button, .mobile-chart-bar > [data-ph="tf"] { width: 100%; min-width: 0; height: 44px; padding: 0 3px; border: 0; border-radius: 8px; background: transparent; color: inherit; display: flex; align-items: center; justify-content: center; }
 .mobile-chart-bar > button:active, .mobile-chart-bar > button[aria-expanded="true"] { background: var(--tv3-fill); }
 .mobile-chart-bar > [data-ph="tf"] { font-size: 13px; }
 .mobile-chart-bar > [data-ph="tf"] svg { width: 10px; }
@@ -58,7 +59,7 @@ html.app-ui .app-sd-card[data-search-page] { height: calc(100dvh / var(--app-dis
 .mobile-template-tile > button:last-child { align-self: center; }
 .mobile-template-presets > button > span { white-space: normal; overflow-wrap: anywhere; }
 
-.mobile-chart-bar > .mobile-drum-trigger[data-ph="asset"] { gap: 4px; background: var(--tv3-fill); }
+.mobile-chart-bar > .mobile-drum-trigger[data-ph="asset"] { justify-content: flex-start; gap: 4px; padding-inline: 5px; background: var(--tv3-fill); }
 .mobile-symbol-name { min-width: 0; display: flex; flex-direction: column; text-align: left; line-height: 15px; }
 .mobile-symbol-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .mobile-symbol-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tv3-muted); font-size: 9px; }
@@ -67,3 +68,30 @@ html.app-ui .app-sd-card[data-search-page] { height: calc(100dvh / var(--app-dis
 .mobile-chart-bar > :is(.mobile-market-chip, [data-ph="tf"]):is(:active, [aria-expanded="true"]) { background: var(--tv3-accent-soft); box-shadow: inset 0 0 0 1px var(--tv3-accent); }
 .mobile-market-chip b { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
 .mobile-market-chip > span { font-size: 9px; line-height: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Keep the asset compact instead of spending every spare pixel on its tile. */
+@supports not (container-type:inline-size) {
+@media (max-width:374px) {
+  .mobile-chart-bar { gap:4px; padding-inline:4px; }
+}
+@media (max-width:359px) {
+  .mobile-chart-bar { grid-template-columns:44px minmax(62px,72px) 40px repeat(4,minmax(32px,36px)); }
+  .mobile-chart-bar > .mobile-drum-trigger[data-ph="asset"] { justify-content:center; padding-inline:0; }
+  .mobile-chart-bar > [data-ph="asset"] .mobile-symbol-name { display:none; }
+}
+}
+@container mobile-chart-controls (max-width:374px) {
+  .mobile-chart-bar { gap:4px; padding-inline:4px; }
+}
+@container mobile-chart-controls (max-width:359px) {
+  .mobile-chart-bar { grid-template-columns:44px minmax(62px,72px) 40px repeat(4,minmax(32px,36px)); }
+  .mobile-chart-bar > .mobile-drum-trigger[data-ph="asset"] { justify-content:center; padding-inline:0; }
+  .mobile-chart-bar > [data-ph="asset"] .mobile-symbol-name { display:none; }
+}
+@container mobile-chart-controls (max-width:319px) {
+  .mobile-chart-bar { grid-template-columns:36px minmax(56px,64px) 36px repeat(4,minmax(28px,32px)); gap:3px; padding-inline:3px; }
+  .mobile-chart-bar > :is(.mobile-market-chip,[data-ph="tf"]) { padding-inline:2px; }
+  .mobile-chart-bar > [data-ph="tf"] { gap:2px; font-size:12px; }
+  .mobile-chart-bar > [data-ph="tf"] svg { width:8px; }
+  .mobile-market-chip b { font-size:10.5px; }
+}
