@@ -42,7 +42,7 @@ export default function WorldCalendar({ zone, mode, onClose, zoneSlot, visible =
   const { t, locale } = useT();
   const loc = intlLocale(locale);
   const [prefs, update] = useCalPrefs();
-  // < 640 px: one row per day instead of the 7-column month grid, a compact header (null until mounted)
+  // A compact header below 640 px (null until mounted keeps server/client markup consistent).
   const phone = useIsPhone();
   const [q, setQ] = useState("");
   const [openDay, setOpenDay] = useState<{ date: string; focusId?: string } | null>(null);
@@ -220,7 +220,7 @@ export default function WorldCalendar({ zone, mode, onClose, zoneSlot, visible =
           </div>
         )}
         {grid ? (
-          /* «Календарь» is the month of squares on every screen (on a phone: day number, count and layer dots, a tap opens the day);
+          /* «Календарь» is the grid on every screen (on a phone: readable event cards and horizontal week scrolling, a tap opens the day);
              the day-by-day list is the «Список» view */
           phone === null ? null : (
             <MonthGrid cells={cells} events={events} zone={zone} locale={loc} coverage={data.coverage} onOpenDay={(date, focusId) => setOpenDay({ date, focusId })} />

@@ -10,6 +10,8 @@ import { mayHaveBrief, useBriefs } from "@/lib/calendar/useBriefs";
 import { useReminders } from "@/lib/calendar/reminders";
 import { EC_ICONS } from "../icons-econ";
 import { IMPACT_COLOR } from "./parts";
+import { useIsPhone } from "./useViewport";
+import { appDisplayScale } from "@/lib/app-display-scale";
 
 interface Props {
   cells: GridCell[];
@@ -38,10 +40,11 @@ const MORE_ROW = 16;
 /**
  * The month of squares: 7 columns (Mon..Sun), a list of the day's events in every square (most important kept when there are
  * many, shown in time order, "+N more" for the rest; the number of rows follows the height of the squares), weekends dimmed, today ringed. Click / Enter opens the day; a click on an
- * event row opens the day on that event. Arrow keys move between squares. On a phone the lists become impact dots.
+ * event row opens the day on that event. Arrow keys move between squares. On a phone the week pans horizontally to keep titles readable.
  */
 export default function MonthGrid({ cells, events, zone, locale, coverage, fill = true, onOpenDay }: Props) {
   const { t, locale: appLocale } = useT();
+  const phone = useIsPhone();
   const { ready, get: briefOf } = useBriefs();
   // a set reminder shows as a tiny amber bell (the bell itself, to set / remove, is in the day modal and the event popup)
   const reminders = useReminders();
@@ -69,7 +72,19 @@ export default function MonthGrid({ cells, events, zone, locale, coverage, fill 
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const rowCost = (e: CalEvent) => (mayHaveBrief(e, appLocale) ? ROW_BRIEF : ROW_PLAIN);
+  const rowCost = (e: CalEvent) => phone ? 56 : mayHaveBrief(e, appLocale) ? ROW_BRIEF : ROW_PLAIN;
+
+  // Phone cells retain readable event names. Pan through the week, starting on
+  // today (or the first selected day), without moving it again as data arrives.
+  const firstDate = cells[0]?.date;
+  useEffect(() => {
+    if (!phone) return;
+    const scroller = gridRef.current?.parentElement?.parentElement;
+    const cell = todayCell ? refs.current.get(todayCell) : undefined;
+    if (!scroller || !cell) return;
+    const left = (cell.getBoundingClientRect().left - scroller.getBoundingClientRect().left) / appDisplayScale();
+    scroller.scrollLeft += left - Math.max(0, (scroller.clientWidth - cell.offsetWidth) / 2);
+  }, [phone, firstDate, todayCell]);
 
   const move = (date: string, delta: number) => {
     const next = addDays(date, delta);
@@ -116,7 +131,7 @@ export default function MonthGrid({ cells, events, zone, locale, coverage, fill 
   };
 
   return (
-    <div role="grid" aria-label={t("ec.title")} className={`flex min-h-0 flex-col ${fill ? "h-full" : ""}`}>
+    <div role="grid" aria-label={t("ec.title")} className={`flex min-h-0 flex-col max-sm:min-w-[1050px] ${fill ? "h-full" : ""}`}>
       <div role="row" className="sticky top-0 z-[8] grid shrink-0 grid-cols-7 border-b border-[var(--tv3-hair)] bg-[var(--tv3-card)] text-center text-[10px] font-semibold uppercase tracking-wide text-[var(--tv3-muted)] sm:text-[11px]">
         {heads.map((h, i) => (
           <div key={i} role="columnheader" className={`py-1.5 ${i >= 5 ? "opacity-60" : ""}`} title={h.long}>
@@ -125,7 +140,7 @@ export default function MonthGrid({ cells, events, zone, locale, coverage, fill 
           </div>
         ))}
       </div>
-      <div ref={gridRef} className={`grid flex-1 grid-cols-7 auto-rows-[minmax(64px,1fr)] sm:auto-rows-[minmax(150px,1fr)]`}>
+      <div ref={gridRef} className={`grid flex-1 grid-cols-7 auto-rows-[minmax(180px,1fr)] sm:auto-rows-[minmax(150px,1fr)]`}>
         {cells.map((c) => {
           const b = by.get(c.date);
           const none = !!c.outside || outsideCoverage(c.date, coverage, zone);
@@ -166,7 +181,7 @@ export default function MonthGrid({ cells, events, zone, locale, coverage, fill 
                       {high}
                     </span>
                   )}
-                  {total > 0 && <span className="hidden text-[10px] tabular-nums text-[var(--tv3-muted)] sm:inline">{total}</span>}
+                  {total > 0 && <span className="text-[10px] tabular-nums text-[var(--tv3-muted)]">{total}</span>}
                 </span>
               </div>
 
@@ -174,7 +189,7 @@ export default function MonthGrid({ cells, events, zone, locale, coverage, fill 
                 <span className="mt-auto pb-1 text-center text-[10px] leading-tight text-[var(--tv3-muted)]">{t("ec.nodata")}</span>
               ) : (
                 <>
-                  <div className="hidden min-h-0 flex-col gap-px sm:flex">
+                  <div className="flex min-h-0 flex-col gap-px">
                     {shown.map((e) => (
                       <button
                         key={e.id}
@@ -186,29 +201,24 @@ export default function MonthGrid({ cells, events, zone, locale, coverage, fill 
                           onOpenDay(c.date, e.id);
                         }}
                         title={`${e.allDay ? "" : formatClock(e.ts, zone) + " "}${e.event}${briefOf(e) ? `\n${briefOf(e)}` : ""}`}
-                        className={`flex w-full min-w-0 flex-col rounded px-0.5 py-px text-left text-[11px] leading-tight hover:bg-black/5 ${e.category === "moex" ? "border-l-2 border-sky-500 pl-1" : e.category === "commodity" ? "border-l-2 border-lime-600 pl-1" : e.category === "ru" ? "border-l-2 border-teal-600 pl-1" : ""}`}
+                        className={`flex w-full min-w-0 flex-col rounded px-0.5 py-px text-left text-[11px] leading-tight hover:bg-black/5 max-sm:gap-0.5 max-sm:rounded-md max-sm:bg-[var(--tv3-fill)] max-sm:px-1 max-sm:py-1 max-sm:text-xs ${e.category === "moex" ? "border-l-2 border-sky-500 pl-1" : e.category === "commodity" ? "border-l-2 border-lime-600 pl-1" : e.category === "ru" ? "border-l-2 border-teal-600 pl-1" : ""}`}
                       >
-                        <span className="flex w-full min-w-0 items-center gap-1">
+                        <span className="flex w-full min-w-0 items-center gap-1 max-sm:flex-wrap">
                           <span className="w-[30px] shrink-0 tabular-nums text-[10px] text-[var(--tv3-muted)]">{e.allDay ? "•" : formatClock(e.ts, zone)}</span>
                           <Flag code={e.country} width={14} />
-                          <span className="min-w-0 flex-1 truncate text-[var(--tv3-text)]">{e.event}</span>
+                          <span className="min-w-0 flex-1 truncate text-[var(--tv3-text)] max-sm:order-last max-sm:basis-full max-sm:whitespace-normal max-sm:line-clamp-2">{e.event}</span>
                           {remindedIds.has(e.id) && (
                             <span className="inline-flex h-[11px] w-[11px] shrink-0 items-center justify-center text-amber-500" aria-hidden="true">
                               <span className="inline-block scale-[0.5]">{EC_ICONS.bellOn}</span>
                             </span>
                           )}
-                          <span className="h-[7px] w-[7px] shrink-0 rounded-full" style={{ background: IMPACT_COLOR[e.impact] }} />
+                          <span className="h-[7px] w-[7px] shrink-0 rounded-full max-sm:ml-auto" style={{ background: IMPACT_COLOR[e.impact] }} />
                         </span>
                         {/* the market impact in one line under every title (the full text is in the tooltip) */}
-                        {ready && briefOf(e) && <span className="block w-full truncate pl-[30px] text-[11px] leading-[14px] text-[var(--tv3-muted)]">{briefOf(e)}</span>}
+                        {ready && briefOf(e) && <span className="hidden w-full truncate pl-[30px] text-[11px] leading-[14px] text-[var(--tv3-muted)] sm:block">{briefOf(e)}</span>}
                       </button>
                     ))}
                     {more > 0 && <span className="px-0.5 text-[10.5px] font-medium text-[var(--tv3-muted)]">{t("ec.more", { n: more })}</span>}
-                  </div>
-                  <div className="mt-auto flex flex-wrap gap-[3px] sm:hidden">
-                    {(b?.events ?? []).slice(0, 8).map((e) => (
-                      <span key={e.id} className="h-[7px] w-[7px] rounded-full" style={{ background: e.category === "moex" ? "#0ea5e9" : e.category === "commodity" ? "#65a30d" : e.category === "ru" ? "#0d9488" : IMPACT_COLOR[e.impact] }} />
-                    ))}
                   </div>
                 </>
               )}
