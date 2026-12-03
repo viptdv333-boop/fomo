@@ -11,7 +11,7 @@ const invoke = (name, ...args) => new Promise((resolve, reject) => pm2[name](...
     const env = { ...main.pm2_env.env, NODE_ENV: 'production', PORT: '3101', FOMO_MARKET_API: '1' };
     if (env.SITE_MODE === 'terminal') throw Error('Main site only');
     const [existing] = await invoke('describe', 'fomo-market-api');
-    if (existing) await invoke('restart', 'fomo-market-api', { env, updateEnv: true });
+    if (existing) await invoke('restart', 'fomo-market-api');
     else await invoke('start', {
       name: 'fomo-market-api', cwd: process.cwd(),
       script: path.join(process.cwd(), 'node_modules/tsx/dist/cli.mjs'),
