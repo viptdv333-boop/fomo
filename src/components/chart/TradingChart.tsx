@@ -112,6 +112,8 @@ interface Props {
   source: ChartSource;
   name?: string;
   onSelectSymbol?: (inst: TerminalInstrument) => void;
+  /** Native symbol drops are local to their explicit target, even when selection sync is enabled. */
+  onDropSymbol?: (inst: TerminalInstrument) => void;
   onWorkspaceReady?: (controller: IndicatorsController | null) => void;
   syncSymbols?: boolean;
   controlsId?: string;
@@ -278,7 +280,7 @@ interface CompareState {
 
 const RANGE_DAYS: Partial<Record<RangeId, number>> = { "1d": 1, "5d": 5, "1m": 30, "3m": 91, "6m": 182, "1y": 365, "5y": 1826 };
 
-export default function TradingChart({ ticker, source, name, onSelectSymbol, onWorkspaceReady, syncSymbols, controlsId, onControls, onControlsChanged, sharedControls, embedded, compact, storageId, active, toolbarExtra, hub, syncInterval, onIntervalChange, appPage, appHandle, onAppState, appFull, appFullLead, appExpand, appMac, onEngine, searchSignal, onSearchHandled, mobileInstruments }: Props) {
+export default function TradingChart({ ticker, source, name, onSelectSymbol, onDropSymbol, onWorkspaceReady, syncSymbols, controlsId, onControls, onControlsChanged, sharedControls, embedded, compact, storageId, active, toolbarExtra, hub, syncInterval, onIntervalChange, appPage, appHandle, onAppState, appFull, appFullLead, appExpand, appMac, onEngine, searchSignal, onSearchHandled, mobileInstruments }: Props) {
   const { t, locale } = useT();
   const prefsKey = storageId ? `${PREFS_KEY}:${storageId}` : PREFS_KEY;
   const indKey = storageId ? `${INDICATORS_KEY}:${storageId}` : INDICATORS_KEY;
@@ -623,6 +625,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
           })
         }
         onSelectSymbol={(i) => pickWindowSymbol(w.id, i)}
+        onDropSymbol={(i) => indicators.setChartSymbol(w.id, i.source, i.dataTicker)}
       />
     );
   };
@@ -2459,6 +2462,13 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
     if (!isDesktop) setMobilePanel(false);
   };
 
+  const handleDropSymbol = (inst: TerminalInstrument) => {
+    indicators.openMainIfEmpty();
+    focusChart(null);
+    (onDropSymbol ?? onSelectSymbol)?.(inst);
+    if (!isDesktop) setMobilePanel(false);
+  };
+
   const focusedWindow = winGeo.ws?.wins.find((w) => w.id === indicators.focusedChart() && w.id !== "main" && w.kind === "chart");
   const panelInstrument = focusedWindow
     ? findInstrument((focusedWindow.src ?? source) as ChartSource, focusedWindow.tk ?? ticker) ?? adHocInstrument((focusedWindow.src ?? source) as ChartSource, focusedWindow.tk ?? ticker)
@@ -2643,11 +2653,11 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
           <div ref={areaRef} data-tv="area" className="relative isolate flex flex-col flex-1 min-h-0"
             onDragOver={e => {if(chartsEmpty && hasInstrumentDrag(e.dataTransfer) && !(e.target as Element).closest("[data-chart-window]")){e.preventDefault();e.dataTransfer.dropEffect="copy";setEmptyDrop(true);}}}
             onDragLeave={e => {if(!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget))setEmptyDrop(false);}}
-            onDrop={e => {if(!chartsEmpty || !hasInstrumentDrag(e.dataTransfer) || (e.target as Element).closest("[data-chart-window]"))return;e.preventDefault();e.stopPropagation();setEmptyDrop(false);const inst=readInstrumentDrag(e.dataTransfer);if(inst)handleSelect(inst);}}>
+            onDrop={e => {if(!chartsEmpty || !hasInstrumentDrag(e.dataTransfer) || (e.target as Element).closest("[data-chart-window]"))return;e.preventDefault();e.stopPropagation();setEmptyDrop(false);const inst=readInstrumentDrag(e.dataTransfer);if(inst)handleDropSymbol(inst);}}>
           {emptyDrop && chartsEmpty && <div data-instrument-drop-hint className="pointer-events-none absolute inset-0 z-[60] flex items-center justify-center rounded-xl border-2 border-[var(--tv3-accent)] bg-[var(--tv3-accent-soft)]/80"><span className="rounded-xl bg-[var(--tv3-card)] px-4 py-3 text-sm font-semibold text-[var(--tv3-accent)] shadow-lg">{t("is.dropToChart")}</span></div>}
           <WindowFrame
             id="main"
-            onSymbolDrop={handleSelect}
+            onSymbolDrop={handleDropSymbol}
             controller={indicators}
             rect={winGeo.px.main ?? null}
             hidden={!!winGeo.ws && !winGeo.px.main}
@@ -2756,7 +2766,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
           </div>
           </WindowFrame>
           <ChartWindows
-            onDropChartSymbol={(id, inst) => {const w=winGeo.ws?.wins.find(w=>w.id===id);if(w?.kind==="new")indicators.makeChart(id,inst.source,inst.dataTicker);else pickWindowSymbol(id,inst);focusChart(id);}}
+            onDropChartSymbol={(id, inst) => {const w=winGeo.ws?.wins.find(w=>w.id===id);if(w?.kind==="new")indicators.makeChart(id,inst.source,inst.dataTicker);else indicators.setChartSymbol(id,inst.source,inst.dataTicker);focusChart(id);}}
             controller={indicators}
             geo={winGeo}
             onAddIndicator={openIndicatorsFor}

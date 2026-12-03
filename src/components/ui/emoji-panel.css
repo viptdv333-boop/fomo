@@ -43,3 +43,11 @@ html.dark .femoji-trigger,html.dark .femoji-trigger.ac-emobtn{color:#f2be48}
 .femoji-quick>.femoji-more{width:100%;height:44px}
 .dark .femoji-quick{background:var(--app-card,#232f3b)}
 @media(max-width:359px){.femoji-quick{margin-left:4px;margin-right:4px;grid-template-columns:repeat(6,minmax(0,1fr))}}
+
+/* The default smile is shared by composer and reaction pickers. */
+.femoji-smile,.femoji-more.femoji-smile{color:#b77913}
+.femoji-smile>svg>circle{fill:#ffe08a}
+html.dark .femoji-smile,html.dark .femoji-more.femoji-smile{color:#f2be48}
+.dark .femoji-smile>svg>circle{fill:#f2be4829}
+.femoji-reaction{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:30px;min-width:30px;font-size:12px;font-weight:500;line-height:1;border-radius:8px}
+.femoji-reaction:disabled{cursor:default}

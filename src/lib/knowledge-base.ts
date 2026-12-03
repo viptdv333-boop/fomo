@@ -2,7 +2,8 @@ import help from "@/lib/i18n/dict/help";
 import { HELP_COUNTS, HELP_SECTIONS } from "@/lib/help-structure";
 import { MAX_CHARTS, MAX_WINDOWS } from "@/lib/chart/windows-layout";
 
-export interface KnowledgeDoc { id: string; title: string; parent?: string; blocks: { heading?: string; text: string }[] }
+export interface KnowledgeBlock { heading?: string; text: string; kind?: "step" | "note" }
+export interface KnowledgeDoc { id: string; title: string; parent?: string; blocks: KnowledgeBlock[] }
 type Copy = readonly [string,string,string];
 const L = (locale:string,copy:Copy) => copy[locale === "en" ? 1 : locale === "cn" ? 2 : 0];
 
@@ -18,7 +19,7 @@ export function knowledgeDocuments(locale:string, terminalOnly:boolean):Knowledg
   ]);
   add("terminal",["Терминал: основные действия","Terminal essentials","终端基础"],[
     ["Верхняя панель управляет выбранным графиком: инструмент, рынок, таймфрейм, индикаторы, окна, оповещения, тип графика и настройки. Слева находятся инструменты рисования, справа — списки и информационные панели.","The top toolbar controls the selected chart: instrument, market, timeframe, indicators, windows, alerts, chart type and settings. Drawing tools are on the left; watchlists and information panels are on the right.","顶部工具栏控制当前图表：品种、市场、周期、指标、窗口、提醒、图表类型和设置。左侧是绘图工具，右侧是自选列表与信息面板。"],
-    ["Если открыто несколько графиков, сначала щёлкните нужное окно. Его инструмент и настройки становятся текущими для верхней панели. Изменение инструмента через поиск или перетаскивание относится к целевому окну; включённая синхронизация инструментов может связывать графики.","With multiple charts, click the target window first. Its instrument and settings control the toolbar. Search and dropping a symbol act on the target window; enabled symbol synchronization can link charts.","有多个图表时，先点击目标窗口。顶部工具栏显示其品种与设置。搜索或拖入品种作用于目标窗口；开启品种同步时可联动图表。"]
+    ["Если открыто несколько графиков, сначала щёлкните нужное окно. Его инструмент и настройки становятся текущими для верхней панели. Поиск меняет инструмент активного окна с учётом синхронизации. Перетаскивание назначает тикер только окну, в которое его отпустили.","With multiple charts, click the target window first. Its instrument and settings control the toolbar. Search respects symbol synchronization. A dropped symbol is assigned only to the window where it is released.","有多个图表时，先点击目标窗口。顶部工具栏显示其品种与设置。搜索遵循品种同步设置。拖入品种仅作用于松开时所在的目标窗口。"]
   ]);
   add("windows",["Окна, пустое состояние и перетаскивание","Windows, empty state and drag-and-drop","窗口、空状态与拖放"],[
     ["Добавление: нажмите «Окно», затем выберите график или индикатор. В новом окне выберите инструмент через «Списки наблюдения» или «Каталог». За заголовок окно можно переместить, за край — изменить размер.","Add a window with Window, then choose a chart or indicator. In a new chart choose an instrument from Watchlists or Catalogue. Drag the title to move a window and its edges to resize it.","点击“窗口”添加图表或指标。新图表可从“自选列表”或“品种目录”选择品种。拖动标题移动窗口，拖动边缘调整大小。"],
@@ -69,13 +70,44 @@ export function knowledgeDocuments(locale:string, terminalOnly:boolean):Knowledg
     ["Как увидеть новые изменения приложения? Откройте «Настройки» → «Обновить приложение» или обновите веб-страницу. Обновление данных графика и установка новой версии интерфейса — разные действия.","How do I get UI updates? Use Settings → Update app, or reload the web page. Refreshing market data and installing a new UI version are different actions.","如何获得界面更新？使用“设置 → 更新应用”或刷新网页。刷新行情与安装新界面版本是不同操作。"]
   ],"terminal");
 
-  const prefixes:Record<string,string>={registration:"reg",install:"inst",cabinet:"cab",board:"board",ideas:"ideas",rating:"rating","paid-ideas":"paid",channels:"ch",payments:"pay","payment-link":"plink",commission:"commission",chat:"chat",notifications:"ntf",rules:"rules",faq:"faq","whats-new":"new"};
+  const prefixes:Record<string,string>={registration:"reg",install:"inst",cabinet:"cab",board:"board",ideas:"ideas",rating:"rating","paid-ideas":"paid",channels:"ch",payments:"pay","payment-link":"plink",commission:"fee",chat:"chat",notifications:"ntf",rules:"rules",faq:"faq","whats-new":"new"};
   const terminalSections=new Set(["registration","install","notifications","rules"]);
   for(const section of HELP_SECTIONS) {
     const prefix=prefixes[section.id];if(!prefix || (terminalOnly && !terminalSections.has(section.id)))continue;
-    const blocks=Object.entries(dict).filter(([key])=>key.startsWith(`help.${prefix}.`)&&!key.endsWith('.title')).map(([key,text])=>({heading: /(?:\d+t|Title|\d+b)$/.test(key)?text:undefined,text: /(?:\d+t|Title|\d+b)$/.test(key)?"":text}));
+    const blocks=Object.entries(dict).filter(([key])=>key.startsWith(`help.${prefix}.`)&&!key.endsWith('.title')).map(([key,text])=>({heading: /(?:\d+t|Title|\d+b|\.q\d+)$/.test(key)?text:undefined,text: /(?:\d+t|Title|\d+b|\.q\d+)$/.test(key)?"":text}));
     if(blocks.length)docs.push({id:section.id,title:dict[section.key]||section.id,blocks});
   }
   for(const doc of docs)for(const block of doc.blocks)block.text=block.text.replaceAll("{charts}",String(MAX_CHARTS)).replaceAll("{windows}",String(MAX_WINDOWS));
+  const headings:Record<string,Copy[]>={
+    general:[["", "", ""],["Первый график","Your first chart","第一个图表"],["Поиск по руководству","Searching the guide","搜索指南"]],
+    terminal:[["Панели и инструменты","Panels and tools","面板与工具"],["Активный график","The active chart","当前图表"]],
+    windows:[["Добавьте окно","Add a window","添加窗口"],["Назначьте инструмент","Assign a symbol","指定品种"],["Пустая раскладка","An empty workspace","空布局"]],
+    watchlists:[["Создание и управление списками","Create and manage lists","创建与管理列表"],["Выбор инструмента","Choose a symbol","选择品种"],["Синхронизация между сайтами","Synchronize across sites","跨网站同步"]],
+    markets:[["Спот и фьючерсы","Spot and futures","现货与期货"],["Непрерывные контракты","Continuous contracts","连续合约"],["Обратная корректировка B-ADJ","B-ADJ back-adjustment","B-ADJ 后复权"]],
+    data:[["Источник и задержка","Provider and delay","数据源与延迟"],["Реальные и расчётные объёмы","Real and estimated volume","真实与估算成交量"]],
+    calendar:[["Календарь поверх графика","Calendar over the chart","图表上方的日历"],["Периоды и фильтры","Periods and filters","日期与筛选"]],
+    calculator:[["Расчёт позиции","Calculate a position","计算仓位"],["Параметры контракта","Contract parameters","合约参数"]],
+    settings:[["Где находятся настройки","Where to find settings","设置在哪里"],["Масштаб и синхронизация","Scale and synchronization","缩放与同步"]]
+  };
+  for(const doc of docs) {
+    doc.blocks=doc.blocks.reduce<KnowledgeBlock[]>((blocks,block)=>{
+      const previous=blocks.at(-1);
+      if(!block.heading && block.text && previous?.heading && !previous.text) previous.text=block.text;
+      else blocks.push({...block});
+      return blocks;
+    },[]);
+    doc.blocks.forEach((block,i)=>{
+      const heading=headings[doc.id]?.[i];if(heading && L(locale,heading))block.heading=L(locale,heading);
+      if(doc.id==="windows")block.kind="step";
+      if(doc.id==="general" && i===2)block.kind="note";
+      if(doc.id==="terminal-faq") {
+        const split=/\?\s+|？|[.。]\s+|：/.exec(block.text);
+        if(split && split.index>0 && split.index<180) {
+          const answer=block.text.slice(split.index+split[0].length).trim();
+          if(answer){block.heading=block.text.slice(0,split.index+1);block.text=answer;}
+        }
+      }
+    });
+  }
   return docs;
 }

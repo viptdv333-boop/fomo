@@ -390,21 +390,23 @@ export default function IdeaComments({ ideaId }: Props) {
                         <button
                           onClick={() => toggleReaction(c.id, "👍")}
                           disabled={!session?.user}
-                          className={`flex items-center gap-0.5 text-[10px] font-medium transition ${myLike ? "text-green-600" : "text-gray-400 hover:text-green-500"}`}
+                          aria-pressed={myLike}
+                          className={`femoji-reaction transition ${myLike ? "text-green-600" : "text-gray-400 hover:text-green-500"}`}
                         >
-                          👍 {likeIds.length > 0 && likeIds.length}
+                          <EmojiGlyph value="👍" size={22} /> {likeIds.length > 0 && likeIds.length}
                         </button>
                         <button
                           onClick={() => toggleReaction(c.id, "👎")}
                           disabled={!session?.user}
-                          className={`flex items-center gap-0.5 text-[10px] font-medium transition ${myDislike ? "text-blue-500" : "text-gray-400 hover:text-blue-400"}`}
+                          aria-pressed={myDislike}
+                          className={`femoji-reaction transition ${myDislike ? "text-blue-500" : "text-gray-400 hover:text-blue-400"}`}
                         >
-                          👎 {dislikeIds.length > 0 && dislikeIds.length}
+                          <EmojiGlyph value="👎" size={22} /> {dislikeIds.length > 0 && dislikeIds.length}
                         </button>
                       </>
                     );
                   })()}
-                  {Object.entries(c.reactions||{}).filter(([emoji,ids])=>emoji!=="👍"&&emoji!=="👎"&&ids.length).map(([emoji,ids])=><button type="button" key={emoji} disabled={!session?.user} onClick={()=>toggleReaction(c.id,emoji)} className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-xs bg-gray-100 dark:bg-gray-800" aria-pressed={ids.includes(session?.user?.id||"")}><EmojiGlyph value={emoji} size={20}/>{ids.length}</button>)}
+                  {Object.entries(c.reactions||{}).filter(([emoji,ids])=>emoji!=="👍"&&emoji!=="👎"&&ids.length).map(([emoji,ids])=><button type="button" key={emoji} disabled={!session?.user} onClick={()=>toggleReaction(c.id,emoji)} className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-xs bg-gray-100 dark:bg-gray-800" aria-pressed={ids.includes(session?.user?.id||"")}><EmojiGlyph value={emoji} size={22}/>{ids.length}</button>)}
                   {session?.user&&!c.pending&&<EmojiPicker reaction selected={Object.entries(c.reactions||{}).filter(([,ids])=>ids.includes(session.user?.id||"")).map(([e])=>e)} onSelect={emoji=>toggleReaction(c.id,emoji)}/>}
                   {session?.user && !c.pending && (
                     <button onClick={() => { setReplyTo(c); setInput(`@${c.user.displayName}, `); inputRef.current?.focus(); }}

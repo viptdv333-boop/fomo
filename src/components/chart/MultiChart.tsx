@@ -274,6 +274,7 @@ export default function MultiChart(props: Props) {
       <TradingChart
         {...props}
         onSelectSymbol={broadcastSymbol}
+        onDropSymbol={onSelectSymbol}
         onWorkspaceReady={setController}
         toolbarExtra={!appFull && !appPage ? picker : undefined}
         hub={hub}

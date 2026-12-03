@@ -26,6 +26,6 @@ export default function EmojiPicker({onSelect,align="left",reaction=false,select
   document.addEventListener("pointerdown",click);document.addEventListener("keydown",key,true);
   return()=>{document.removeEventListener("pointerdown",click);document.removeEventListener("keydown",key,true)};
  },[open]);
- return <><button ref={trigger} type="button" className={`${reaction?"femoji-more":"femoji-trigger"} ${className}`} title={t("common.emoji.title")} aria-label={t("common.emoji.title")} aria-haspopup="dialog" aria-expanded={open} onPointerEnter={enter} onPointerLeave={leave} onMouseDown={e=>e.preventDefault()} onClick={()=>change(fine()?true:!open)}>{children??<EmojiCategoryIcon name="smile"/>}</button>
+ return <><button ref={trigger} type="button" className={`${reaction?"femoji-more":"femoji-trigger"} ${children==null?"femoji-smile":""} ${className}`} title={t("common.emoji.title")} aria-label={t("common.emoji.title")} aria-haspopup="dialog" aria-expanded={open} onPointerEnter={enter} onPointerLeave={leave} onMouseDown={e=>e.preventDefault()} onClick={()=>change(fine()?true:!open)}>{children??<EmojiCategoryIcon name="smile"/>}</button>
  {open&&createPortal(<div ref={panel} onPointerEnter={keep} onPointerLeave={leave} className="femoji-popup" role="dialog" aria-label={t("common.emoji.title")} style={pos}><EmojiPanel reaction={reaction} selected={selected} onSelect={value=>{onSelect(value);change(false)}}/></div>,document.body)}</>;
 }

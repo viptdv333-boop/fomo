@@ -28,6 +28,10 @@ for(const locale of ["ru","en","cn"])for(const terminal of [false,true]) {
   assert(docs.some(d=>d.blocks.some(b=>b.text.includes("B-ADJ"))));
   for(const d of docs)if(d.parent)assert(docs.some(p=>p.id===d.parent));
   if(terminal)assert(!docs.some(d=>d.id==="chat"||d.id==="board"));
+  else {
+    assert(docs.some(d=>d.id==="commission"));
+    assert(docs.find(d=>d.id==="faq")?.blocks.every(b=>b.heading && b.text));
+  }
 }
 const data=new Map<string,string>();
 const transfer={types:[] as string[],effectAllowed:"",getData:(k:string)=>data.get(k)||"",setData:(k:string,v:string)=>{data.set(k,v);transfer.types=[...data.keys()];}};
