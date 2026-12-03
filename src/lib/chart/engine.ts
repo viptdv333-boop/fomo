@@ -1638,6 +1638,7 @@ export class ChartEngine {
 
     // vertical grid
     if (this.opts.showGrid && this.opts.gridV) {
+      ctx.save();
       ctx.strokeStyle = th.grid;
       ctx.lineWidth = 0.5;
       ctx.beginPath();
@@ -1647,6 +1648,7 @@ export class ChartEngine {
         ctx.lineTo(x, plotH);
       }
       ctx.stroke();
+      ctx.restore();
     }
 
     // session breaks: a dashed line where a new trading day starts
@@ -1676,6 +1678,7 @@ export class ChartEngine {
       // horizontal grid + price labels are collected here and drawn on the axis afterwards
       const ticks = this.priceTicks(pane);
       if (this.opts.showGrid && this.opts.gridH) {
+        ctx.save();
         ctx.strokeStyle = th.grid;
         ctx.lineWidth = 0.5;
         ctx.beginPath();
@@ -1685,6 +1688,7 @@ export class ChartEngine {
           ctx.lineTo(plotW, y);
         }
         ctx.stroke();
+        ctx.restore();
       }
 
       ctx.save();
