@@ -2504,6 +2504,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
 
   const ownToolbarElement = (
       <TopToolbar
+        onOpenCalendar={() => update({ panelOpen: true, panelTab: "calendar" })}
         indicators={indicators}
         mobileInstruments={mobileInstruments}
         instrument={instrument}

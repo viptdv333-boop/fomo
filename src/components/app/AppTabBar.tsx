@@ -298,6 +298,8 @@ function TabBar() {
   const calTab = APP_NAV_TABS.some((x) => x.id === "calendar" && x.href.startsWith("/terminal"));
   const active: AppTabId | null = calTab && pathActive === "terminal" && termCal ? "calendar" : pathActive;
   const desktop = useAppDesktop();
+  const wideTb = useAppTopToolbar();
+  const dockTabs = wideTb && active === "terminal" ? APP_NAV_TABS.filter(tab => tab.id !== "calendar" && tab.id !== "calculator") : APP_NAV_TABS;
   const counts = useTabBadges(active); // red badges: Доска / Терминал / Болталка / Календарь / Каналы (src/lib/app-badges.ts)
   const { data: session } = useSession();
   const { theme, toggleTheme } = useTheme();
@@ -345,9 +347,8 @@ function TabBar() {
       nav.removeEventListener("scroll", sync);
       window.removeEventListener("resize", sync);
     };
-  }, [counts, desktop]);
+  }, [counts, desktop, active, wideTb]);
   // the phone look: the terminal tab is the watchlist («Список»), a tap on it from the full-screen chart goes back to the list
-  const wideTb = useAppTopToolbar();
   const macOn = useAppMacSkin(!wideTb).on;
   const renderTab = (tab: (typeof APP_NAV_TABS)[number]) => {
     const on = tab.id === active;
@@ -409,8 +410,8 @@ function TabBar() {
     <div className="app-dock-bg" aria-hidden="true" />
     <div className="app-dock-shell">
     <div className="app-dock-main">
-    <nav ref={bar} className="app-tabbar" data-tabs={APP_NAV_TABS.length + 2} style={{ "--app-tab-w": APP_NAV_TABS.length + 2 > 5 ? "18.18%" : `${100 / (APP_NAV_TABS.length + 2)}%` } as React.CSSProperties} aria-label={t("appui.nav")} data-app-tabbar>
-      {(desktop ? APP_NAV_TABS.filter((tab) => tab.id !== "me") : APP_NAV_TABS).map(renderTab)}
+    <nav ref={bar} className="app-tabbar" data-tabs={dockTabs.length + 2} style={{ "--app-tab-w": dockTabs.length + 2 > 5 ? "18.18%" : `${100 / (dockTabs.length + 2)}%` } as React.CSSProperties} aria-label={t("appui.nav")} data-app-tabbar>
+      {(desktop ? dockTabs.filter((tab) => tab.id !== "me") : dockTabs).map(renderTab)}
       {!desktop && <>
       <button
         type="button"

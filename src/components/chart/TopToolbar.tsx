@@ -4,9 +4,12 @@ import MacGlyph from "./MacGlyph";
 import MobileChartToolbar from "./MobileChartToolbar";
 import ToolbarIndicators from "./ToolbarIndicators";
 import type { IndicatorsController } from "@/lib/chart/indicators/controller";
-import { TB_GLYPHS } from "./mac-glyph-data";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { useTheme } from "@/lib/theme";
+import { useRouter } from "next/navigation";
+import { APP_NAV_TABS, appTabHref } from "@/lib/app-ui";
+import { hostNavigate } from "@/components/app/tabhost/store";
+import AppIcon from "@/components/app/AppIcon";
+import { useAppUi } from "@/components/app/useAppUi";
 import { useT } from "@/lib/i18n/client";
 import type { ChartType } from "@/lib/chart/types";
 import type { DrawingsControllerLike } from "@/lib/chart/contracts";
@@ -92,6 +95,7 @@ interface Props {
   favIntervals?: string[];
   onFavIntervals?: (list: string[]) => void;
   onOpenSettings?: () => void;
+  onOpenCalendar?: () => void;
   onOpenCompare?: () => void;
   compareCount?: number;
   /** The symbols compared with the main one: the Compare button opens this list (remove, hide, scale, a candlestick window) when it is not empty. */
@@ -200,11 +204,22 @@ function Menu({
 /* ───────────── toolbar ───────────── */
 
 export default function TopToolbar(p: Props) {
-  const { t } = useT();
-  const { theme, toggleTheme } = useTheme();
-  const nextTheme = theme === "dark" ? "light" : "dark";
-  const themeLabel = t(`common.theme.${nextTheme}`);
-  const themeGlyph = nextTheme === "dark" ? "moon" : "sun";
+  const { t, locale } = useT();
+  const router = useRouter();
+  const appUi = useAppUi();
+  const openSection = (id: "calendar" | "calculator") => {
+    const tab = APP_NAV_TABS.find(tab => tab.id === id);
+    if (!tab) return;
+    // The terminal site's calendar is the same embedded screen opened by its dock tab.
+    if (id === "calendar" && tab.href.startsWith("/terminal")) {
+      if (appUi) window.dispatchEvent(new Event("fomo:terminal-calendar"));
+      else if (p.onOpenCalendar) p.onOpenCalendar();
+      else window.location.assign(appTabHref(locale as "ru" | "en" | "cn", tab));
+      return;
+    }
+    const href = appTabHref(locale as "ru" | "en" | "cn", tab);
+    if (!hostNavigate(href)) router.push(href);
+  };
   const [, setV] = useState(0);
   const [ctTicker, setCtTicker] = useState<string | null>(null);
   useEffect(() => p.drawings.subscribe(() => setV((v) => v + 1)), [p.drawings]);
@@ -416,9 +431,13 @@ export default function TopToolbar(p: Props) {
 
       {p.extra && <span className="tb-extra contents">{p.extra}</span>}
       {p.templates && <TemplatesMenu btn={`${btn} tb-tpl`} {...p.templates} />}
-      <button type="button" onClick={toggleTheme} title={themeLabel} aria-label={themeLabel} data-caption={t("common.theme")} className={`${ibtn} tb-theme`}>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={TB_GLYPHS[themeGlyph][2]} /></svg>
-        <MacGlyph set="tb" k={themeGlyph} alpha="55" width={1.8} />
+      <button type="button" onClick={() => openSection("calendar")} title={t("nav.calendar")} aria-label={t("nav.calendar")} data-caption={t("nav.calendar")} className={`${ibtn} tb-calendar`}>
+        <AppIcon name="cal" size={20} />
+        <MacGlyph set="tb" k="calendar" alpha="55" width={1.8} />
+      </button>
+      <button type="button" onClick={() => openSection("calculator")} title={t("nav.calculator")} aria-label={t("nav.calculator")} data-caption={t("nav.calculator")} className={`${ibtn} tb-calculator`}>
+        <AppIcon name="calc" size={20} />
+        <MacGlyph set="tb" k="calculator" alpha="55" width={1.8} />
       </button>
       {p.onOpenSettings ? (
         <button onClick={p.onOpenSettings} title={t("chart.settings")} aria-label={t("chart.settings")} className={`${ibtn} tb-set`}>

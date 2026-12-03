@@ -47,6 +47,8 @@ export const TB_GLYPHS: Record<string, Glyph> = {
   window: ["#7CC29B", "#4F9A74", "M12 5v14M5 12h14", ""],
   alerts: ["#E6B877", "#CC9446", "M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4", "M6 16V11a6 6 0 0112 0v5l2 2H4z"],
   events: ["#E8A47C", "#D98A5A", "M4 6h16v14H4zM4 11h16M8 3v4M16 3v4", "M4 6h16v5H4z"],
+  calendar: ["#E8A47C", "#D98A5A", "M4 6h16v14H4zM4 11h16M8 3v4M16 3v4", "M4 6h16v5H4z"],
+  calculator: ["#8AB8DD", "#5B8FC0", "M5 3h14v18H5zM8 6h8v3H8zM8 13h.01M12 13h.01M16 13h.01M8 16h.01M12 16h.01M16 16v3M8 19h.01M12 19h.01", "M5 3h14v18H5z"],
   replay: ["#DE96A0", "#C46A78", "M5 12a7 7 0 107-7M5 5v4h4M12 8v4l3 2", ""],
   type: ["#7DB0D6", "#5B8FC0", "M8 3v3M8 14v4M6 6h4v8H6zM16 7v3M16 17v3M14 10h4v7h-4z", "M6 6h4v8H6zM14 10h4v7h-4z"],
   back: ["#9AA0AE", "#747B8C", "M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-2", ""],
