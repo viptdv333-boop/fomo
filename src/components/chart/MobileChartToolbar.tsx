@@ -23,8 +23,8 @@ export default function MobileChartToolbar(p: TopToolbarProps & { types: { id: C
   const run = (action?: () => void) => () => { setSheet(null); action?.(); };
   const glyph = (name: string) => { const g = TB_GLYPHS[name] ?? RAIL_GLYPHS[name] ?? TB_GLYPHS.settings; return <MacSvg d={g[2]} fl={g[3]} light={g[0]} stroke={g[1]} size={25} alpha="66" width={1.8} />; };
   return <>
-    <div className="mobile-chart-bar-frame">
-    <div data-tv="toolbar" data-mobile-chart-bar className="mobile-chart-bar">
+    <div data-tv="toolbar" className="mobile-chart-bar-frame">
+    <div data-mobile-chart-bar className="mobile-chart-bar">
       <MobileTickerWheel current={p.instrument} items={p.mobileInstruments ?? []} onPick={p.onPickInstrument} onSearch={p.onOpenSearch} />
       <AssetMarketPicker mobile instrument={p.instrument} onPick={p.onPickInstrument ?? (() => {})} btn="mobile-market-chip" />
       <IntervalControl btn="" btnOn="" interval={p.interval} onInterval={p.onInterval} favorites={p.favIntervals ?? ["5", "15", "60", "D"]} onFavorites={p.onFavIntervals ?? (() => {})} source={p.instrument.source} single />
