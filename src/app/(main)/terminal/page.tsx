@@ -28,6 +28,7 @@ import AppTerminal from "@/components/app/AppTerminal";
 import ChartErrorBoundary from "@/components/chart/ChartErrorBoundary";
 import { migrateMarketStorage } from "@/lib/retired-market-source";
 import { restoredSelection } from "@/lib/terminal-selection";
+import { appDisplayScale } from "@/lib/app-display-scale";
 
 // MultiChart wraps the chart(s): one pane looks exactly like the plain TradingChart, the layout picker adds 2-4 linked panes
 const TradingChart = dynamic(() => import("@/components/chart/MultiChart"), {
@@ -165,7 +166,7 @@ export default function TerminalPage() {
   useLayoutEffect(() => {
     const main = document.querySelector("main");
     if (!main) return;
-    const measure = () => setTop(Math.max(0, Math.round(main.getBoundingClientRect().top)));
+    const measure = () => setTop(Math.max(0, main.getBoundingClientRect().top / appDisplayScale()));
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(main);
@@ -181,7 +182,7 @@ export default function TerminalPage() {
 
 
   return (
-    <div className={`tv3 tvmac ${appUi ? "tvmac-app" : ""} fixed inset-x-0 bottom-[var(--app-bottom-inset,0px)] z-40`} style={{ top, "--mz": macZoom } as React.CSSProperties}>
+    <div className={`tv3 tvmac ${appUi ? "tvmac-app" : ""} fixed inset-x-0 bottom-[var(--app-overlay-bottom-inset,var(--app-bottom-inset,0px))] z-40`} style={{ top, "--mz": macZoom } as React.CSSProperties}>
       {/* Screen-reader/crawler heading: the terminal is a full-bleed app shell, so a visible <h1> would break the layout. */}
       <h1 className="sr-only">{t("term2.heading")}</h1>
       {/* a guest uses the terminal freely for a limited daily demo time, then sees the blurred teaser with the sign-in card */}

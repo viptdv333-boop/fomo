@@ -29,7 +29,7 @@ export default async function MainLayout({
   const hiddenPages = terminal ? [] : await getHiddenPages();
   return (
     <SessionProvider>
-      <div className="flex flex-col h-screen overflow-hidden">
+      <div data-app-shell className="flex flex-col h-screen overflow-hidden">
         {terminal ? <TerminalHeader /> : <Header initialHiddenPages={hiddenPages} />}
         <AppHeader />
         <OfflineBanner />

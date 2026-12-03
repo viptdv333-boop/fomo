@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { APP_UI_CLASS, appUiClassMissing, nativeBridge } from "@/lib/native-app";
 import { raisesKeyboard } from "@/lib/app-ui";
 import { warmFirewallActive } from "./tabhost/warm";
+import { appViewportBounds } from "@/lib/app-viewport";
 
 /**
  * Self-heal of the app UI's page invariants. The Android app opens a page from a notification / a link into a WebView that was in the background (the
@@ -23,6 +24,14 @@ export default function AppUiGuard() {
       try {
         if (appUiClassMissing(root.classList.contains(APP_UI_CLASS), navigator.userAgent, nativeBridge() !== null, (navigator as Navigator & { standalone?: boolean }).standalone === true, window.matchMedia?.("(max-width: 767px)").matches ?? false)) root.classList.add(APP_UI_CLASS);
         if (!root.classList.contains(APP_UI_CLASS)) return;
+        if (!root.classList.contains("app-desktop")) {
+          const viewport = appViewportBounds(window.innerHeight, window.visualViewport);
+          root.style.setProperty("--app-viewport-height", `${viewport.height}px`);
+          root.style.setProperty("--app-viewport-bottom", `${viewport.bottom}px`);
+        } else {
+          root.style.removeProperty("--app-viewport-height");
+          root.style.removeProperty("--app-viewport-bottom");
+        }
         if (root.classList.contains("app-kbd") && !root.classList.contains("app-desktop") && !raisesKeyboard(document.activeElement as HTMLElement | null)) root.classList.remove("app-kbd");
         const main = document.querySelector("main") as { scrollTo?: unknown } | null;
         if (main && !warmFirewallActive() && Object.prototype.hasOwnProperty.call(main, "scrollTo")) delete main.scrollTo;
@@ -38,11 +47,17 @@ export default function AppUiGuard() {
     window.addEventListener("pageshow", heal);
     window.addEventListener("focus", heal);
     window.addEventListener("resize", heal);
+    window.visualViewport?.addEventListener("resize", heal);
+    window.visualViewport?.addEventListener("scroll", heal);
     return () => {
       document.removeEventListener("visibilitychange", onVis);
       window.removeEventListener("pageshow", heal);
       window.removeEventListener("focus", heal);
       window.removeEventListener("resize", heal);
+      window.visualViewport?.removeEventListener("resize", heal);
+      window.visualViewport?.removeEventListener("scroll", heal);
+      root.style.removeProperty("--app-viewport-height");
+      root.style.removeProperty("--app-viewport-bottom");
     };
   }, []);
   return null;

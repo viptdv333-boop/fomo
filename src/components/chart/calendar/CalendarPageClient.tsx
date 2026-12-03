@@ -7,6 +7,7 @@ import { TIME_ZONES, localZone } from "@/lib/chart/settings";
 import CalendarRemindersHost from "./CalendarRemindersHost";
 import WorldCalendar from "./WorldCalendar";
 import "../terminal-v3.css";
+import { appDisplayScale } from "@/lib/app-display-scale";
 
 const TZ_LS = "fomo-calendar-tz";
 
@@ -29,7 +30,7 @@ export default function CalendarPageClient() {
   useLayoutEffect(() => {
     const main = document.querySelector("main");
     if (!main) return;
-    const measure = () => setTop(Math.max(0, Math.round(main.getBoundingClientRect().top)));
+    const measure = () => setTop(Math.max(0, main.getBoundingClientRect().top / appDisplayScale()));
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(main);
@@ -46,7 +47,7 @@ export default function CalendarPageClient() {
   }, [local]);
 
   return (
-    <div className="tv3 fixed inset-x-0 bottom-[var(--app-bottom-inset,0px)] z-40 bg-[var(--tv3-card)]" style={{ top }}>
+    <div className="tv3 fixed inset-x-0 bottom-[var(--app-overlay-bottom-inset,var(--app-bottom-inset,0px))] z-40 bg-[var(--tv3-card)]" style={{ top }}>
       {/* reminders kept in this browser (guests) and the pop-up for server notifications fire here too */}
       <CalendarRemindersHost />
       {/* a guest uses the calendar freely for a limited daily demo time, then sees it blurred under a sign-in card */}

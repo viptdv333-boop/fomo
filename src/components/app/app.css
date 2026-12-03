@@ -46,8 +46,14 @@ html.app-ui, html.web-settings {
   --app-inv-tx: #ffffff;
   --app-fz: 1;
   --app-bar-h: 80px; /* +20% from the previous 67px mobile dock */
+  --app-safe-top: env(safe-area-inset-top, 0px);
+  --app-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --app-safe-top-scaled: calc(var(--app-safe-top) / var(--app-display-scale, 1));
+  --app-content-height: calc((var(--app-viewport-height, 100dvh) - var(--app-safe-top)) / var(--app-display-scale, 1));
+  --app-fixed-bottom: calc(var(--app-viewport-bottom, 0px) / var(--app-display-scale, 1));
   /* space the tab bar takes at the bottom: full-screen layers (terminal, calendar) and the page padding stop above it */
-  --app-bottom-inset: calc(var(--app-bar-h) + env(safe-area-inset-bottom, 0px) / var(--app-display-scale, 1));
+  --app-bottom-inset: calc(var(--app-bar-h) + var(--app-safe-bottom) / var(--app-display-scale, 1));
+  --app-overlay-bottom-inset: calc(var(--app-bottom-inset) + var(--app-fixed-bottom));
 }
 html.app-ui.dark, html.web-settings.dark {
   --app-bg: #0a0a0a;
@@ -85,7 +91,9 @@ html.app-ui.dark body {
 }
 html.app-ui,
 html.app-ui body { overscroll-behavior: none; }
-@supports (height: 100dvh) { html.app-ui .h-screen { height: calc(100dvh / var(--app-display-scale, 1)); } }
+html.app-ui .h-screen { height: calc(var(--app-viewport-height, 100dvh) / var(--app-display-scale, 1)); }
+/* Every phone screen reserves the status area, including screens without the logo header. */
+html.app-ui:not(.app-desktop) [data-app-shell] { padding-top: var(--app-safe-top-scaled); box-sizing: border-box; }
 
 /* content scrolls under the bar: padding keeps the last row clear of it */
 html.app-ui main { padding-bottom: calc(var(--app-bottom-inset) + 12px); }
@@ -95,11 +103,11 @@ html.app-ui .app-tabbar {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 0;
+  bottom: var(--app-fixed-bottom);
   z-index: 45;
   box-sizing: border-box;
   height: var(--app-bottom-inset);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-bottom: calc(var(--app-safe-bottom) / var(--app-display-scale, 1));
   display: flex;
   align-items: stretch;
   /* the dock is a carousel: five tabs visible, the rest by swiping sideways (the bar itself stays fixed to the viewport) */
@@ -118,11 +126,11 @@ html.app-ui .app-tabbar {
 }
 html.app-ui .app-tabbar::-webkit-scrollbar { display: none; }
 /* scroll thumb above the bar: the explicit «this is a carousel» cue */
-html.app-ui .app-dock-track { position: fixed; left: 0; right: 0; bottom: var(--app-bottom-inset); height: 3px; z-index: 46; background: var(--app-line); pointer-events: none; }
+html.app-ui .app-dock-track { position: fixed; left: 0; right: 0; bottom: var(--app-overlay-bottom-inset); height: 3px; z-index: 46; background: var(--app-line); pointer-events: none; }
 html.app-ui .app-dock-thumb { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: var(--app-green-tx); }
 html.app-ui.app-kbd .app-dock-track { display: none; }
 /* unread count of the tabs scrolled out of sight, at the edge of the dock */
-html.app-ui .app-dock-more { position: fixed; bottom: calc(var(--app-bottom-inset) + 8px); z-index: 47; min-width: 28px; height: 22px; padding: 0 8px; box-sizing: border-box; border: 0; border-radius: 11px; background: var(--app-red); color: #fff; font: 700 12px/22px system-ui, sans-serif; cursor: pointer; }
+html.app-ui .app-dock-more { position: fixed; bottom: calc(var(--app-overlay-bottom-inset) + 8px); z-index: 47; min-width: 28px; height: 22px; padding: 0 8px; box-sizing: border-box; border: 0; border-radius: 11px; background: var(--app-red); color: #fff; font: 700 12px/22px system-ui, sans-serif; cursor: pointer; }
 html.app-ui .app-dock-more[data-side="l"] { left: 8px; }
 html.app-ui .app-dock-more[data-side="r"] { right: 8px; }
 html.app-ui.app-kbd .app-dock-more { display: none; }
@@ -236,6 +244,7 @@ html.app-ui .app-header {
   border-bottom: 1px solid var(--app-line);
 }
 /* the generic «‹ Назад» of every pushed screen (AppBackButton): iOS look, the accent colour of the bars' own back buttons, a 44px tap target */
+html.app-ui:not(.app-desktop) .app-header { height: 52px; padding-top: 0; }
 html.app-ui .app-header-left { display: flex; align-items: center; gap: 2px; min-width: 0; }
 html.app-ui .app-back {
   display: inline-flex;

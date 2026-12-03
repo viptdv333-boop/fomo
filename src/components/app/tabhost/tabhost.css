@@ -2,7 +2,7 @@
    network. It never covers content and never blocks a tap. */
 .app-refresh-line {
   position: fixed;
-  top: env(safe-area-inset-top, 0px);
+  top: var(--app-safe-top-scaled, env(safe-area-inset-top, 0px));
   left: 0;
   right: 0;
   height: 2px;
