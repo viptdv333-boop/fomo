@@ -143,9 +143,17 @@ class Collector {
   private polling = false;
   broken = false;
   created = Date.now();
+  stopped = false;
 
   constructor(public r: Resolved) {
     this.ready = this.init();
+  }
+
+  /** Eviction must end background work, including requests already in flight. */
+  stop() {
+    this.stopped = true;
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
   }
 
   private async page(start: number, limit: number): Promise<Row[] | null> {
@@ -209,6 +217,7 @@ class Collector {
 
   private async init() {
     const rows = await this.page(0, PAGE);
+    if (this.stopped) return;
     if (!rows) {
       this.broken = true;
       return;
@@ -222,9 +231,8 @@ class Collector {
   }
 
   private async tickLoop() {
-    if (Date.now() - this.lastUse > IDLE_MS) {
-      if (this.timer) clearInterval(this.timer);
-      this.timer = null;
+    if (this.stopped || Date.now() - this.lastUse > IDLE_MS) {
+      this.stop();
       return;
     }
     await this.poll();
@@ -233,7 +241,7 @@ class Collector {
 
   /** New trades since the last poll. */
   private async poll() {
-    if (this.polling || this.high === null) return;
+    if (this.stopped || this.polling || this.high === null) return;
     this.polling = true;
     try {
       const prevHigh = this.high;
@@ -241,6 +249,7 @@ class Collector {
       for (let n = 0; n < 40; n++) {
         const limit = n === 0 ? 500 : PAGE;
         const rows = await this.page(start, limit);
+        if (this.stopped) return;
         if (!rows || rows.length === 0) return;
         this.ingest(rows, false);
         // stop once the page reaches trades that are already known
@@ -253,13 +262,14 @@ class Collector {
   }
 
   private async backfill() {
-    if (this.backfilling || this.done) return;
+    if (this.stopped || this.backfilling || this.done) return;
     this.backfilling = true;
     let errors = 0;
     try {
-      while (!this.done && Date.now() - this.lastUse < IDLE_MS && this.count < MAX_ROWS) {
+      while (!this.stopped && !this.done && Date.now() - this.lastUse < IDLE_MS && this.count < MAX_ROWS) {
         const base = Math.max(0, this.count - 100);
         const pages = await Promise.all(Array.from({ length: PARALLEL }, (_, k) => this.page(base + k * PAGE, PAGE)));
+        if (this.stopped) return;
         let progressed = 0;
         let end = false;
         let err = false;
@@ -295,7 +305,8 @@ class Collector {
 
 function getCollector(r: Resolved): Collector {
   let c = state.collectors.get(r.key);
-  if (c && c.broken && Date.now() - c.created > 15_000) {
+  if (c && (c.stopped || (c.broken && Date.now() - c.created > 15_000))) {
+    c.stop();
     state.collectors.delete(r.key);
     c = undefined;
   }
@@ -303,7 +314,10 @@ function getCollector(r: Resolved): Collector {
     if (state.collectors.size >= MAX_COLLECTORS) {
       let old: string | null = null;
       for (const [k, v] of state.collectors) if (old === null || v.lastUse < state.collectors.get(old)!.lastUse) old = k;
-      if (old) state.collectors.delete(old);
+      if (old) {
+        state.collectors.get(old)!.stop();
+        state.collectors.delete(old);
+      }
     }
     c = new Collector(r);
     state.collectors.set(r.key, c);
