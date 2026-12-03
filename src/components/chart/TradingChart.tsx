@@ -320,6 +320,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
   /** the live poll of the current chart: called when new bars were put on the chart, so the newest bar gets the live price at once */
   const livePokeRef = useRef<((key: string) => void) | null>(null);
   const streamPokeRef = useRef<((key: string) => void) | null>(null);
+  const liveSeedRef = useRef("");
   /** failed live loads in a row for the chart key (the pause before the next try grows) */
   const retryRef = useRef(0);
   const retryKeyRef = useRef("");
@@ -717,6 +718,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
       if (sleepingBars.current?.key === dataKeyRef.current) {
         sleepingBars.current.res = { ...sleepingBars.current.res, candles: engine.getCandles().slice() };
       }
+      liveSeedRef.current = "";
       dataKeyRef.current = ""; // the next engine is empty even though this component's state survives
       mo.disconnect();
       window.removeEventListener("pagehide", onHide);
@@ -897,6 +899,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
     const key=`${source}|${ticker}|${prefs.interval}|${adjusted}|${continuous ? chainDay : ""}`;
     if(dataKeyRef.current && dataKeyRef.current!==key) {
       dataKeyRef.current="";
+      liveSeedRef.current="";
       engineRef.current?.setData([]);
       setHeadLegend(null);
       setLoading(true);
@@ -1026,6 +1029,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
         liveMemoRef.current = null;
         realtimeTailRef.current = { key, at: 0 };
       }
+      if(stored===null && delayed!==true && candles.length) liveSeedRef.current=key;
       streamPokeRef.current?.(key);
       refreshInd();
       setEmpty(candles.length === 0);
@@ -1254,6 +1258,12 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
         // the public delayed quote is never fresher than the delayed bars of the same feed: it may open a bar the bars do not have yet (the hour that
         // is not in the answer), but must not be written over a bar the answer already has
         if (q?.delayed === true && target.t === last.t) return;
+        // A first quote has no opening price. Wait for a covered snapshot/HTTP tail before opening this series' live bars.
+        if(source==="moex" && target.t>last.t && liveSeedRef.current!==dataKey) {
+          tailQueue.request();
+          tabQuoteRef.current(price);
+          return;
+        }
         const bar = mergeQuote(last, target.t, price);
         engine.upsertCandle(bar);
         if (hotTail && target.t > last.t) tailQueue.request();
@@ -1287,6 +1297,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
         const { delayed } = response;
         const candles = plan.ratio > 1 ? aggregateTail(response.candles, plan.ms, engine.getCandles()) : response.candles;
         if (delayed !== undefined) setCandlesDelayed(delayedNow(source, delayed, candles.at(-1)?.t, shiftRef.current.offsetMs, iv, Date.now(), realtimeTailRef.current.key === dataKey ? realtimeTailRef.current.at : 0));
+        if(response.delayed!==true && candles.length) liveSeedRef.current=dataKey;
         const now = Date.now();
         // the last few bars: the newest one is replaced, the one that closed a moment ago gets its final numbers; the newest keeps the live price
         // a moment (the server's bar may be older than the quote on the chart)
@@ -1358,6 +1369,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
       const target = liveTarget({ interval: iv, source, now: a.at, tzMs, offsetMs: off, last });
       // a new day on an aggregated interval needs the server's bars: the quote poll above reloads them
       if (target.kind === "reload" || target.t < last.t) return;
+      if(source==="moex" && target.t>last.t && liveSeedRef.current!==dataKey) return;
       let bar = mergeQuote(last, target.t, a.price);
       if(target.t>last.t) bar={...bar,o:a.open,h:Math.max(bar.h,a.open),l:Math.min(bar.l,a.open)};
       if (a.hi > bar.h) bar = { ...bar, h: a.hi };
@@ -1425,6 +1437,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
         pending=null;
         const bars=snapshotTail(snapshot,iv,engine.getCandles(),shiftRef.current.tzMs);
         if(!bars.length) return;
+        liveSeedRef.current=dataKey;
         const now=Date.now();
         engine.upsertTail(bars.map(c=>keepLive(c,liveMemoRef.current,now,60_000)));
         const last=engine.getCandles().at(-1)!;

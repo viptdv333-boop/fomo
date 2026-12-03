@@ -66,7 +66,7 @@ try {
    prefsLoaded:true,engineReady:true,replayActive:false,prefs:{interval:"1"},source:"moex",ticker:"BTZ6",name:"Bitcoin",adjusted:false,continuous:false,chainDay:"",
    moexSec:true,sessionStatus:"authenticated",sessionUserId:"fixture-user",isSecondsInterval:()=>false,
    dataKeyRef,engine,engineRef:{current:engine},shiftRef:{current:{tzMs:0,offsetMs:offset}},
-   badQuoteRef:{current:0},liveMemoRef,realtimeTailRef,tickAtRef:{current:0},streamPokeRef,
+   badQuoteRef:{current:0},liveSeedRef:{current:""},liveMemoRef,realtimeTailRef,tickAtRef:{current:0},streamPokeRef,
    gateQuote,liveTarget,mergeQuote,keepLive,remember,snapshotTail,preserveLoadedLive,
    Date,Map,Set,Math,Number,refreshInd:()=>{},publishLiveQuote:()=>{},tabQuoteRef:{current:()=>{}},
    setCandlesDelayed:()=>{},setQuoteDelayedMark:()=>{},
@@ -79,6 +79,10 @@ try {
   };
   const runFrame=()=>{for(const [id,f] of [...frames]){frames.delete(id);f()}};
   const stop=vm.runInNewContext(compile(`(${stream})()`),context);
+  if(!snapshotFirst) {
+   handlers.onQuote({price:53350,time:snapshot.last});runFrame();
+   assert.equal(rows.length,1,"A quote cannot invent an opening price while initial OHLC history is pending");
+  }
   handlers.onSnapshot(snapshot);
   if(snapshotFirst) {
    assert.equal(rows.length,1,"Snapshot waits while a different symbol is displayed");

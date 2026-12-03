@@ -81,7 +81,7 @@ async function main() {
     const payload=()=>({candles:[bar(start+15*min,972),bar(start+30*min,973)],delayed:false});
     const context:any={
       prefsLoaded:true,source:"moex",ticker:"PLD1!",prefs:{interval:"15"},adjusted:false,continuous:false,chainDay:"",replayActive:false,
-      engineRef:{current:engine},dataKeyRef,livePokeRef,shiftRef:{current:{offsetMs:0}},liveMemoRef:{current:{t:start+30*min,price:973.4,hi:973.4,lo:973.4,at:now}},
+      liveSeedRef:{current:key},engineRef:{current:engine},dataKeyRef,livePokeRef,shiftRef:{current:{offsetMs:0}},liveMemoRef:{current:{t:start+30*min,price:973.4,hi:973.4,lo:973.4,at:now}},
       realtimeTailRef:{current:{key,at:now}},badQuoteRef:{current:0},refCloseRef:{current:0},tickAtRef:{current:0},
       document:doc,window:win,Date,Promise,tailRefreshQueue,aggregateTail,keepLive,isIntraday:()=>true,isSecondsInterval:()=>false,
       intervalPlan:()=>({base:"15",ratio:1,ms:0}),delayedNow:()=>false,
