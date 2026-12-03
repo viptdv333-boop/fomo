@@ -28,7 +28,7 @@ import AppTerminal from "@/components/app/AppTerminal";
 import ChartErrorBoundary from "@/components/chart/ChartErrorBoundary";
 import { migrateMarketStorage } from "@/lib/retired-market-source";
 import { restoredSelection } from "@/lib/terminal-selection";
-import { appDisplayScale } from "@/lib/app-display-scale";
+import { useMainViewportTop } from "@/lib/use-main-viewport-top";
 
 // MultiChart wraps the chart(s): one pane looks exactly like the plain TradingChart, the layout picker adds 2-4 linked panes
 const TradingChart = dynamic(() => import("@/components/chart/MultiChart"), {
@@ -98,7 +98,7 @@ export default function TerminalPage() {
   }, []);
   const [selected, setSelected] = useState<TerminalInstrument | null>(null);
   const selectionRevision = useRef(0);
-  const [top, setTop] = useState(56);
+  const top = useMainViewportTop();
 
   // A visitor who was a guest on this page a moment ago and has signed in without a reload: the chart state of the account is
   // taken in now (the sync had written the page off as "guest" after its first 401)
@@ -159,22 +159,6 @@ export default function TerminalPage() {
       url.searchParams.set("source", inst.source);
       window.history.replaceState(window.history.state, "", url.toString());
     } catch {}
-  }, []);
-
-  // The terminal is edge to edge: a fixed layer from the bottom of the site header (and any banners) to the
-  // bottom of the viewport, which also covers the footer on this route.
-  useLayoutEffect(() => {
-    const main = document.querySelector("main");
-    if (!main) return;
-    const measure = () => setTop(Math.max(0, main.getBoundingClientRect().top / appDisplayScale()));
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(main);
-    window.addEventListener("resize", measure);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener("resize", measure);
-    };
   }, []);
 
   // app-only UI (Android app / ?appui=1): the terminal is a scrolling page like the design; the symbol state stays here

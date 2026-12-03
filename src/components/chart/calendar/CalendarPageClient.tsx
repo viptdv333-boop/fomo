@@ -1,20 +1,20 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import DemoGate from "@/components/shared/DemoGate";
 import { TIME_ZONES, localZone } from "@/lib/chart/settings";
 import CalendarRemindersHost from "./CalendarRemindersHost";
 import WorldCalendar from "./WorldCalendar";
 import "../terminal-v3.css";
-import { appDisplayScale } from "@/lib/app-display-scale";
+import { useMainViewportTop } from "@/lib/use-main-viewport-top";
 
 const TZ_LS = "fomo-calendar-tz";
 
 /** The public /calendar page: the whole-page calendar under the site header, with a time zone picker. */
 export default function CalendarPageClient() {
   const { t } = useT();
-  const [top, setTop] = useState(56);
+  const top = useMainViewportTop();
   const [zone, setZone] = useState("UTC");
   const local = useMemo(() => localZone(), []);
 
@@ -25,21 +25,6 @@ export default function CalendarPageClient() {
     } catch {}
     setZone(saved || local);
   }, [local]);
-
-  // edge to edge from the bottom of the site header to the bottom of the viewport, like the terminal
-  useLayoutEffect(() => {
-    const main = document.querySelector("main");
-    if (!main) return;
-    const measure = () => setTop(Math.max(0, main.getBoundingClientRect().top / appDisplayScale()));
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(main);
-    window.addEventListener("resize", measure);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, []);
 
   const zones = useMemo(() => {
     const ids = new Set<string>([local, "UTC", ...TIME_ZONES.map((z) => z.id)]);
