@@ -1260,7 +1260,6 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onW
         if (q?.delayed === true && target.t === last.t) return;
         // A first quote has no opening price. Wait for a covered snapshot/HTTP tail before opening this series' live bars.
         if(source==="moex" && target.t>last.t && liveSeedRef.current!==dataKey) {
-          tailQueue.request();
           tabQuoteRef.current(price);
           return;
         }

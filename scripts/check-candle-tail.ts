@@ -113,6 +113,27 @@ async function main() {
     cleanup();const stoppedCalls=calls;await advance(60_000);
     assert.equal(calls,stoppedCalls); assert.equal(doc.listeners.size,0);assert.equal(win.listeners.size,0);
     assert.equal(jobs.size,0,"Unmount cancels timers and listeners");
+    // A delayed guest feed stays unseeded: quote polling must not turn the bounded 15s tail refresh into 4s history polling.
+    chart=[bar(now-20*min)];calls=0;hold=false;
+    context.prefs={interval:"1"};context.ticker="BTZ6";
+    dataKeyRef.current="moex|BTZ6|1|false|";
+    context.liveSeedRef.current="";
+    context.realtimeTailRef.current={key:dataKeyRef.current,at:0};
+    context.liveMemoRef.current=null;
+    context.shiftRef.current={tzMs:0,offsetMs:0};
+    context.fetchBars=async()=>{calls++;return {candles:[...chart],delayed:true}};
+    context.fetch=async()=>({ok:true,json:async()=>({price:973,time:new Date(now).toISOString(),delayed:true,lagSec:900})});
+    context.quoteMoment=()=>now;
+    context.quoteDelayed=()=>true;
+    context.gateQuote=()=>({accept:true,pending:0});
+    context.liveTarget=()=>({kind:"bar",t:now});
+    context.tabQuoteRef={current:()=>{}};
+    const stopGuest=vm.runInNewContext(code,context);
+    await advance(60_000);
+    assert.ok(calls<=6,`Delayed initial quotes must keep the existing bounded history cadence, got ${calls} requests/min`);
+    assert.equal(chart.length,1,"No initial quote-only fake candle");
+    stopGuest();
+
   } finally {
     globalThis.setTimeout=saved.setTimeout;globalThis.clearTimeout=saved.clearTimeout;Date.now=saved.now;
   }
