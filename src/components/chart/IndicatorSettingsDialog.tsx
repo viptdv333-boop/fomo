@@ -13,7 +13,7 @@ import ColorPicker from "./ColorPicker";
 import { IND_ICONS } from "./icons";
 import { Toggle } from "./tv3-ui";
 import ModalPortal from "./ModalPortal";
-import { PIVOT_LEVELS, pivotLevelNames, pivotType } from "@/lib/chart/indicators/pivots";
+import { PIVOT_LEVELS, PIVOT_PERIODS, selectedPivotPeriods, pivotLevelNames, pivotType } from "@/lib/chart/indicators/pivots";
 
 /* TradingView-like indicator settings: Inputs / Style / Visibility tabs, live preview on the chart,
    Defaults, Template (save / apply) and OK / Cancel (Cancel restores what was there when the dialog opened). */
@@ -214,7 +214,8 @@ function Body({ controller, uid, onClose, onEditSource }: { controller: Indicato
         role="dialog"
         aria-modal="true"
         aria-label={t("ind2.set.title", { name })}
-        className="flex h-[min(640px,92vh)] w-full max-w-[480px] flex-col overflow-hidden rounded-2xl bg-[var(--tv3-card)] text-[var(--tv3-text)] shadow-[var(--tv3-shadow-pop)] outline-none"
+        className="flex w-full max-w-[480px] flex-col overflow-hidden rounded-2xl bg-[var(--tv3-card)] text-[var(--tv3-text)] shadow-[var(--tv3-shadow-pop)] outline-none"
+        style={{ height: `min(${def.id === "pivots" ? 760 : 640}px, 92vh)` }}
       >
         <div className="flex items-start gap-2 px-4 pb-1 pt-3">
           <div className="min-w-0 flex-1">
@@ -251,7 +252,7 @@ function Body({ controller, uid, onClose, onEditSource }: { controller: Indicato
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3" role="tabpanel">
-          {tab === "inputs" && <InputsTab def={def} params={inst.params} onSet={setParam} uid={uid} />}
+          {tab === "inputs" && <InputsTab def={def} params={inst.params} onSet={setParam} uid={uid} style={style} onStyle={pushStyle} />}
           {tab === "style" && (
             <StyleTab
               controller={controller}
@@ -300,8 +301,9 @@ function Body({ controller, uid, onClose, onEditSource }: { controller: Indicato
 
 /* ───────────── inputs ───────────── */
 
-function InputsTab({ def, params, onSet, uid }: { def: IndicatorDef; params: Record<string, ParamValue>; onSet: (k: string, v: ParamValue) => void; uid: string }) {
+function InputsTab({ def, params, onSet, uid, style, onStyle }: { def: IndicatorDef; params: Record<string, ParamValue>; onSet: (k: string, v: ParamValue) => void; uid: string; style: IndicatorStyle; onStyle: (value: IndicatorStyle) => void }) {
   const { t } = useT();
+  if (def.id === 'pivots') return <PivotInputs params={params} style={style} onParam={onSet} onStyle={onStyle} uid={uid} />;
   const list = def.params.filter((p) => p.type !== "color" && !(def.hiddenParams ?? []).includes(p.key));
   if (list.length === 0) return <p className="py-6 text-center text-xs text-[var(--tv3-muted)]">{t("ind2.set.noInputs")}</p>;
   const idOf = (k: string) => `indset-${uid}-${k}`;
@@ -379,9 +381,10 @@ function StyleTab({
   const patchLevel = (i: number, patch: LevelStyle) => onStyle({ ...style, levels: { ...style.levels, [String(i)]: { ...style.levels?.[String(i)], ...patch } } });
   const patchBand = (patch: FillStyle) => onStyle({ ...style, band: { ...style.band, ...patch } });
 
-  if (def.id === 'pivots') return (
-    <PivotVisualSettings params={params} style={style} onParam={onParam} onStyle={onStyle} />
-  );
+  if (def.id === 'pivots') return <div className='flex flex-col gap-3'>
+    <PivotCheck checked={style.scaleLabels !== false} onChange={v => onStyle({ ...style, scaleLabels: v ? undefined : false })} label={t('ind2.st.scaleAll')} />
+    <PivotCheck checked={style.lineCaptions !== false} onChange={v => onStyle({ ...style, lineCaptions: v ? undefined : false })} label={t('audit.captions')} />
+  </div>;
 
   const canMove = controller.canMove(uid);
   const pane = style.pane === "own" ? "own" : "main";
@@ -516,6 +519,54 @@ function StyleTab({
   );
 }
 
+function PivotCheck({ checked, onChange, label }: { checked: boolean; onChange: (value: boolean) => void; label: ReactNode }) {
+  return <label className="flex cursor-pointer items-center gap-2 text-xs text-[var(--tv3-text2)]">
+    <input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} style={{ width: 14, height: 14, accentColor: 'var(--tv3-accent)' }} />{label}
+  </label>;
+}
+
+function PivotInputs({ params, style, onParam, onStyle, uid }: {
+  params: Record<string, ParamValue>; style: IndicatorStyle; uid: string;
+  onParam: (key: string, value: ParamValue) => void; onStyle: (value: IndicatorStyle) => void;
+}) {
+  const { t } = useT(), [open, setOpen] = useState(false), selected = selectedPivotPeriods(params);
+  const typeDef = getIndicatorDef('pivots')!.params.find(p => p.key === 'pivotType');
+  const toggle = (period: typeof PIVOT_PERIODS[number]) => {
+    const next = PIVOT_PERIODS.filter(k => k === period ? !selected.includes(k) : selected.includes(k));
+    if (!next.length) return;
+    onParam('pivotPeriods', next.join(',')); onParam('pivotPeriod', next[0]);
+  };
+  return <div className="flex flex-col gap-4" data-pivot-input-settings onKeyDown={e => {
+    if (open && e.key === 'Escape') {
+      e.stopPropagation(); e.preventDefault(); setOpen(false);
+      document.getElementById(`pivot-periods-${uid}`)?.focus();
+    }
+  }}>
+    <section className="flex flex-col gap-3">
+      <label className="grid grid-cols-2 items-center gap-3 text-xs text-[var(--tv3-text2)]">{t('ind.p.pivotType')}
+        <select className={fieldCls} value={String(params.pivotType)} onChange={e => onParam('pivotType', e.target.value)}>
+          {typeDef?.type === 'select' && typeDef.options.map(o => <option value={o.value} key={o.value}>{t(o.label)}</option>)}
+        </select>
+      </label>
+      <div className="grid grid-cols-2 items-center gap-3 text-xs text-[var(--tv3-text2)]">
+        <label htmlFor={`pivot-periods-${uid}`}>{t('ind.p.pivotPeriods')}</label>
+        <button type="button" id={`pivot-periods-${uid}`} title={selected.map(k => t(`ind.pivot.period.${k}`)).join(', ')} aria-expanded={open} aria-controls={`pivot-options-${uid}`} onClick={() => setOpen(v => !v)} className={`${fieldCls} flex min-w-0 items-center justify-between gap-2 text-left`}>
+          <span className="truncate">{selected.map(k => t(`ind.pivot.period.${k}`)).join(', ')}</span><span aria-hidden>⌄</span>
+        </button>
+      </div>
+      {open && <fieldset id={`pivot-options-${uid}`} data-pivot-period-options className="grid max-h-48 grid-cols-3 gap-x-2 gap-y-2 overflow-y-auto rounded-lg border border-[var(--tv3-hair)] bg-[var(--tv3-card)] p-3">
+        <legend className="px-1 text-[11px] text-[var(--tv3-muted)]">{t('ind.pivot.multiHint')}</legend>
+        {PIVOT_PERIODS.map(k => <PivotCheck key={k} checked={selected.includes(k)} onChange={() => toggle(k)} label={t(`ind.pivot.period.${k}`)} />)}
+      </fieldset>}
+      <label className="grid grid-cols-2 items-center gap-3 text-xs text-[var(--tv3-text2)]">{t('ind.p.pivotBack')}
+        <NumField min={1} max={500} step={1} value={Number(params.pivotBack)} onCommit={n => onParam('pivotBack', n)} />
+      </label>
+      <PivotCheck checked={params.pivotDailyBased !== false} onChange={v => onParam('pivotDailyBased', v)} label={t('ind.p.pivotDailyBased')} />
+    </section>
+    <PivotVisualSettings params={params} style={style} onParam={onParam} onStyle={onStyle} />
+  </div>;
+}
+
 /** Pivot levels are calculated prices, not editable fixed horizontal lines. */
 function PivotVisualSettings({ params, style, onParam, onStyle }: {
   params: Record<string, ParamValue>; style: IndicatorStyle;
@@ -534,21 +585,22 @@ function PivotVisualSettings({ params, style, onParam, onStyle }: {
     const enabled = supported.includes(name);
     return <div key={name} className="flex min-w-0 items-center gap-2" style={{ opacity: enabled ? 1 : .35 }}>
       <fieldset disabled={!enabled} className="flex min-w-0 items-center gap-2" aria-label={name}>
-        <Check checked={params[`pivotShow${name}`] !== false && st?.visible !== false} onChange={value => {
-          onParam(`pivotShow${name}`, value); clearOverride(name, 'visible');
-        }} label={name} />
+        <span className="w-5 text-xs text-[var(--tv3-text2)]">{name}</span>
         <ColorPicker value={st?.color ?? String(params[`pivotColor${name}`])} title={name} labels={labels} onChange={color => {
           const index = String(PIVOT_LEVELS.indexOf(name));
           onStyle({ ...style, levels: { ...style.levels, [index]: { ...style.levels?.[index], color } } });
         }} />
+        <PivotCheck checked={params[`pivotShow${name}`] !== false && st?.visible !== false} onChange={value => {
+          onParam(`pivotShow${name}`, value); clearOverride(name, 'visible');
+        }} label={<span className="sr-only">{name}</span>} />
       </fieldset>
     </div>;
   };
-  return <div className="flex flex-col gap-4 pb-16" data-pivot-visual-settings>
+  return <div className="flex flex-col gap-4" data-pivot-visual-settings>
     <section className="flex flex-col gap-3">
       <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--tv3-muted)]">{t('ind.pivot.labels')}</h3>
-      <Check checked={params.pivotShowLabels !== false} onChange={v => onParam('pivotShowLabels', v)} label={t('ind.p.pivotShowLabels')} />
-      <Check checked={params.pivotShowPrices !== false} onChange={v => onParam('pivotShowPrices', v)} label={t('ind.p.pivotShowPrices')} />
+      <PivotCheck checked={params.pivotShowLabels !== false} onChange={v => onParam('pivotShowLabels', v)} label={t('ind.p.pivotShowLabels')} />
+      <PivotCheck checked={params.pivotShowPrices !== false} onChange={v => onParam('pivotShowPrices', v)} label={t('ind.p.pivotShowPrices')} />
       <label className="grid grid-cols-2 items-center gap-3 text-xs text-[var(--tv3-text2)]">{t('ind.p.pivotLabelPosition')}
         <select className={fieldCls} value={String(params.pivotLabelPosition)} onChange={e => onParam('pivotLabelPosition', e.target.value)}>
           <option value="left">{t('ind.pivot.left')}</option><option value="right">{t('ind.pivot.right')}</option>
@@ -569,10 +621,7 @@ function PivotVisualSettings({ params, style, onParam, onStyle }: {
       </div>
       <p className="text-[11px] leading-relaxed text-[var(--tv3-muted)]">{t('ind.pivot.levelHint')}</p>
     </section>
-    <section className="flex flex-col gap-3 border-t border-[var(--tv3-hair)] pt-3">
-      <Check checked={style.scaleLabels !== false} onChange={v => onStyle({ ...style, scaleLabels: v ? undefined : false })} label={t('ind2.st.scaleAll')} />
-      <Check checked={style.lineCaptions !== false} onChange={v => onStyle({ ...style, lineCaptions: v ? undefined : false })} label={t('audit.captions')} />
-    </section>
+
   </div>;
 }
 

@@ -4,6 +4,14 @@ export const PIVOT_TYPES = ['traditional', 'fibonacci', 'woodie', 'classic', 'dm
 export type PivotType = typeof PIVOT_TYPES[number];
 export const PIVOT_PERIODS = ['auto', '1h', '2h', '3h', '4h', '6h', '8h', '12h', 'day', 'week', 'month', 'quarter', 'year', '2y', '3y', '5y', '10y'] as const;
 export type PivotPeriod = Exclude<typeof PIVOT_PERIODS[number], 'auto'>;
+export function selectedPivotPeriods(p: { pivotPeriods?: unknown; pivotPeriod?: unknown }): typeof PIVOT_PERIODS[number][] {
+  const selected = typeof p.pivotPeriods === 'string' ? p.pivotPeriods.split(',') : [];
+  const valid = PIVOT_PERIODS.filter(k => selected.includes(k));
+  return valid.length ? valid : [PIVOT_PERIODS.includes(p.pivotPeriod as typeof PIVOT_PERIODS[number]) ? p.pivotPeriod as typeof PIVOT_PERIODS[number] : 'auto'];
+}
+export function pivotPeriodTag(period: PivotPeriod): string {
+  return ({ day: 'D', week: 'W', month: 'M', quarter: 'Q', year: 'Y' } as Partial<Record<PivotPeriod, string>>)[period] ?? period.toUpperCase();
+}
 // Preserve the indexes of the seven levels in existing saved Style settings.
 export const PIVOT_LEVELS = ['R3', 'R2', 'R1', 'P', 'S1', 'S2', 'S3', 'R4', 'S4', 'R5', 'S5'] as const;
 export type PivotLevel = typeof PIVOT_LEVELS[number];
@@ -85,7 +93,7 @@ export function pivotBounds(t: number, period: PivotPeriod, shift = 0): [number,
   return [Date.UTC(year, 0, 1) - shift, Date.UTC(year + years, 0, 1) - shift];
 }
 
-export interface PivotSet { start: number; end: number; values: PivotValues }
+export interface PivotSet { start: number; end: number; values: PivotValues; period?: PivotPeriod }
 /** `direct` means source bars include the entire first period (unlike a cut chart history). */
 export function pivotSets(bars: readonly Candle[], period: PivotPeriod, type: PivotType, back: number, asOf: number, shift = 0, direct = false, visibleLevels = pivotLevelNames(type).length): PivotSet[] {
   const groups: { start: number; end: number; bar: Candle; complete: boolean }[] = [];

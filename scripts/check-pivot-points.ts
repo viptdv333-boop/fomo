@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { PIVOT_TYPES, PIVOT_LEVELS, pivotBounds, pivotLevelNames, pivotPeriod, pivotSets, pivotValues } from '../src/lib/chart/indicators/pivots';
+import { PIVOT_TYPES, PIVOT_LEVELS, PIVOT_PERIODS, selectedPivotPeriods, pivotBounds, pivotLevelNames, pivotPeriod, pivotSets, pivotValues, type PivotSet } from '../src/lib/chart/indicators/pivots';
 import { PivotDataStore } from '../src/lib/chart/indicators/pivot-data';
 import { PIVOTS_DEF } from '../src/lib/chart/indicators/pivots-def';
 import { defaultParams, sanitizeParams } from '../src/lib/chart/indicators/registry';
@@ -62,9 +62,45 @@ eq(PIVOT_LEVELS.slice(0, 7), ['R3', 'R2', 'R1', 'P', 'S1', 'S2', 'S3']);
 const feb = [bar(date(2026, 0, 1)), bar(date(2026, 1, 1))];
 eq(PIVOTS_DEF.compute(feb, { ...defaultParams(PIVOTS_DEF), pivotPeriod: 'auto' }, { flow: null, intervalMs: 30 * D }).error, undefined);
 eq(PIVOTS_DEF.compute(feb, { ...defaultParams(PIVOTS_DEF), pivotPeriod: '1h' }, { flow: null, intervalMs: D }).error, 'ind.pivot.smallerTf');
+eq(selectedPivotPeriods({ pivotPeriod: 'week' }), ['week']);
+eq(selectedPivotPeriods({ pivotPeriod: 'week', pivotPeriods: 'day,day,bogus,1h' }), ['1h', 'day']);
+const hourly = Array.from({ length: 2400 }, (_, i) => bar(date(2026, 8, 1) + i * H, 95 + i / 100, 110 + i / 100, 90 + i / 100, 100 + i / 100));
+const multiParams = { ...defaultParams(PIVOTS_DEF), pivotDailyBased: false, pivotPeriods: '1h,day,week,month' };
+const multi = PIVOTS_DEF.compute(hourly, multiParams, { flow: null, intervalMs: H });
+const multiSets = multi.extra as PivotSet[];
+eq([...new Set(multiSets.map(set => set.period))], ['1h', 'day', 'week', 'month']);
+assert.ok(multiSets.length * 11 <= 500); checks++;
+for (const period of ['1h', 'day', 'week', 'month']) {
+  const single = PIVOTS_DEF.compute(hourly, { ...multiParams, pivotPeriods: '', pivotPeriod: period }, { flow: null, intervalMs: H });
+  eq(multiSets.filter(set => set.period === period).at(-1)!.values, (single.extra as PivotSet[]).at(-1)!.values);
+}
+const flags = PIVOTS_DEF.axisFlags!(multi, multiParams);
+eq(flags.length, 44); assert.ok(flags.some(flag => flag.caption === 'P · W') && flags.some(flag => flag.caption === 'P · D')); checks++;
+const dedup = PIVOTS_DEF.compute(hourly, { ...multiParams, pivotPeriods: 'auto,week' }, { flow: null, intervalMs: H });
+eq([...new Set((dedup.extra as PivotSet[]).map(set => set.period))], ['week']);
+const partial = PIVOTS_DEF.compute(hourly, { ...multiParams, pivotPeriods: '1h,week' }, { flow: null, intervalMs: D });
+eq([...new Set((partial.extra as PivotSet[]).map(set => set.period))], ['week']); eq(partial.error, 'ind.pivot.partialHistory');
 
 const settle = async () => { for (let i = 0; i < 10; i++) await new Promise(r => setTimeout(r, 0)); };
 async function main() {
+  // Every selected period must share one H1/D/W/M request per base, without cache eviction loops.
+  let groupedUrls: string[] = [];
+  const grouped = new PivotDataStore(() => {}, () => 0, (async (url: string) => { groupedUrls.push(url); return Response.json({ candles: hourly }); }) as typeof fetch);
+  grouped.configure({ source: 'bybit', ticker: 'BTCUSDT', adjusted: false });
+  const allParams = { ...defaultParams(PIVOTS_DEF), pivotPeriods: PIVOT_PERIODS.join(',') };
+  PIVOTS_DEF.compute(hourly, allParams, { flow: null, intervalMs: H, pivotData: grouped });
+  eq(groupedUrls.length, 4); eq(groupedUrls.map(url => new URL(url, 'http://test').searchParams.get('interval')).sort(), ['60', 'D', 'M', 'W']);
+  await settle(); groupedUrls = [];
+  for (let i = 0; i < 8; i++) PIVOTS_DEF.compute(hourly, allParams, { flow: null, intervalMs: H, pivotData: grouped });
+  eq(groupedUrls.length, 0);
+  PIVOTS_DEF.compute(hourly, { ...allParams, pivotBack: 1 }, { flow: null, intervalMs: H, pivotData: grouped });
+  eq(groupedUrls.length, 0); // a smaller history budget reuses the already loaded native pages
+  const advanced = [...hourly, { ...hourly.at(-1)!, t: hourly.at(-1)!.t + 32 * D }];
+  PIVOTS_DEF.compute(advanced, allParams, { flow: null, intervalMs: H, pivotData: grouped });
+  eq(groupedUrls.length, 4); grouped.destroy(); // monthly refresh must not wait for a 10-year rollover
+  const partialFeed = { shift: 0, read: (period: string) => period === '1h' ? { bars: [], pending: true } : period === 'week' ? { bars: [], pending: false, error: 'ind.pivot.feedError' } : { bars: period === 'month' ? monthly : sample, pending: false } } as unknown as PivotDataStore;
+  const partialResult = PIVOTS_DEF.compute(sample, { ...multiParams, pivotDailyBased: true }, { flow: null, intervalMs: H, pivotData: partialFeed });
+  eq([...new Set((partialResult.extra as PivotSet[]).map(set => set.period))], ['day', 'month']); eq(partialResult.pending, true); eq(partialResult.error, 'ind.pivot.partialHistory');
   // Explicit request contracts: names such as "day" / "month" must not be parsed as numeric year/hour suffixes.
   for (const [period, interval, limit] of [
     ['1h', '60', 18], ['2h', '60', 36], ['3h', '60', 54], ['4h', '60', 72], ['6h', '60', 108], ['8h', '60', 144], ['12h', '60', 216],

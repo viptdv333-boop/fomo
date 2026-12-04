@@ -5,6 +5,15 @@ interface Feed { source: string; ticker: string; adjusted: boolean }
 export interface PivotData { bars: Candle[]; pending: boolean; error?: string }
 type Entry = PivotData & { abort: AbortController; retryAt: number; refreshAt: number };
 
+export function pivotDataRequest(period: PivotPeriod, back: number): { interval: string; limit: number } {
+  const hours = /^\d+h$/.test(period) ? parseInt(period) : 0;
+  const months = period === 'quarter' ? 3 : period === 'year' ? 12 : /^\d+y$/.test(period) ? parseInt(period) * 12 : 1;
+  return {
+    interval: hours ? '60' : period === 'day' ? 'D' : period === 'week' ? 'W' : 'M',
+    limit: Math.min(5000, Math.ceil((back + 3) * (hours || months))),
+  };
+}
+
 /** Per-engine, lazy HTF feed. No subscriptions, timers or network activity without visible pivots. */
 export class PivotDataStore {
   version = 0;
@@ -22,21 +31,25 @@ export class PivotDataStore {
   subscribe(listener: () => void): () => void { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
   private changed() { this.version++; this.redraw(); for (const listener of this.listeners) listener(); }
   destroy() { this.disposed = true; this.configure(null); this.listeners.clear(); }
-  read(period: PivotPeriod, back: number, asOf: number): PivotData {
+  read(period: PivotPeriod, back: number, asOf: number, refreshPeriod = period): PivotData {
     if (!this.feed || this.disposed) return { bars: [], pending: false };
-    const hours = /^\d+h$/.test(period) ? parseInt(period) : 0;
-    const months = period === 'quarter' ? 3 : period === 'year' ? 12 : /^\d+y$/.test(period) ? parseInt(period) * 12 : 1;
-    const interval = hours ? '60' : period === 'day' ? 'D' : period === 'week' ? 'W' : 'M';
-    const limit = Math.min(5000, Math.ceil((back + 3) * (hours || months)));
-    const start = pivotBounds(asOf, period, this.shift)[0];
+    const { interval, limit } = pivotDataRequest(period, back);
+    const start = pivotBounds(asOf, refreshPeriod, this.shift)[0];
     const key = `${interval}|${limit}|${start}`;
     const existing = this.entries.get(key);
     if (existing && (existing.pending || (!existing.error && Date.now() < existing.refreshAt) || (existing.error && Date.now() < existing.retryAt))) return existing;
+    // Selecting more periods lowers the shared drawing budget. Reuse a larger native page already
+    // fetched (or in flight) instead of refetching H1/D/W at each checkbox click.
+    for (const [cachedKey, cached] of this.entries) {
+      const [base, size, anchor] = cachedKey.split('|');
+      if (base === interval && Number(anchor) === start && !cached.error &&
+          (cached.pending || Date.now() < cached.refreshAt) && (Number(size) >= limit || cached.bars.length >= limit)) return cached;
+    }
     const feed = this.feed, abort = new AbortController();
     const entry: Entry = { bars: [], pending: true, abort, retryAt: 0, refreshAt: Infinity };
     this.entries.set(key, entry);
     // Bound resources when a user tries many periods / history depths in the settings dialog.
-    while (this.entries.size > 8) {
+    while (this.entries.size > 20) {
       const oldest = this.entries.keys().next().value!;
       this.entries.get(oldest)?.abort.abort(); this.entries.delete(oldest);
     }

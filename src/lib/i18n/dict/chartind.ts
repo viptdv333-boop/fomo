@@ -2,9 +2,12 @@ import type { SectionDict } from "./types";
 
 /* Chart indicators dialog + indicator names. Rows are [key, ru, en, cn]; ru is the source language. */
 const rows: [string, string, string, string][] = [
+  ["ind.p.pivotPeriods", "Периоды пивотов", "Pivots timeframes", "枢轴点时间周期"],
+  ["ind.pivot.multiHint", "Можно выбрать несколько периодов", "Select one or more periods", "可选择多个周期"],
+  ["ind.pivot.partialHistory", "Для части выбранных периодов не хватает данных или нужен меньший ТФ графика", "Some selected periods need more data or a lower chart timeframe", "部分周期需要更多数据或更低的图表周期"],
   ["ind.p.pivotType", "Тип пивотов", "Pivot type", "枢轴点类型"],
   ["ind.p.pivotBack", "Прошлых наборов уровней", "Number of pivots back", "历史枢轴点数量"],
-  ["ind.p.pivotDailyBased", "Использовать данные старшего ТФ", "Use daily-based values", "使用基于日线的数据"],
+  ["ind.p.pivotDailyBased", "Использовать дневные значения", "Use daily-based values", "使用基于日线的数据"],
   ["ind.p.pivotShowLabels", "Показывать названия уровней", "Show labels", "显示标签"],
   ["ind.p.pivotShowPrices", "Показывать цены", "Show prices", "显示价格"],
   ["ind.p.pivotLabelPosition", "Расположение подписей", "Labels position", "标签位置"],
@@ -12,7 +15,7 @@ const rows: [string, string, string, string][] = [
   ["ind.pivot.labels", "Подписи", "Labels", "标签"],
   ["ind.pivot.left", "Слева", "Left", "左侧"],
   ["ind.pivot.right", "Справа", "Right", "右侧"],
-  ["ind.pivot.levelHint", "Неактивные уровни не рассчитываются выбранным типом. История ограничена 500 линиями.", "Disabled levels are not calculated by this type. History is limited to 500 lines.", "灰色水平不适用于此类型。历史记录最多显示500条线。"],
+  ["ind.pivot.levelHint", "Неактивные уровни не рассчитываются выбранным типом. Общий лимит всех периодов — 500 линий.", "Disabled levels are not calculated by this type. All periods share a total limit of 500 lines.", "灰色水平不适用于此类型。所有周期合计最多显示500条线。"],
   ["ind.pivot.feedError", "Не удалось загрузить данные для пивотов", "Could not load pivot data", "无法加载枢轴点数据"],
   ["ind.pivot.noHistory", "Недостаточно полных периодов для пивотов", "Not enough complete periods for pivots", "完整周期不足"],
   ["ind.pivot.smallerTf", "Выберите ТФ графика не выше периода пивотов", "Choose a chart timeframe no higher than the pivot period", "请选择不高于枢轴点周期的图表时间周期"],
