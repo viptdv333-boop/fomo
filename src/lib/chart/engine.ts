@@ -1,3 +1,4 @@
+import { PivotDataStore } from "./indicators/pivot-data";
 import { appDisplayScale } from "@/lib/app-display-scale";
 import {
   type Candle,
@@ -234,6 +235,7 @@ export class ChartEngine {
   onViewChange: (() => void) | null = null;
   /** Order flow of this chart (footprint, volume profile, CVD ...). Filled by lib/chart/orderflow/client. */
   readonly flow = new OrderFlowStore();
+  readonly pivotData = new PivotDataStore(() => this.requestRedraw(), () => this.flow.wallShiftMs);
   /** MOEX ALGOPACK datasets (FUTOI, SuperCandles, Mega Alerts, HI2) of this chart. Filled by lib/chart/algopack/client. */
   readonly algo = new AlgoStore();
   private viewListeners = new Set<() => void>();
@@ -400,6 +402,7 @@ export class ChartEngine {
 
   destroy() {
     this.destroyed = true;
+    this.pivotData.destroy();
     this.unfollow();
     for (const f of this.followers) f.leader = null;
     this.followers.clear();

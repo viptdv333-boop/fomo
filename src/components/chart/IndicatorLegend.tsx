@@ -407,9 +407,9 @@ export default function IndicatorLegend({ controller, getEngine, hostRef, mainTo
           {info.error && (
             <span
               className="inline-flex h-[14px] w-[14px] shrink-0 cursor-help items-center justify-center rounded-full bg-red-500 text-[10px] font-bold leading-none text-white"
-              title={`${t("isc.badge.error")}: ${info.error}`}
+              title={`${t("isc.badge.error")}: ${info.error.startsWith("ind.pivot.") ? t(info.error) : info.error}`}
               role="img"
-              aria-label={`${t("isc.badge.error")}: ${info.error}`}
+              aria-label={`${t("isc.badge.error")}: ${info.error.startsWith("ind.pivot.") ? t(info.error) : info.error}`}
             >
               !
             </span>

@@ -486,7 +486,7 @@ export class IndicatorsController implements IndicatorsControllerLike {
   private create(id: string, params: Record<string, ParamValue> | undefined, visible: boolean, style?: IndicatorStyle, ratio?: { d?: number; m?: number }, win?: string): Item | null {
     const def = getIndicatorDef(id);
     if (!def) return null;
-    const merged: Params = sanitizeParams(def, { ...defaultParams(def), ...(params ?? {}) });
+    const merged: Params = sanitizeParams(def, def.id === "pivots" ? params : { ...defaultParams(def), ...(params ?? {}) });
     const uid = this.nextUid(id);
     const eng = this.engine;
     const st = sanitizeStyle(style);
@@ -501,6 +501,7 @@ export class IndicatorsController implements IndicatorsControllerLike {
         getPrecision: () => this.dataOf(self.it)?.getPrecision() ?? 2,
         getIntervalMs: () => this.dataOf(self.it)?.getIntervalMs() ?? 0,
         getFlow: () => this.dataOf(self.it)?.flow ?? null,
+        getPivotData: () => this.dataOf(self.it)?.pivotData ?? null,
         getAlgo: () => this.dataOf(self.it)?.algo ?? null,
         getBotView: () => isTestBot(id) ? this.botView(self.it) : {allowed:false,offsetMs:0},
       },

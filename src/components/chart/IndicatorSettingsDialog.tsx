@@ -13,6 +13,7 @@ import ColorPicker from "./ColorPicker";
 import { IND_ICONS } from "./icons";
 import { Toggle } from "./tv3-ui";
 import ModalPortal from "./ModalPortal";
+import { PIVOT_LEVELS, pivotLevelNames, pivotType } from "@/lib/chart/indicators/pivots";
 
 /* TradingView-like indicator settings: Inputs / Style / Visibility tabs, live preview on the chart,
    Defaults, Template (save / apply) and OK / Cancel (Cancel restores what was there when the dialog opened). */
@@ -266,7 +267,7 @@ function Body({ controller, uid, onClose, onEditSource }: { controller: Indicato
           {tab === "visibility" && <VisibilityTab style={style} onStyle={pushStyle} />}
         </div>
 
-        <div className="flex items-center gap-2 border-t border-[var(--tv3-hair)] px-3 py-2.5">
+        <div className="flex items-center gap-1.5 border-t border-[var(--tv3-hair)] px-2 py-2.5">
           <button
             type="button"
             onClick={resetDefaults}
@@ -377,6 +378,10 @@ function StyleTab({
   const patchFill = (i: number, patch: FillStyle) => onStyle({ ...style, fills: { ...style.fills, [String(i)]: { ...style.fills?.[String(i)], ...patch } } });
   const patchLevel = (i: number, patch: LevelStyle) => onStyle({ ...style, levels: { ...style.levels, [String(i)]: { ...style.levels?.[String(i)], ...patch } } });
   const patchBand = (patch: FillStyle) => onStyle({ ...style, band: { ...style.band, ...patch } });
+
+  if (def.id === 'pivots') return (
+    <PivotVisualSettings params={params} style={style} onParam={onParam} onStyle={onStyle} />
+  );
 
   const canMove = controller.canMove(uid);
   const pane = style.pane === "own" ? "own" : "main";
@@ -509,6 +514,66 @@ function StyleTab({
         )}
     </div>
   );
+}
+
+/** Pivot levels are calculated prices, not editable fixed horizontal lines. */
+function PivotVisualSettings({ params, style, onParam, onStyle }: {
+  params: Record<string, ParamValue>; style: IndicatorStyle;
+  onParam: (key: string, value: ParamValue) => void; onStyle: (value: IndicatorStyle) => void;
+}) {
+  const { t } = useT();
+  const labels = { opacity: t('ind2.color.opacity'), custom: t('ind2.color.custom'), recent: t('ind2.color.recent') };
+  const supported = pivotLevelNames(pivotType(params.pivotType));
+  const clearOverride = (name: string, field: keyof LevelStyle) => {
+    const index = String(PIVOT_LEVELS.indexOf(name as typeof PIVOT_LEVELS[number]));
+    const levels = { ...style.levels }, next = { ...levels[index] };
+    delete next[field]; levels[index] = next; onStyle({ ...style, levels });
+  };
+  const level = (name: typeof PIVOT_LEVELS[number]) => {
+    const st = style.levels?.[String(PIVOT_LEVELS.indexOf(name))];
+    const enabled = supported.includes(name);
+    return <div key={name} className="flex min-w-0 items-center gap-2" style={{ opacity: enabled ? 1 : .35 }}>
+      <fieldset disabled={!enabled} className="flex min-w-0 items-center gap-2" aria-label={name}>
+        <Check checked={params[`pivotShow${name}`] !== false && st?.visible !== false} onChange={value => {
+          onParam(`pivotShow${name}`, value); clearOverride(name, 'visible');
+        }} label={name} />
+        <ColorPicker value={st?.color ?? String(params[`pivotColor${name}`])} title={name} labels={labels} onChange={color => {
+          const index = String(PIVOT_LEVELS.indexOf(name));
+          onStyle({ ...style, levels: { ...style.levels, [index]: { ...style.levels?.[index], color } } });
+        }} />
+      </fieldset>
+    </div>;
+  };
+  return <div className="flex flex-col gap-4 pb-16" data-pivot-visual-settings>
+    <section className="flex flex-col gap-3">
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--tv3-muted)]">{t('ind.pivot.labels')}</h3>
+      <Check checked={params.pivotShowLabels !== false} onChange={v => onParam('pivotShowLabels', v)} label={t('ind.p.pivotShowLabels')} />
+      <Check checked={params.pivotShowPrices !== false} onChange={v => onParam('pivotShowPrices', v)} label={t('ind.p.pivotShowPrices')} />
+      <label className="grid grid-cols-2 items-center gap-3 text-xs text-[var(--tv3-text2)]">{t('ind.p.pivotLabelPosition')}
+        <select className={fieldCls} value={String(params.pivotLabelPosition)} onChange={e => onParam('pivotLabelPosition', e.target.value)}>
+          <option value="left">{t('ind.pivot.left')}</option><option value="right">{t('ind.pivot.right')}</option>
+        </select>
+      </label>
+    </section>
+    <section className="flex flex-col gap-3 border-t border-[var(--tv3-hair)] pt-3">
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--tv3-muted)]">{t('ind2.st.levels')}</h3>
+      <label className="grid grid-cols-2 items-center gap-3 text-xs text-[var(--tv3-text2)]">{t('ind.p.pivotLineWidth')}
+        <NumField min={.5} max={4} step={.5} value={Number(params.pivotLineWidth)} onCommit={value => {
+          onParam('pivotLineWidth', value);
+          onStyle({ ...style, levels: Object.fromEntries(Object.entries(style.levels ?? {}).map(([key, old]) => { const next = { ...old }; delete next.width; return [key, next]; })) });
+        }} />
+      </label>
+      <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+        {level('P')}<span />
+        {([1, 2, 3, 4, 5] as const).map(n => [level(`S${n}`), level(`R${n}`)])}
+      </div>
+      <p className="text-[11px] leading-relaxed text-[var(--tv3-muted)]">{t('ind.pivot.levelHint')}</p>
+    </section>
+    <section className="flex flex-col gap-3 border-t border-[var(--tv3-hair)] pt-3">
+      <Check checked={style.scaleLabels !== false} onChange={v => onStyle({ ...style, scaleLabels: v ? undefined : false })} label={t('ind2.st.scaleAll')} />
+      <Check checked={style.lineCaptions !== false} onChange={v => onStyle({ ...style, lineCaptions: v ? undefined : false })} label={t('audit.captions')} />
+    </section>
+  </div>;
 }
 
 function PlotRow({

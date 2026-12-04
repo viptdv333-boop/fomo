@@ -900,6 +900,17 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onD
     wasOnline.current = online;
   }, [online, storedAt]);
 
+  // Configure the lazy pivot feed before indicators see bars of a new symbol.
+  useLayoutEffect(() => {
+    if (!engineReady) return;
+    engineRef.current?.pivotData.configure(source === "none" ? null : { source, ticker, adjusted });
+  }, [engineReady, source, ticker, adjusted]);
+
+  useEffect(() => {
+    if (!engineReady) return;
+    return engineRef.current?.pivotData.subscribe(refreshInd);
+  }, [engineReady, refreshInd]);
+
   // A symbol chip must never spend a paint showing the previous symbol's candles.
   useLayoutEffect(() => {
     if(!prefsLoaded) return;

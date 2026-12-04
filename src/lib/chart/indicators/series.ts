@@ -7,10 +7,12 @@ import type { IndEnv, IndicatorDef, IndResult, LevelSpec, LineStyleName, NumFmt,
 import { applyStyle, solidColor, tfGroupOf } from "./style";
 import type { OrderFlowStore } from "../orderflow/store";
 import type { AlgoStore } from "../algopack/store";
+import type { PivotDataStore } from "./pivot-data";
 import type { BotView } from '../algobots';
 
 /** What a series needs from the engine, without importing the engine class. */
 export interface SeriesHost {
+  getPivotData?(): PivotDataStore | null;
   getBotView?(): BotView;
   getCandles(): Candle[];
   getPrecision(): number;
@@ -87,6 +89,7 @@ export class IndicatorSeries implements Series {
   private sLastV = NaN;
   private sFlowV = -1;
   private sAlgoV = -1;
+  private sPivotV = -1;
 
   // remembered from the last draw, used by legend / axis labels which get no theme or locale
   private theme: ChartTheme | null = null;
@@ -131,6 +134,7 @@ export class IndicatorSeries implements Series {
 
   private env(): IndEnv {
     return {
+      pivotData: this.def.id === "pivots" ? this.host.getPivotData?.() : null,
       bot: this.host.getBotView?.(),
       flow: this.host.getFlow ? this.host.getFlow() : null,
       intervalMs: this.host.getIntervalMs ? this.host.getIntervalMs() : 0,
@@ -167,6 +171,7 @@ export class IndicatorSeries implements Series {
     const first = n > 0 ? candles[0] : null;
     if (
       this.doneVersion === this.version &&
+      (this.def.id !== "pivots" || this.sPivotV === (this.host.getPivotData?.()?.version ?? 0)) &&
       (!this.def.usesFlow || this.sFlowV === this.flowVersion()) &&
       (!this.def.algo || this.sAlgoV === this.algoVersion()) &&
       this.sRef === candles &&
@@ -192,6 +197,7 @@ export class IndicatorSeries implements Series {
     this.doneVersion = this.version;
     this.sFlowV = this.flowVersion();
     this.sAlgoV = this.algoVersion();
+    this.sPivotV = this.host.getPivotData?.()?.version ?? 0;
     try {
       this.raw = computeIndicator(this.def, candles, this.params, this.env());
     } catch (e) {
@@ -465,7 +471,7 @@ export class IndicatorSeries implements Series {
       }
     }
     if (r.levels) {
-      for (const l of r.levels) if (!l.hidden) this.drawLevel(sc, l);
+      for (const l of r.levels) if (!l.hidden && !l.customDraw) this.drawLevel(sc, l);
     }
 
     // volume-band scale (matches the engine's built-in volume band of the main pane)

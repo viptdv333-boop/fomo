@@ -16,6 +16,9 @@ import type { OrderFlowStore } from "../orderflow/store";
 import type { AlgoNeed, AlgoStore } from "../algopack/store";
 import { ALGOBOT_DEFS } from "./algobots-defs";
 import { QUANT_BOT_DEFS } from './quant-bots-defs';
+import { PIVOTS_DEF } from "./pivots-def";
+import { PIVOT_LEVELS } from "./pivots";
+import type { PivotDataStore } from "./pivot-data";
 import type { BotView } from '../algobots';
 
 /* Indicator definitions: parameter schema + compute(). Names and descriptions live in the i18n dictionary
@@ -75,6 +78,8 @@ export interface PlotSpec {
 }
 
 export interface LevelSpec {
+  /** Definition draws period-bounded historical segments itself. */
+  customDraw?: boolean;
   /** Separate labels when several signal indicators share a price. */
   labelOffset?: number;
   value: number;
@@ -124,6 +129,7 @@ export interface IndResult {
 
 /** What an order-flow-aware indicator may read besides the candles. */
 export interface IndEnv {
+  pivotData?: PivotDataStore | null;
   bot?: BotView;
   /** Trades / estimates of the chart (see lib/chart/orderflow). */
   flow: OrderFlowStore | null;
@@ -348,21 +354,6 @@ function movingAverage(id: string, short: string, defLen: number, defColor: stri
       return { plots: [line(short, fn(pick(cols, S(p, "source")), N(p, "length"), cols), S(p, "color"))] };
     },
   };
-}
-
-function periodOf(cols: Cols, sel: string): "day" | "week" | "month" {
-  if (sel === "day" || sel === "week" || sel === "month") return sel;
-  // auto: judge by the typical bar length
-  const n = cols.n;
-  if (n < 2) return "day";
-  const from = Math.max(1, n - 20);
-  const diffs: number[] = [];
-  for (let i = from; i < n; i++) diffs.push(cols.t[i] - cols.t[i - 1]);
-  diffs.sort((a, b) => a - b);
-  const dt = diffs[Math.floor(diffs.length / 2)];
-  if (dt < 20 * 3_600_000) return "day";
-  if (dt < 4 * 86_400_000) return "week";
-  return "month";
 }
 
 /* ───────────── definitions ───────────── */
@@ -597,60 +588,7 @@ const defs: IndicatorDef[] = [
       return { plots: [line("MA", ma, S(p, "color"), { volBand: true, scale: false, flag: false, fmt: "vol" })] };
     },
   },
-  {
-    id: "pivots",
-    category: "sr",
-    pane: "overlay",
-    fmt: "price",
-    keywords: "pivot points classic support resistance",
-    params: [
-      sel("pivotPeriod", "auto", [
-        { value: "auto", label: "ind.o.auto" },
-        { value: "day", label: "ind.o.day" },
-        { value: "week", label: "ind.o.week" },
-        { value: "month", label: "ind.o.month" },
-      ]),
-      col("colorPivot", "#fbc02d"),
-      col("colorRes", "#ef5350"),
-      col("colorSup", "#26a69a"),
-    ],
-    title: (p) => `Pivots ${S(p, "pivotPeriod")}`,
-    compute(cs, p) {
-      const cols = toCols(cs);
-      const n = cols.n;
-      if (n < 2) return { plots: [] };
-      const period = periodOf(cols, S(p, "pivotPeriod"));
-      const lastKey = M.periodKey(cols.t[n - 1], period);
-      let start = n - 1;
-      while (start > 0 && M.periodKey(cols.t[start - 1], period) === lastKey) start--;
-      if (start === 0) return { plots: [] };
-      // previous period's high / low / close
-      const prevKey = M.periodKey(cols.t[start - 1], period);
-      let hi = -Infinity;
-      let lo = Infinity;
-      for (let i = start - 1; i >= 0 && M.periodKey(cols.t[i], period) === prevKey; i--) {
-        if (cols.h[i] > hi) hi = cols.h[i];
-        if (cols.l[i] < lo) lo = cols.l[i];
-      }
-      const lv = M.classicPivots(hi, lo, cols.c[start - 1]);
-      const cP = S(p, "colorPivot");
-      const cR = S(p, "colorRes");
-      const cS = S(p, "colorSup");
-      const mk = (label: string, value: number, color: string): LevelSpec => ({ value, color, label, name: label, fromIndex: start, flag: true, scale: false });
-      return {
-        plots: [],
-        levels: [
-          mk("R3", lv.R3, cR),
-          mk("R2", lv.R2, cR),
-          mk("R1", lv.R1, cR),
-          mk("P", lv.P, cP),
-          mk("S1", lv.S1, cS),
-          mk("S2", lv.S2, cS),
-          mk("S3", lv.S3, cS),
-        ],
-      };
-    },
-  },
+  PIVOTS_DEF,
 
   /* ── momentum ── */
   {
@@ -1370,6 +1308,13 @@ export function sanitizeParams(def: IndicatorDef, raw: Record<string, ParamValue
   // a user script whose declarations are not known yet keeps the stored values untouched
   if (def.loading) return { ...(raw ?? {}) };
   const out: Params = {};
+  if (def.id === "pivots" && raw) {
+    raw = { ...raw };
+    for (const k of PIVOT_LEVELS) {
+      const legacy = k === "P" ? "colorPivot" : k.startsWith("R") ? "colorRes" : "colorSup";
+      if (raw[`pivotColor${k}`] === undefined && raw[legacy] !== undefined) raw[`pivotColor${k}`] = raw[legacy];
+    }
+  }
   for (const p of def.params) {
     const v = raw?.[p.key];
     switch (p.type) {
