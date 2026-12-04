@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { chartIdeaText } from "@/lib/chart/publish";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod/v4";
@@ -145,6 +146,8 @@ export async function GET(
     }
   }
 
+  const content = chartIdeaText(idea);
+
   // Locked-content teaser: a paid board idea (no channel) shows its first
   // ~200 characters plus a blurred continuation before the paywall; a
   // channel post shows nothing at all — access is gated by the channel
@@ -152,8 +155,8 @@ export async function GET(
   let previewText: string | null = null;
   let blurText: string | null = null;
   if (locked && !idea.tariffId) {
-    previewText = truncateAtWord(idea.content, 200);
-    blurText = idea.content.slice(previewText.replace(/…$/, "").length, previewText.replace(/…$/, "").length + 400) || null;
+    previewText = truncateAtWord(content, 200);
+    blurText = content.slice(previewText.replace(/…$/, "").length, previewText.replace(/…$/, "").length + 400) || null;
   }
 
   // A locked channel post gives away nothing about itself: no title, no preview, no tickers (the paywall shows the channel and the author).
@@ -163,7 +166,7 @@ export async function GET(
     id: idea.id,
     title: hideMeta ? "••••••••••" : idea.title,
     preview: hideMeta ? "•••••••• •••••• ••••••••" : idea.preview,
-    ...(includeContent && !locked ? { content: idea.content } : {}),
+    ...(includeContent && !locked ? { content } : {}),
     ...(locked ? { locked: true, previewText, blurText } : {}),
     isPaid: idea.isPaid,
     price: idea.tariffId ? null : idea.price,

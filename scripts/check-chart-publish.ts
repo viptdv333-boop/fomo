@@ -1,4 +1,7 @@
 /** Actual handlers/callbacks with an isolated database and fake upload/idea writes. Never publishes to production. */
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import Linkify from "../src/components/shared/Linkify";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -6,7 +9,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import { build } from "esbuild";
 import { NextRequest } from "next/server";
-import { chartIdeaBody, chartPublishFrameUrl, chartTickerAliases, trustedChartParent, validChartDraft, CHART_PUBLISH_ORIGIN, CHART_PUBLISH_CHANNEL } from "../src/lib/chart/publish";
+import { chartIdeaText, chartIdeaBody, chartPublishFrameUrl, chartTickerAliases, trustedChartParent, validChartDraft, CHART_PUBLISH_ORIGIN, CHART_PUBLISH_CHANNEL } from "../src/lib/chart/publish";
 const require = createRequire(import.meta.url);
 const image = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==";
 const draft = { image, ticker: "PLD1!", dataTicker: "PLD1!", name: "РџР°Р»Р»Р°РґРёР№", source: "moex", interval: "15m" };
@@ -18,8 +21,28 @@ assert.ok(trustedChartParent("https://terminal.fomo.spot", "https://fomo.spot"))
 for (const origin of ["https://terminal.fomo.spot.evil.test", "http://terminal.fomo.spot", "null"]) assert.ok(!trustedChartParent(origin, "https://fomo.spot"));
 const body = chartIdeaBody({ title: "  Chart  ", text: '<script>alert(1)</script>\nA & B\n\nnext', channelId: "mine", instrumentId: "palladium", attachment: { url: "/uploads/ideas/me/chart.jpg", name: "chart.png" } });
 assert.equal(body.title, "Chart"); assert.equal(body.channelId, "mine"); assert.equal(body.isPaid, false);
-assert.ok(!body.content.includes("<script>")); assert.ok(body.content.includes("&lt;script&gt;")); assert.ok(body.content.includes("<br>"));
+assert.equal(body.content, '<script>alert(1)</script>\nA & B\n\nnext', "Textarea content must remain plain text for the plain-text idea renderer");
 assert.equal(chartIdeaBody({ title: "x", text: "x", channelId: "", instrumentId: "", attachment: body.attachments[0] }).general, true);
+
+
+const chartFile = [{ url: '/uploads/ideas/me/chart.jpg', name: 'BTCUSDT-5.png' }];
+const old = (content: string, preview = 'тест', attachments: unknown = chartFile) => chartIdeaText({ content, preview, attachments });
+assert.equal(old('<p>тест</p>'), 'тест', 'Previously published chart idea reads as text');
+assert.equal(old('<p>first<br>A &amp; B &lt; 10 &gt; 2 &quot;x&quot; &#39;y&#39;</p><p>next</p>', 'first\nA & B < 10 > 2 "x" \'y\'\n\nnext'), 'first\nA & B < 10 > 2 "x" \'y\'\n\nnext');
+assert.equal(old('<p>first</p><p>next</p>', 'first\n\n\nnext'), 'first\n\n\nnext', 'Original blank lines retained');
+assert.equal(old('<p>&amp;lt;script&amp;gt;</p>', '&lt;script&gt;'), '&lt;script&gt;', 'Decode only one layer');
+for (const content of ['Price < 900 & x > 2', '<p>тест</p>', '<script>alert(1)</script>']) assert.equal(old(content, content), content, 'Literal user text is unchanged');
+for (const content of ['<p onclick="bad()">тест</p>', '<p>тест</p><img src=x onerror=bad()>', '<div>тест</div>']) assert.equal(old(content), content, 'Arbitrary markup is not interpreted');
+assert.equal(old('<p>тест</p>', 'тест', []), '<p>тест</p>', 'Unrelated posts unchanged');
+assert.equal(old('<p>тест</p>', 'other'), '<p>тест</p>', 'Preview fingerprint required');
+const long = 'A & B < 10\n'.repeat(130).trim();
+const longEncoded = '<p>'+long.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\n/g,'<br>')+'</p>';
+assert.equal(old(longEncoded, long.slice(0,1000)), long, 'Long legacy text is not truncated to preview');
+
+const markup = renderToStaticMarkup(React.createElement(Linkify, { text: body.content }));
+assert.ok(!markup.includes('<script>')); assert.ok(markup.includes('&lt;script&gt;'));
+assert.ok(!markup.includes('&amp;lt;script')); assert.ok(markup.includes('A &amp; B'));
+assert.equal(renderToStaticMarkup(React.createElement(Linkify, { text: old('<p>тест</p>') })), 'тест');
 
 async function main() {
   const state: any = { terminal: false, user: { id: "me", status: "APPROVED" }, queries: [], fail: false };
@@ -45,6 +68,34 @@ async function main() {
   assert.deepEqual(JSON.parse(JSON.stringify(state.queries[0].select)), { id: true, name: true });
   state.fail = true; assert.equal((await get()).status, 503);
 
+  // Real detail GET: old published pictures and the editor receive plain text;
+  // access checks run before the response, and locked files remain hidden.
+  const detailState: any = { user: null, idea: { id: 'chart', title: 'Bitcoin', content: '<p>тест</p>', preview: 'тест',
+    attachments: chartFile, isPaid: false, tariffId: null, tariff: null, authorId: 'author',
+    author: { id: 'author', displayName: 'Author' }, instruments: [], votes: [] } };
+  const detailMocks: Record<string, string> = {
+    '@/lib/auth': 'export const auth=async()=>globalThis.detailState.user?{user:globalThis.detailState.user}:null',
+    '@/lib/prisma': 'const s=globalThis.detailState;export const prisma={idea:{findUnique:async()=>s.idea},purchase:{findUnique:async()=>null},subscription:{findFirst:async()=>null}}',
+    '@/lib/upload-cleanup': 'export const ideaUploadUrls=()=>[],removeIdeaUploads=()=>{},removeDeletedIdeaUploads=()=>{}',
+    '@/lib/idea-delete': 'export const deleteIdeaRecords=()=>{}',
+    '@/lib/tariff-plans': 'export const familyOfTariff=async()=>[]',
+    '@/lib/roles': 'export const isAdmin=()=>false',
+  };
+  const detailBuild = await build({ entryPoints: ['src/app/api/ideas/[id]/route.ts'], bundle: true, write: false, platform: 'node', format: 'cjs', packages: 'external', plugins: [{ name: 'detail-fixture', setup(b) {
+    b.onResolve({ filter: /^@\/lib\// }, a => detailMocks[a.path] ? { path: a.path, namespace: 'detail' } : undefined);
+    b.onLoad({ filter: /.*/, namespace: 'detail' }, a => ({ contents: detailMocks[a.path], loader: 'js' }));
+  } }] });
+  const detailMod = { exports: {} as any };
+  vm.runInNewContext(detailBuild.outputFiles[0].text, { module: detailMod, exports: detailMod.exports, require, console, detailState });
+  const readDetail = async () => (await detailMod.exports.GET(new NextRequest('https://fomo.spot/api/ideas/chart'), { params: Promise.resolve({ id: 'chart' }) })).json();
+  let detail = await readDetail(); assert.equal(detail.content, 'тест'); assert.deepEqual(detail.attachments, chartFile);
+  detailState.idea.content = '<script>alert(1)</script>'; detailState.idea.preview = detailState.idea.content;
+  detail = await readDetail(); assert.equal(detail.content, detailState.idea.content, 'Plain literal text stays escaped by the view');
+  detailState.idea.content = '<p>тест</p>'; detailState.idea.preview = 'тест';
+  detailState.idea.isPaid = true; detailState.idea.tariffId = 'private'; detailState.idea.tariff = { id: 'private', name: 'Private' };
+  detail = await readDetail(); assert.equal(detail.locked, true); assert.equal(detail.content, undefined); assert.equal(detail.previewText, null); assert.deepEqual(detail.attachments, []);
+  detailState.user = { id: 'author' }; detail = await readDetail(); assert.equal(detail.content, 'тест'); assert.deepEqual(detail.attachments, chartFile);
+
   // Execute the REAL form submit callback, including upload order, retry reuse, double-click guard and expired-session handling.
   const path = "src/components/chart/ChartPublishForm.tsx", source = readFileSync(path, "utf8");
   const ast = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX); let callback = "";
@@ -56,7 +107,7 @@ async function main() {
     if (url.startsWith("data:")) return fetch(url);
     calls.push({ url, init });
     if (url === "/api/upload") { assert.equal(init.body.get("type"), "ideas"); assert.equal(init.body.get("file").type, "image/png"); return Response.json({ url: "/uploads/ideas/me/chart.jpg", name: "chart.png" }); }
-    const sent = JSON.parse(init.body); assert.equal(sent.channelId, "own-hidden"); assert.deepEqual(sent.instrumentIds, ["palladium"]); assert.equal(sent.attachments.length, 1); assert.ok(sent.content.includes("&lt;"));
+    const sent = JSON.parse(init.body); assert.equal(sent.channelId, "own-hidden"); assert.deepEqual(sent.instrumentIds, ["palladium"]); assert.equal(sent.attachments.length, 1); assert.equal(sent.content, runtime.text);
     return failPost ? Response.json({ error: "retryable" }, { status: 503 }) : Response.json({ id: "new-idea" }, { status: 201 });
   };
   const js = ts.transpileModule(`(${callback})`, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
@@ -95,6 +146,6 @@ async function main() {
   const captureChart = vm.runInNewContext(expression("src/components/chart/TradingChart.tsx", "publishChart"), capture);
   captureChart(); assert.equal(capture.result.draft.ticker, "AVAXUSDT"); assert.equal(capture.result.draft.interval, "4h");
   capture.activeControls.getEngine = () => ({ getCandles: () => [] }); captureChart(); assert.equal(capture.result.draft, null);
-  console.log("PASS: real context permissions/owned roots, actual active-pane capture, safe body, upload-before-idea, retry/double-click/session expiry; actual parent/child bridge rejects wrong origin/window/nonce/image and preserves accepted draft");
+  console.log("PASS: real context permissions/owned roots, actual active-pane capture, plaintext/legacy detail with locked-access checks, upload-before-idea, retry/double-click/session expiry; actual parent/child bridge rejects wrong origin/window/nonce/image and preserves accepted draft");
 }
 main().catch(e => { console.error(e); process.exitCode = 1; });

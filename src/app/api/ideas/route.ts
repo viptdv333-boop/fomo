@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { chartIdeaText } from "@/lib/chart/publish";
 import { resolveIdeaAsset } from "@/lib/idea-asset-server";
 import { cleanTicker } from "@/lib/fomo-ideas";
 import { recentIdeaIds } from "@/lib/idea-recency";
@@ -286,9 +287,9 @@ export async function GET(request: NextRequest) {
     if (readable.length > 0) {
       const rows = await prisma.idea.findMany({
         where: { id: { in: readable.map((i) => i.id) } },
-        select: { id: true, content: true },
+        select: { id: true, content: true, preview: true, attachments: true },
       });
-      for (const r of rows) contentById.set(r.id, r.content);
+      for (const r of rows) contentById.set(r.id, chartIdeaText(r));
     }
   }
 

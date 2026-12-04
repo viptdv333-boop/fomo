@@ -45,13 +45,29 @@ export function chartIdeaBody(input: {
   title: string; text: string; channelId: string; instrumentId: string;
   attachment: { url: string; name: string };
 }) {
-  const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   const text = input.text.trim();
-  const content = text.split(/\n\s*\n/).map((p) => `<p>${escape(p).replace(/\n/g, "<br>")}</p>`).join("");
   return {
-    title: input.title.trim(), preview: text.slice(0, 1000), content,
+    title: input.title.trim(), preview: text.slice(0, 1000), content: text,
     isPaid: false, instrumentIds: input.instrumentId ? [input.instrumentId] : [],
     general: !input.instrumentId, attachments: [input.attachment],
     ...(input.channelId ? { channelId: input.channelId } : {}),
   };
+}
+
+/** Compatibility with the old chart composer only; never interprets user text as HTML.
+ * Its exact paragraph encoding, matching plaintext preview and PNG attachment identify it.
+ * Decode once, then pass plain text to the existing escaped renderer. No database rewrite.
+ */
+export function chartIdeaText(idea: { content: string; preview: string; attachments: unknown }): string {
+  const { content, preview, attachments } = idea;
+  if (!Array.isArray(attachments) || !attachments.some(a => a && typeof a.url === 'string' &&
+      a.url.startsWith('/uploads/ideas/') && typeof a.name === 'string' && a.name.endsWith('.png')) ||
+      !/^(?:<p>(?:[^<>]|<br>)*<\/p>)+$/.test(content)) return content;
+  const encode = (text: string) => text.trim().split(/\n\s*\n/).map(p => `<p>${p.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/\n/g, '<br>')}</p>`).join('');
+  // For short posts the original preview also preserves runs of blank lines exactly.
+  if (preview.length < 1000 && encode(preview) === content) return preview;
+  const entities: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" };
+  const decoded = [...content.matchAll(/<p>((?:[^<>]|<br>)*)<\/p>/g)].map(m =>
+    m[1].replace(/<br>/g, '\n').replace(/&(?:amp|lt|gt|quot|#39);/g, entity => entities[entity])).join('\n\n');
+  return decoded.slice(0, 1000) === preview && encode(decoded) === content ? decoded : content;
 }
