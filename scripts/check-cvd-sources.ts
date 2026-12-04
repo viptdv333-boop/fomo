@@ -126,13 +126,14 @@ async function main() {
     assert.equal(cachedDeltaSeries(cs, store, "none").real[1], 0);
     for (const mode of ["line", "candles"]) {
       const params = { ...defaultParams(def), mode }, texts: string[] = [];
-      const ctx = new Proxy({}, { get: (_obj, name) => name === "fillText" ? (text: string) => texts.push(text) : () => {}, set: () => true });
+      const props: Record<string, any> = {};
+      const ctx = new Proxy(props, { get: (_obj, name) => name === "fillText" ? (text: string) => { assert.equal(props.textAlign, "left"); assert.equal(props.textBaseline, "bottom"); texts.push(text); } : () => {}, set: (obj, name, value) => { obj[String(name)] = value; return true; } });
       const sc = { candles: cs, from: 1, to: 1, paneHeight: 100, barSpacing: 5, ctx, options: { locale: "ru" }, flow: store, x: () => 1, y: (x: number) => x } as any;
       const result = def.compute(cs, params, { flow: store, intervalMs: minute }); def.drawExtra!(sc, params, result, { flow: store, intervalMs: minute });
       assert.ok(texts.some(t => /оценка/.test(t)), mode);
       const empty = [candle(at, 0)]; const noData = def.compute(empty, params, { flow: null, intervalMs: minute });
       assert.ok(Number.isNaN(noData.plots[0].data[0]), "Missing volume is unavailable, not measured zero delta");
-      texts.length = 0; def.drawExtra!({ ...sc, candles: empty, from: 0, to: 0 }, params, noData, { flow: null, intervalMs: minute }); assert.ok(texts.includes("нет данных"));
+      texts.length = 0; props.textAlign = "right"; props.textBaseline = "alphabetic"; def.drawExtra!({ ...sc, candles: empty, from: 0, to: 0 }, params, noData, { flow: null, intervalMs: minute }); assert.ok(texts.includes("нет данных"));
     }
   });
   if (failures) throw Error(`${failures} CVD source regressions failed`);

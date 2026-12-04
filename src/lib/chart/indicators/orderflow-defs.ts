@@ -417,6 +417,8 @@ const cvdDef: IndicatorDef = {
       sc.ctx.save();
       sc.ctx.font = "600 10px Inter, system-ui, sans-serif";
       sc.ctx.fillStyle = "#f5a623";
+      sc.ctx.textAlign = "left";
+      sc.ctx.textBaseline = "bottom";
       sc.ctx.fillText(flowLabels(sc.options.locale).noData, 8, sc.paneHeight - 4);
       sc.ctx.restore();
       return;
