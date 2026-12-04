@@ -79,16 +79,16 @@ export function deltaSeries(candles: Candle[], store: OrderFlowStore | null | un
   return { delta, cum, cumHigh, cumLow, cumOpen, real };
 }
 
-let dsCache: { key: string; res: DeltaSeries } | null = null;
+let dsCache: { candles: Candle[]; store: OrderFlowStore | null | undefined; key: string; res: DeltaSeries } | null = null;
 
 /** deltaSeries() with a one-entry cache (the indicator computes and paints from the same numbers). */
 export function cachedDeltaSeries(candles: Candle[], store: OrderFlowStore | null | undefined, reset: ResetPeriod): DeltaSeries {
   const n = candles.length;
   const last = n ? candles[n - 1] : null;
-  const key = `${n}|${candles[0]?.t}|${last?.t}|${last?.c}|${last?.v}|${store?.version ?? 0}|${reset}|${store?.wallShiftMs ?? 0}`;
-  if (dsCache && dsCache.key === key) return dsCache.res;
+  const key = `${n}|${candles[0]?.t}|${last?.t}|${last?.o}|${last?.h}|${last?.l}|${last?.c}|${last?.v}|${store?.version ?? 0}|${reset}|${store?.wallShiftMs ?? 0}`;
+  if (dsCache && dsCache.candles === candles && dsCache.store === store && dsCache.key === key) return dsCache.res;
   const res = deltaSeries(candles, store, reset);
-  dsCache = { key, res };
+  dsCache = { candles, store, key, res };
   return res;
 }
 

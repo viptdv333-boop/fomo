@@ -380,7 +380,8 @@ const cvdDef: IndicatorDef = {
   category: "volume",
   pane: "own",
   paneRatio: 0.2,
-  fmt: "vol",
+  // Compact K/M formatting hides live BTC changes (13.83K has a 10-BTC step).
+  fmt: "osc",
   usesFlow: true,
   keywords: "cvd cumulative volume delta order flow buy sell aggressor candles дельта накопленная кластерный футпринт",
   params: [sel("mode", "candles", [

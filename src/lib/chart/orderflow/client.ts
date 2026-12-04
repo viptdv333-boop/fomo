@@ -24,6 +24,7 @@ export class OrderFlowClient {
   private debounce: ReturnType<typeof setTimeout> | null = null;
   private off: (() => void) | null = null;
   private busy = false;
+  private request: AbortController | null = null;
   private stopped = false;
   private complete = new Set<number>();
   private failures = 0;
@@ -46,6 +47,8 @@ export class OrderFlowClient {
 
   stop() {
     this.stopped = true;
+    this.request?.abort();
+    this.request = null;
     if (this.timer) clearInterval(this.timer);
     if (this.debounce) clearTimeout(this.debounce);
     this.off?.();
@@ -137,9 +140,15 @@ export class OrderFlowClient {
     this.lastKey = key;
 
     this.busy = true;
+    const controller = new AbortController();
+    this.request = controller;
+    // Includes response.json(): a stuck request/body must never lock live CVD until a page reload.
+    const deadline = setTimeout(() => controller.abort(), 30_000);
     try {
       const res = await fetch("/api/orderflow", {
         method: "POST",
+        cache: "no-store",
+        signal: controller.signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ source, ticker, starts, end, tick: want, levels: fineNeed || levelsNeed, big: bigNeed }),
       });
@@ -194,9 +203,12 @@ export class OrderFlowClient {
       // more history is still being loaded on the server: come back soon
       if (j.pending) this.kick(2500);
     } catch (e) {
+      if (this.stopped) return;
       this.failures++;
       this.nextAllowed = Date.now() + Math.min(30_000, 2000 * 2 ** this.failures);
     } finally {
+      clearTimeout(deadline);
+      if (this.request === controller) this.request = null;
       this.busy = false;
     }
   }

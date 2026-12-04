@@ -50,6 +50,18 @@ class LiveCollector {
 
   constructor(private symbol: string) {}
 
+  /** A viewer returned after the idle sweep: retain collected history, reopen the live connection. */
+  touch() {
+    this.lastUse = Date.now();
+    this.closed = false;
+    void this.start();
+  }
+
+  private endSegment() {
+    const seg = this.segs[this.segs.length - 1];
+    if (seg && seg.to === null) seg.to = Math.max(seg.from, this.lastMinute * 60_000);
+  }
+
   async start() {
     if (this.closed || this.ws) return;
     let Ctor: any = (globalThis as any).WebSocket;
@@ -72,6 +84,7 @@ class LiveCollector {
     this.ws = ws;
     let firstInSeg = true;
     ws.onopen = () => {
+      if (this.closed || this.ws !== ws) return;
       this.failures = 0;
       try {
         ws.send(JSON.stringify({ op: "subscribe", args: [`publicTrade.${this.symbol}`] }));
@@ -83,6 +96,7 @@ class LiveCollector {
       }, 20_000);
     };
     ws.onmessage = (ev: any) => {
+      if (this.closed || this.ws !== ws) return;
       let msg: any;
       try {
         msg = JSON.parse(typeof ev.data === "string" ? ev.data : String(ev.data));
@@ -124,8 +138,7 @@ class LiveCollector {
       this.ws = null;
       if (this.ping) clearInterval(this.ping);
       this.ping = null;
-      const seg = this.segs[this.segs.length - 1];
-      if (seg && seg.to === null) seg.to = Math.max(seg.from, this.lastMinute * 60_000);
+      this.endSegment();
       if (!this.closed) this.scheduleRetry();
     };
     ws.onclose = onEnd;
@@ -151,10 +164,14 @@ class LiveCollector {
     this.closed = true;
     if (this.retry) clearTimeout(this.retry);
     if (this.ping) clearInterval(this.ping);
-    try {
-      this.ws?.close();
-    } catch {}
+    this.retry = null;
+    this.ping = null;
+    this.endSegment();
+    const ws = this.ws;
     this.ws = null;
+    try {
+      ws?.close();
+    } catch {}
   }
 
   get connected(): boolean {
@@ -264,7 +281,7 @@ function ensureTimer() {
   state.timer = setInterval(() => {
     const now = Date.now();
     for (const [k, s] of state.syms) {
-      if (now - s.lastUse > LIVE_IDLE_MS && s.live.connected) s.live.close();
+      if (now - s.lastUse > LIVE_IDLE_MS) s.live.close();
       if (now - s.lastUse > SYMBOL_IDLE_MS) {
         s.live.close();
         state.syms.delete(k);
@@ -300,8 +317,7 @@ export function bybitSupported(ticker: string): boolean {
 export async function prepareBybit(ticker: string, fromMs: number, toMs: number): Promise<PrepareResult> {
   const sym = getSymbol(ticker);
   sym.lastUse = Date.now();
-  if (!sym.live.connected) void sym.live.start();
-  sym.live.lastUse = Date.now();
+  sym.live.touch();
 
   const now = Date.now();
   const todayIdx = Math.floor(now / 86_400_000);
