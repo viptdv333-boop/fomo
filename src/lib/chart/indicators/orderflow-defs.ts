@@ -397,6 +397,9 @@ const cvdDef: IndicatorDef = {
   compute(cs, p, env) {
     const d = cachedDeltaSeries(cs, env?.flow, S(p, "reset") as ResetPeriod);
     const n = cs.length;
+    if (!cs.some(c => c.v > 0 || !!env?.flow?.real(c.t))) {
+      return { plots: [line("CVD", new Float64Array(n).fill(NaN), S(p, "color"))] };
+    }
     if (S(p, "mode") === "line") return { plots: [line("CVD", d.cum, S(p, "color"), { width: 1.8 })], levels: zeroLevel() };
     // candles: the close is the legend value; High / Low only give the pane its scale, the bodies are painted by drawExtra
     return {
@@ -409,9 +412,22 @@ const cvdDef: IndicatorDef = {
     };
   },
   drawExtra(sc, p, _res, env) {
-    if (S(p, "mode") === "line") return;
     const cs = sc.candles;
+    if (!cs.some(c => c.v > 0 || !!env?.flow?.real(c.t))) {
+      sc.ctx.save();
+      sc.ctx.font = "600 10px Inter, system-ui, sans-serif";
+      sc.ctx.fillStyle = "#f5a623";
+      sc.ctx.fillText(flowLabels(sc.options.locale).noData, 8, sc.paneHeight - 4);
+      sc.ctx.restore();
+      return;
+    }
     const d = cachedDeltaSeries(cs, env?.flow, S(p, "reset") as ResetPeriod);
+    // Cumulative values depend on earlier history too, including bars left of the viewport.
+    let real = 0;
+    let approx = 0;
+    for (let i = 0; i <= Math.min(cs.length - 1, sc.to); i++) (d.real[i] ? real++ : approx++);
+    paintApproxNote(sc, real, approx, 8, 6);
+    if (S(p, "mode") === "line") return;
     const { ctx } = sc;
     const up = S(p, "colorUp");
     const dn = S(p, "colorDown");
@@ -432,10 +448,6 @@ const cvdDef: IndicatorDef = {
       ctx.fillRect(Math.round(x - bw / 2 + 0.5), Math.min(yo, yc), bw, Math.max(1, Math.abs(yc - yo)));
     }
     ctx.restore();
-    let real = 0;
-    let approx = 0;
-    for (let i = from; i <= to; i++) (d.real[i] ? real++ : approx++);
-    paintApproxNote(sc, real, approx, 8, 6);
   },
 };
 

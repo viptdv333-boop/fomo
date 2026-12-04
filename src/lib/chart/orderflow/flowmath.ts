@@ -74,7 +74,7 @@ export function deltaSeries(candles: Candle[], store: OrderFlowStore | null | un
     cumLow[i] = acc + Math.min(f.dl, d, 0);
     acc += d;
     cum[i] = acc;
-    real[i] = f.real ? 1 : 0;
+    real[i] = f.real && f.complete !== false ? 1 : 0;
   }
   return { delta, cum, cumHigh, cumLow, cumOpen, real };
 }

@@ -1,4 +1,5 @@
 import type { ChartEngine } from "../engine";
+import { coversRange } from "../../orderflow/coverage";
 import type { FlowBar, FootprintSettings } from "./types";
 
 /* Keeps the engine's OrderFlowStore filled: looks at what the chart shows (visible bars, price zoom), asks /api/orderflow for
@@ -95,6 +96,7 @@ export class OrderFlowClient {
     const bigNeed = store.needs.has("big");
     const levelsNeed = store.needs.has("ind") || store.needs.has("draw");
     const coarseNeed = levelsNeed || bigNeed;
+    const levelsRequested = fineNeed || levelsNeed;
     if (!fineNeed && !coarseNeed) return;
 
     const v = engine.getVisibleRange();
@@ -150,7 +152,7 @@ export class OrderFlowClient {
         cache: "no-store",
         signal: controller.signal,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ source, ticker, starts, end, tick: want, levels: fineNeed || levelsNeed, big: bigNeed }),
+        body: JSON.stringify({ source, ticker, starts, end, tick: want, levels: levelsRequested, big: bigNeed }),
       });
       if (this.stopped || key !== this.lastKey) return;
       if (res.status === 429) {
@@ -168,6 +170,11 @@ export class OrderFlowClient {
         return;
       }
       const cov: [number, number][] = (j.cov ?? []).map((r: [number, number]) => [r[0] + off, r[1] + off]);
+      const now = Date.now();
+      const covered = (i: number, elapsed = false) => {
+        const end = (i + 1 < n ? candles[i + 1].t : candles[i].t + ivMs);
+        return coversRange(cov, candles[i].t, elapsed ? Math.min(end, now + off) : end);
+      };
       const bars: FlowBar[] = [];
       for (const ob of j.bars ?? []) {
         const c = candles[a + ob.i];
@@ -179,7 +186,12 @@ export class OrderFlowClient {
           bid += lv[k + 1];
           ask += lv[k + 2];
         }
-        bars.push({ t: c.t, lv, bid, ask, dh: ob.dh ?? Math.max(0, ask - bid), dl: ob.dl ?? Math.min(0, ask - bid), real: true });
+        bars.push({ t: c.t, lv, bid, ask, dh: ob.dh ?? Math.max(0, ask - bid), dl: ob.dl ?? Math.min(0, ask - bid), real: true, complete: covered(a + ob.i, true) });
+      }
+      // A fully covered minute with no executions is a real zero, not a candle estimate.
+      const present = new Set(bars.map(b => b.t));
+      for (let i = a; i <= b; i++) if (levelsRequested && !present.has(candles[i].t) && covered(i, true)) {
+        bars.push({ t: candles[i].t, lv: [], bid: 0, ask: 0, dh: 0, dl: 0, real: true, complete: true });
       }
       const infoKey = `${j.tick}|${j.nativeTick}|${!!j.live}|${!!j.pending}|${!!j.delayed}|${store.avail}`;
       store.setInfo({ supported: true, tick: j.tick, nativeTick: j.nativeTick, cov, live: !!j.live, pending: !!j.pending, delayed: !!j.delayed });
@@ -191,11 +203,10 @@ export class OrderFlowClient {
           end + off,
         );
       }
-      const now = Date.now();
       for (let i = a; i <= b; i++) {
         const c = candles[i];
         const endReal = (i + 1 < n ? candles[i + 1].t : c.t + ivMs) - off;
-        if (!j.pending && endReal < now - SETTLE_MS) this.complete.add(c.t);
+        if (levelsRequested && !j.pending && covered(i) && endReal < now - SETTLE_MS) this.complete.add(c.t);
       }
       // nothing new (no trades, same state): do not wake the indicators and the painter
       if (bars.length > 0 || Array.isArray(j.big) || infoKey !== this.lastInfoKey) store.emit();

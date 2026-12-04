@@ -103,6 +103,7 @@ export class OrderFlowStore {
     this.nativeTick = 0;
     this.avail = "unknown";
     this.live = false;
+    this.delayed = false;
     this.pending = false;
     this.cov = [];
     this.big = [];

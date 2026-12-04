@@ -4,7 +4,8 @@ import type { PrepareResult } from "./types";
 import { mergeCov } from "./bybit";
 import { getTinkoffFeed } from "./tinkoff";
 import { BigBook } from "./big";
-import { frontSecid } from "../moex-contracts";
+import { continuousSymbol } from "../continuous-futures";
+import { frontSecid, mskDate } from "../moex-contracts";
 import { issSecurityPath, resolveMoex } from "../moex-resolve";
 import { algopackEnabled, apBlocked, apGet } from "../algopack";
 
@@ -36,6 +37,7 @@ interface Resolved {
   cls: string;
   /** read through the authenticated ALGOPACK gateway (privileged requester) */
   ap?: boolean;
+  auto?: boolean;
 }
 
 interface MoexState {
@@ -100,12 +102,13 @@ async function activeContract(base: string): Promise<string | null> {
 async function resolve(ticker: string, ap = false): Promise<Resolved | null> {
   const ck = ap ? `ap:${ticker}` : ticker;
   const hit = state.resolved.get(ck);
-  if (hit && Date.now() - hit.at < 30 * 60_000) return hit.r;
+  const auto = !!continuousSymbol(ticker) || !!hit?.r?.auto;
+  if (hit && (!auto || mskDate(hit.at) === mskDate()) && Date.now() - hit.at < (auto ? 10 : hit.r ? 30 : 1) * 60_000) return hit.r;
   let r: Resolved | null = null;
   // an exact contract (MXZ6, IMOEXF), a generic futures ticker (front contract) or any other id on its primary board (ISS)
-  const sec = /^(?:[A-Za-z0-9_.-]{1,24}|NG[12]!)$/.test(ticker) ? await resolveMoex(ticker) : null;
+  const sec = (/^[A-Za-z0-9_.-]{1,24}$/.test(ticker) || continuousSymbol(ticker)) ? await resolveMoex(ticker) : null;
   if (sec && sec.engine === "futures") {
-    r = { key: `fu:${sec.secid}`, url: `${issSecurityPath(sec)}/trades.json`, secid: sec.secid, cls: "SPBFUT" };
+    r = { key: `fu:${sec.secid}`, url: `${issSecurityPath(sec)}/trades.json`, secid: sec.secid, cls: "SPBFUT", auto: sec.auto };
   } else if (sec && sec.engine === "stock" && sec.market === "shares") {
     r = { key: `sh:${sec.secid}:${sec.board}`, url: `${issSecurityPath(sec)}/trades.json`, secid: sec.secid, cls: sec.classCode };
   } else if (sec) {
@@ -363,16 +366,15 @@ export async function prepareMoex(ticker: string, fromMs: number, _toMs: number,
   // a requester without a session (opts.realtime === false) gets the delayed ISS trades only: no T-Invest real-time minutes
   const feed = opts?.realtime === false ? null : getTinkoffFeed(r.secid, r.cls, isFinite(issMax) ? (issMax - 3) * 60_000 : now - 3_600_000);
   if (feed) await Promise.race([feed.ready, new Promise((res) => setTimeout(res, 4000))]);
-  const rt = !!feed && feed.ok;
+  const rt = !!feed?.live;
   const covList = c.coverage(isFinite(issMax) ? (issMax + 1) * 60_000 : now);
-  if (rt) covList.push([feed!.from, now]);
+  if (feed) covList.push(...feed.coverage());
   const cov = mergeCov(covList);
   const covFrom = cov.length ? cov[0][0] : Infinity;
   const pending = !c.done && fromMs < covFrom;
-  const feedFromMinute = rt ? feed!.from / 60_000 : Infinity;
   const source: FlowSource = {
     minute(minute, cb) {
-      if (rt && minute >= feedFromMinute) {
+      if (feed?.coveredMinute(minute)) {
         if (!feed!.book.has(minute)) return false;
         feed!.book.each(minute, cb);
         return true;

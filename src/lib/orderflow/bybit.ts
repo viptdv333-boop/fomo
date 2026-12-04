@@ -410,7 +410,7 @@ export function mergeCov(list: [number, number][]): [number, number][] {
   const out: [number, number][] = [];
   for (const c of a) {
     const last = out[out.length - 1];
-    if (last && c[0] <= last[1] + 60_000) last[1] = Math.max(last[1], c[1]);
+    if (last && c[0] <= last[1]) last[1] = Math.max(last[1], c[1]);
     else out.push([c[0], c[1]]);
   }
   return out;

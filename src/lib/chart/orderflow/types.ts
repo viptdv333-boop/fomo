@@ -14,6 +14,8 @@ export interface FlowBar {
   dl: number;
   /** true = from executed trades; false = spread over the candle (approximation). */
   real: boolean;
+  /** False when only part of this bar has executed-trade coverage. */
+  complete?: boolean;
 }
 
 export type FootprintMode = "bidask" | "delta" | "volume" | "deltavol";

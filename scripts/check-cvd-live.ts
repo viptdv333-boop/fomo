@@ -7,6 +7,7 @@ import ts from "typescript";
 import { OrderFlowStore } from "../src/lib/chart/orderflow/store";
 import { cachedDeltaSeries } from "../src/lib/chart/orderflow/flowmath";
 import { MinuteBook } from "../src/lib/orderflow/book";
+import { coversRange } from "../src/lib/orderflow/coverage";
 import { BigBook } from "../src/lib/orderflow/big";
 import { getIndicatorDef, defaultParams } from "../src/lib/chart/indicators/registry";
 import { IndicatorSeries } from "../src/lib/chart/indicators/series";
@@ -95,7 +96,7 @@ async function main() {
       if (stalled) return { ok: true, status: 200, json: pending };
       return { ok: true, status: 200, json: async () => ({ supported: true, tick: 1, nativeTick: 1, cov: [[cs[0].t, cs[0].t + tick]], live: true, pending: false, bars: [{ i: 0, lv: [100, 2, attempts + 3] }] }) };
     };
-    const { OrderFlowClient } = load("src/lib/chart/orderflow/client.ts", { ...time, fetch: fetcher, AbortController, document: { hidden: false } });
+    const { OrderFlowClient } = load("src/lib/chart/orderflow/client.ts", { ...time, fetch: fetcher, AbortController, document: { hidden: false } }, { "../../orderflow/coverage": { coversRange } });
     const engine = { flow: store, getCandles: () => cs, getVisibleRange: () => ({ from: 0, to: 0 }), getPaneRange: () => ({ min: 90, max: 110, height: 300 }), getIntervalMs: () => tick, getBarSpacing: () => 8, addViewListener: () => () => {} };
     const client = new OrderFlowClient({ engine, source: "bybit", ticker: "BTCUSDT", getOffsetMs: () => 0, getFootprint: () => ({ stepTicks: 0 }) });
     client.start(); const first = client.cycle(); await Promise.resolve();
