@@ -8,7 +8,7 @@ import { pickBoardInstrument } from "./app-terminal";
 export const FOMO_ORIGIN = "https://fomo.spot";
 
 /** Tickers are passed on to fomo.spot only when they look like one (the query string never carries anything else). */
-export const FOMO_TICKER_RE = /^[A-Za-z0-9._-]{1,20}$/;
+export const FOMO_TICKER_RE = /^[A-Za-z0-9^#][A-Za-z0-9._!^=#-]{0,19}$/;
 
 /** How long an answer (also "no ideas") is remembered in memory by the server. */
 export const FOMO_CACHE_MS = 5 * 60 * 1000;
@@ -22,6 +22,10 @@ const MAX_CACHE_ENTRIES = 500;
 export interface FomoIdea {
   id: string;
   title: string;
+  preview?: string;
+  isPaid?: boolean;
+  editedAt?: string;
+  authorAvatar?: string;
   author: string;
   likes: number;
   createdAt: string;
@@ -32,6 +36,9 @@ export interface FomoIdea {
 export interface FomoIdeasAnswer {
   /** false: fomo.spot did not answer (the UI shows nothing but the community card) */
   ok: boolean;
+  page?: number;
+  hasMore?: boolean;
+  assetName?: string;
   /** number of ideas on the board for the symbol (>= ideas.length) */
   count: number;
   ideas: FomoIdea[];
@@ -85,7 +92,12 @@ export function normalizeIdeas(answer: unknown, limit: number = FOMO_IDEAS_LIMIT
     const likesRaw = x.voteScore;
     const likes = typeof likesRaw === "number" && Number.isFinite(likesRaw) ? Math.round(likesRaw) : 0;
     const created = typeof x.createdAt === "string" && Number.isFinite(Date.parse(x.createdAt)) ? new Date(x.createdAt).toISOString() : "";
-    ideas.push({ id, title, author, likes, createdAt: created, url: ideaUrl(id) });
+    const preview = text(x.preview, 1000);
+    const editedAt = typeof x.editedAt === 'string' && Number.isFinite(Date.parse(x.editedAt)) ? new Date(x.editedAt).toISOString() : undefined;
+    const avatar = (x.author as { avatarUrl?: unknown } | null)?.avatarUrl;
+    let authorAvatar: string | undefined;
+    try { const u = new URL(String(avatar ?? ''), FOMO_ORIGIN); if (avatar && u.origin === FOMO_ORIGIN && u.pathname.startsWith('/uploads/')) authorAvatar = u.href; } catch {}
+    ideas.push({ id, title, preview, isPaid: x.isPaid === true, editedAt, authorAvatar, author, likes, createdAt: created, url: ideaUrl(id) });
   }
   const total = typeof o.total === "number" && Number.isFinite(o.total) && o.total >= 0 ? Math.floor(o.total) : ideas.length;
   return { count: Math.max(total, ideas.length), ideas };

@@ -1,58 +1,58 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useSession } from "next-auth/react";
+import { isTerminalSite } from "@/lib/site-mode";
+import { isLocale, localizedPath } from "@/lib/i18n/locale-url";
+import { toPlainText } from "@/lib/notify-text";
 import { useT } from "@/lib/i18n/client";
 import { agoLabel } from "@/lib/app-ui";
 import { FOMO_COMMUNITY_URL, cleanTicker, type FomoIdeasAnswer } from "@/lib/fomo-ideas";
 import FomoLogo from "@/components/brand/FomoLogo";
 
-// Terminal site only (terminal.fomo.spot): «Идеи FOMO» of the open symbol (read from fomo.spot by the server route /api/fomo-ideas)
-// and the quiet «FOMO — сообщество трейдеров» card. Everything degrades silently: when fomo.spot does not answer, the ideas list
-// shows nothing (the card stays: it is only a link). All links open fomo.spot in a new tab / the system browser (rel noopener).
+// Shared asset previews for both terminals. Full ideas live on the main site;
+// terminal-only community links open it in a separate tab.
 
-interface SymbolLike {
-  ticker: string;
-  dataTicker: string;
-}
+interface SymbolLike { ticker: string; dataTicker: string; source?: string }
 
-const FRESH_MS = 5 * 60 * 1000;
-const memo = new Map<string, { at: number; answer: FomoIdeasAnswer }>();
-
-/** The ideas of fomo.spot for a symbol: null while loading (and when the symbol has no usable ticker), then the answer (`ok: false` = the board is unreachable). */
-export function useFomoIdeas(sym: SymbolLike | null, enabled = true): FomoIdeasAnswer | null {
-  const ticker = sym ? cleanTicker(sym.ticker) : null;
-  const alt = sym && sym.dataTicker !== sym.ticker ? cleanTicker(sym.dataTicker) : null;
-  const key = ticker ? `${ticker}|${alt ?? ""}` : "";
-  const [answer, setAnswer] = useState<FomoIdeasAnswer | null>(null);
-  useEffect(() => {
-    if (!enabled || !ticker) {
-      setAnswer(null);
-      return;
-    }
-    const hit = memo.get(key);
-    if (hit && Date.now() - hit.at < FRESH_MS) {
-      setAnswer(hit.answer);
-      return;
-    }
-    let cancelled = false;
-    setAnswer(null);
-    const qs = `ticker=${encodeURIComponent(ticker)}${alt ? `&alt=${encodeURIComponent(alt)}` : ""}`;
-    fetch(`/api/fomo-ideas?${qs}`)
-      .then((r) => (r.ok ? (r.json() as Promise<FomoIdeasAnswer>) : null))
-      .then((a) => {
-        const ok = a && typeof a === "object" && a.ok === true && Array.isArray(a.ideas) && typeof a.count === "number";
-        const out: FomoIdeasAnswer = ok ? a : { ok: false, count: 0, ideas: [], boardUrl: FOMO_COMMUNITY_URL };
-        if (ok) memo.set(key, { at: Date.now(), answer: out });
-        if (!cancelled) setAnswer(out);
-      })
-      .catch(() => {
-        if (!cancelled) setAnswer({ ok: false, count: 0, ideas: [], boardUrl: FOMO_COMMUNITY_URL });
+/** Requests exist only while the panel is visible. Identity checks prevent a late response flashing another asset's cards. */
+export function useFomoIdeas(sym: SymbolLike | null, enabled = true) {
+  const { data: session, status } = useSession();
+  const ticker = cleanTicker(sym?.dataTicker) ?? cleanTicker(sym?.ticker);
+  const alt = cleanTicker(sym?.ticker), source = sym?.source ?? '';
+  const key = `${source}|${ticker ?? ''}|${alt ?? ''}|${status}|${session?.user?.id ?? ''}`;
+  const [state, setState] = useState<{ key: string; answer: FomoIdeasAnswer | null; page: number; loading: boolean; error: boolean; failedPage: number }>({ key: '', answer: null, page: 0, loading: false, error: false, failedPage: 1 });
+  const active = useRef<{ seq: number; abort?: AbortController }>({ seq: 0 });
+  const request = useCallback(async (page: number, append: boolean) => {
+    active.current.abort?.abort();
+    const seq = ++active.current.seq, ctl = new AbortController(); active.current.abort = ctl;
+    setState(prev => ({ ...prev, key, answer: append && prev.key === key ? prev.answer : null, loading: true, error: false, failedPage: page }));
+    const timer = setTimeout(() => ctl.abort(), 12_000);
+    try {
+      const qs = new URLSearchParams({ ticker: ticker ?? '', source, page: String(page), refresh: '1' });
+      if (alt && alt !== ticker) qs.set('alt', alt);
+      const response = await fetch(`/api/fomo-ideas?${qs}`, { signal: ctl.signal, cache: 'no-store' });
+      if (!response.ok) throw new Error('Unavailable');
+      const data: FomoIdeasAnswer = await response.json();
+      if (!data?.ok || !Array.isArray(data.ideas)) throw new Error('Unavailable');
+      if (active.current.seq !== seq) return;
+      setState(prev => {
+        const ideas = append && prev.key === key ? [...new Map([...(prev.answer?.ideas ?? []), ...data.ideas].map(idea => [idea.id, idea])).values()] : data.ideas;
+        return { key, answer: { ...data, ideas }, page, loading: false, error: false, failedPage: page };
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [key, enabled]); // eslint-disable-line react-hooks/exhaustive-deps
-  return answer;
+    } catch {
+      if (active.current.seq === seq) setState(prev => ({ ...prev, key, loading: false, error: true, failedPage: page }));
+    } finally { clearTimeout(timer); }
+  }, [key, ticker, alt, source]);
+  useEffect(() => {
+    if (enabled && ticker && status !== 'loading') void request(1, false);
+    return () => { active.current.seq++; active.current.abort?.abort(); };
+  }, [request, enabled, ticker, status]);
+  const current = state.key === key && enabled ? state : null;
+  return { answer: !ticker ? { ok: true, count: 0, ideas: [], boardUrl: FOMO_COMMUNITY_URL } : current?.answer ?? null, loading: !!ticker && (!!current?.loading || (!current && enabled)), error: !!current?.error,
+    retry: () => request(current?.failedPage ?? 1, (current?.failedPage ?? 1) > 1),
+    loadMore: () => { if (current?.answer?.hasMore && !current.loading) void request(current.page + 1, true); } };
 }
 
 const ext = { target: "_blank", rel: "noopener" } as const;
@@ -139,38 +139,38 @@ export function FomoCommunityCard() {
   );
 }
 
-/** The «Идеи FOMO» tab of the desktop right panel: up to five ideas of the open symbol with links to fomo.spot. */
+/** Asset feed, shared by both terminals; the full idea always lives on the main board. */
 export function FomoIdeasPanel({ inst, visible }: { inst: SymbolLike; visible: boolean }) {
-  const { t, locale } = useT();
-  const a = useFomoIdeas(inst, visible);
-  return (
-    <div className="flex-1 min-h-0 overflow-y-auto px-2.5 pb-2.5">
-      {a === null && <div className="px-3 py-6 text-center text-[13px] text-[var(--tv3-muted)]">…</div>}
-      {a && a.ok && a.ideas.length === 0 && (
-        <div className="rounded-[14px] bg-[var(--tv3-fill3)] p-3.5 text-[14px] leading-[1.45] text-[var(--tv3-text)]">{t("termsite.ideas.empty", { ticker: inst.ticker })}</div>
-      )}
-      {a && a.ok && a.ideas.length > 0 && (
-        <ul className="space-y-1.5">
-          {a.ideas.map((i) => (
-            <li key={i.id}>
-              <a {...ext} href={i.url} className="tv3-press block rounded-[14px] bg-[var(--tv3-fill3)] px-3 py-2.5 hover:bg-[var(--tv3-fill)]">
-                <span className="line-clamp-2 text-[13px] font-semibold leading-snug text-[var(--tv3-text)]">{i.title}</span>
-                <span className="mt-1 flex items-center gap-2 text-[12px] text-[var(--tv3-muted)]">
-                  <span className="min-w-0 truncate">{i.author}</span>
-                  {i.createdAt && <span className="shrink-0">{agoLabel(i.createdAt, locale)}</span>}
-                  <span className="ml-auto shrink-0 tabular-nums">▲ {i.likes}</span>
-                </span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-      {a && a.ok && (
-        <a {...ext} href={a.boardUrl} className="mt-2.5 inline-block text-[13px] font-semibold text-[var(--tv3-accent)] hover:text-[var(--tv3-accent-hover)]">
-          {t("termsite.ideas.all")}
-        </a>
-      )}
-      <FomoCommunityCard />
+  const { t, locale } = useT(), { answer, loading, error, retry, loadMore } = useFomoIdeas(inst, visible);
+  const terminal = isTerminalSite();
+  return <div className="flex-1 min-h-0 overflow-y-auto px-2.5 pb-2.5" data-asset-ideas>
+    <div className="mb-3 flex items-start justify-between gap-2 px-1">
+      <div className="min-w-0"><h3 className="text-[14px] font-semibold text-[var(--tv3-text)]">{answer?.assetName || inst.ticker}</h3>
+        <p className="mt-1 text-[11px] leading-relaxed text-[var(--tv3-muted)]">{t('p3.ideas.shared')}</p></div>
+      {answer && <span className="shrink-0 rounded-full bg-[var(--tv3-accent-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--tv3-accent)]">{answer.count}</span>}
     </div>
-  );
+    {loading && !answer && <p role="status" className="px-3 py-6 text-center text-[13px] text-[var(--tv3-muted)]">{t('p3.ideas.loading')}</p>}
+    {answer?.ideas.length === 0 && !error && <p className="rounded-[14px] bg-[var(--tv3-fill3)] p-3.5 text-[13px] leading-relaxed text-[var(--tv3-muted)]">{t('termsite.ideas.empty', { ticker: answer.assetName || inst.ticker })}</p>}
+    <ul className="space-y-3">
+      {answer?.ideas.map(idea => {
+        const path = localizedPath(isLocale(locale) ? locale : 'ru', `/ideas/${idea.id}`), href = terminal ? `https://fomo.spot${path}` : path;
+        const cta = <>{t('p3.ideas.details')} <span aria-hidden>↗</span></>;
+        return <li key={idea.id}><article className="rounded-[14px] border border-[var(--tv3-hair)] bg-[var(--tv3-card)] p-3 text-[var(--tv3-text)]" data-asset-idea={idea.id}>
+          <div className="mb-2 flex items-center gap-2 text-[11px] text-[var(--tv3-muted)]">
+            {idea.authorAvatar ? <img src={idea.authorAvatar} alt="" className="h-6 w-6 shrink-0 rounded-full object-cover" /> : <span aria-hidden className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--tv3-accent-soft)] font-semibold text-[var(--tv3-accent)]">{Array.from(idea.author)[0] || '•'}</span>}
+            <span className="min-w-0 truncate">{idea.author}</span>{(idea.editedAt || idea.createdAt) && <time className="ml-auto shrink-0" dateTime={idea.editedAt || idea.createdAt}>{agoLabel(idea.editedAt || idea.createdAt, locale)}</time>}
+          </div>
+          <h4 className="text-[14px] font-semibold leading-snug break-words">{idea.title}</h4>
+          {idea.preview && <p className="mt-2 line-clamp-5 break-words whitespace-pre-line text-[12px] leading-relaxed text-[var(--tv3-text2)]">{toPlainText(idea.preview)}</p>}
+          <div className="mt-3 flex items-center justify-between gap-2">
+            <span className="text-[11px] text-[var(--tv3-muted)]">♥ {idea.likes}{idea.isPaid ? ` · ${t('p3.ideas.paid')}` : ''}</span>
+            {terminal ? <a {...ext} href={href} className="tv3-press inline-flex items-center gap-1.5 rounded-lg bg-[var(--tv3-accent)] px-3 py-1.5 text-xs font-semibold text-white">{cta}</a> : <Link prefetch={false} href={href} className="tv3-press inline-flex items-center gap-1.5 rounded-lg bg-[var(--tv3-accent)] px-3 py-1.5 text-xs font-semibold text-white">{cta}</Link>}
+          </div>
+        </article></li>;
+      })}
+    </ul>
+    {error && <div role="alert" className="mt-3 rounded-xl bg-[var(--tv3-fill3)] p-3 text-xs text-[var(--tv3-muted)]"><p>{t('p3.ideas.error')}</p><button type="button" disabled={loading} onClick={retry} className="mt-2 rounded-lg border border-[var(--tv3-hair)] px-3 py-1.5 font-semibold text-[var(--tv3-accent)]">{t('p3.ideas.retry')}</button></div>}
+    {answer?.hasMore && !error && <button type="button" disabled={loading} onClick={loadMore} className="tv3-press mt-3 w-full rounded-xl border border-[var(--tv3-hair)] bg-[var(--tv3-fill3)] px-3 py-2.5 text-xs font-semibold text-[var(--tv3-accent)] disabled:opacity-50">{t(loading ? 'p3.ideas.loading' : 'p3.ideas.more')}</button>}
+    {terminal && <FomoCommunityCard />}
+  </div>;
 }

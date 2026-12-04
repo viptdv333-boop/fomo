@@ -1367,19 +1367,7 @@ export default function RightPanel({ open, mobileOpen, visible, tab: tabProp, on
                   <InfoCard inst={selected} quote={quote} visible={visible && tab === "info"} />
                 </div>
               )}
-              {tab === "ideas" && TERMINAL_SITE && <FomoIdeasPanel inst={selected} visible={visible && tab === "ideas"} />}
-              {tab === "ideas" && !TERMINAL_SITE && (
-                <div className="flex-1 min-h-0 overflow-y-auto px-2.5 pb-2.5">
-                  <div className="rounded-[14px] bg-[var(--tv3-fill3)] p-3.5 text-[14px] leading-[1.45] text-[var(--tv3-text)]">
-                    {t("p3.ideas.text", { ticker: selected.ticker })}
-                    <div className="mt-2.5">
-                      <Link href="/feed" className="font-semibold text-[var(--tv3-accent)] hover:text-[var(--tv3-accent-hover)]">
-                        {t("p3.ideas.open")}
-                      </Link>
-                    </div>
-                  </div>
-                </div>
-              )}
+              {tab === "ideas" && <FomoIdeasPanel inst={selected} visible={visible && tab === "ideas"} />}
               {tab === "news" && (
                 <div className="flex-1 min-h-0 overflow-y-auto [&>div]:shadow-none! [&>div]:rounded-none! [&>div]:p-3! [&_h2]:text-sm! [&_h2]:mb-2! [&_.overflow-y-auto]:max-h-none! [&_p]:text-xs!">
                   <RuNews category={CATEGORY_NEWS[cat?.name ?? ""] ?? "general"} title={t("shell.tab.news")} />

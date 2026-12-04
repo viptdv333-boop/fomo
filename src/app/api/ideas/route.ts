@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { resolveIdeaAsset } from "@/lib/idea-asset-server";
+import { cleanTicker } from "@/lib/fomo-ideas";
 import { recentIdeaIds } from "@/lib/idea-recency";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -111,8 +113,19 @@ export async function GET(request: NextRequest) {
   const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") ?? "20", 10)));
 
   const where: Record<string, unknown> = {};
-
-  if (instrumentId) {
+  const assetTicker = searchParams.get('assetTicker');
+  let terminalAsset: Awaited<ReturnType<typeof resolveIdeaAsset>> = null;
+  if (assetTicker !== null) {
+    const ticker = cleanTicker(assetTicker), altRaw = searchParams.get('alt'), alt = altRaw ? cleanTicker(altRaw) : null;
+    const source = searchParams.get('source') ?? '';
+    if (!ticker || (altRaw && !alt) || !/^(?:moex|bybit|binance|forex|instaforex|yahoo|fmp|databento|twelvedata)?$/.test(source)) return NextResponse.json({ error: 'Invalid instrument' }, { status: 400 });
+    terminalAsset = await resolveIdeaAsset(ticker, source, alt);
+    if (!terminalAsset) return NextResponse.json({ data: [], page, limit, total: 0, totalPages: 0, asset: null });
+    where.instruments = { some: { OR: [
+      ...(terminalAsset.slugs.length ? [{ instrument: { asset: { slug: { in: terminalAsset.slugs } } } }] : []),
+      ...(terminalAsset.ids.length ? [{ instrumentId: { in: terminalAsset.ids } }] : []),
+    ] } };
+  } else if (instrumentId) {
     where.instruments = {
       some: { instrumentId },
     };
@@ -280,6 +293,7 @@ export async function GET(request: NextRequest) {
   }
 
   return NextResponse.json({
+    ...(assetTicker !== null ? { asset: terminalAsset } : {}),
     data: ideas.map((idea) => ({
       ...(contentById.has(idea.id) ? { content: contentById.get(idea.id) } : {}),
       id: idea.id,

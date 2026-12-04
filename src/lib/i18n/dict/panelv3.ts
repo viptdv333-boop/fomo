@@ -3,6 +3,14 @@ import type { SectionDict } from "./types";
 /* Terminal redesign v3: the right icon rail and its side panels (watchlist, info, ideas, objects, alerts, calendar). */
 const dict: SectionDict = {
   ru: {
+    "p3.ideas.shared": "Спот и фьючерсы · идеи по одному активу",
+    "p3.ideas.loading": "Загружаем идеи…",
+    "p3.ideas.details": "Подробнее",
+    "p3.ideas.more": "Загрузить ещё",
+    "p3.ideas.error": "Не удалось загрузить идеи. Попробуйте ещё раз.",
+    "p3.ideas.retry": "Повторить",
+    "p3.ideas.paid": "Платная идея",
+
     "p3.tab.ideas": "Идеи",
     "p3.tab.alerts": "Оповещения",
     "p3.title.info": "Сведения",
@@ -22,6 +30,14 @@ const dict: SectionDict = {
     "p3.obj.show": "показать",
   },
   en: {
+    "p3.ideas.shared": "Spot and futures · ideas for the same asset",
+    "p3.ideas.loading": "Loading ideas…",
+    "p3.ideas.details": "Read more",
+    "p3.ideas.more": "Load more",
+    "p3.ideas.error": "Could not load ideas. Please try again.",
+    "p3.ideas.retry": "Retry",
+    "p3.ideas.paid": "Paid idea",
+
     "p3.tab.ideas": "Ideas",
     "p3.tab.alerts": "Alerts",
     "p3.title.info": "Details",
@@ -41,6 +57,14 @@ const dict: SectionDict = {
     "p3.obj.show": "show",
   },
   cn: {
+    "p3.ideas.shared": "现货与期货 · 同一资产的想法",
+    "p3.ideas.loading": "正在加载想法…",
+    "p3.ideas.details": "查看详情",
+    "p3.ideas.more": "加载更多",
+    "p3.ideas.error": "无法加载想法，请重试。",
+    "p3.ideas.retry": "重试",
+    "p3.ideas.paid": "付费想法",
+
     "p3.tab.ideas": "想法",
     "p3.tab.alerts": "提醒",
     "p3.title.info": "详情",

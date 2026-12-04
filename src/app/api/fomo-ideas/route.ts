@@ -1,83 +1,60 @@
-// «Идеи FOMO» for the terminal site (terminal.fomo.spot): GET /api/fomo-ideas?ticker=SBER[&alt=SBER2]
-// The terminal instance has its own database without ideas; the idea board is on fomo.spot. This route asks fomo.spot SERVER-SIDE
-// (the browser never talks to it, no CORS, no cookies are forwarded): /api/instruments?search=<ticker> -> the board's instrument ->
-// /api/ideas?instrumentId=<id>&limit=5, and answers { ok, count, ideas: [{ id, title, author, likes, createdAt, url }], boardUrl }.
-// Answers (also "no ideas" and "fomo.spot is down") are cached in memory for ~5 min (a failure for 1 min), every request times out
-// after 4 s, and a failure is a quiet { ok: false } (the UI then shows nothing). Terminal site only (404 on fomo.spot itself) and
-// only for a signed-in user. Pure helpers: src/lib/fomo-ideas.ts.
+// Shared asset idea feed. Main mode keeps the board's normal viewer permissions;
+// terminal mode proxies PUBLIC main-site previews without forwarding cookies or credentials.
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { isTerminalSite } from "@/lib/site-mode";
+import { GET as listIdeas } from "@/app/api/ideas/route";
+import { ipOf, overLimit } from "@/lib/mem-rate-limit";
 import {
-  FOMO_CACHE_MS,
-  FOMO_FAIL_CACHE_MS,
-  FOMO_IDEAS_LIMIT,
-  FOMO_ORIGIN,
-  FOMO_TIMEOUT_MS,
-  FOMO_UNAVAILABLE,
-  TtlCache,
-  boardUrl,
-  cleanTicker,
-  normalizeIdeas,
-  pickInstrumentId,
-  type FomoIdeasAnswer,
+  FOMO_CACHE_MS, FOMO_FAIL_CACHE_MS, FOMO_IDEAS_LIMIT, FOMO_ORIGIN, FOMO_TIMEOUT_MS,
+  FOMO_UNAVAILABLE, TtlCache, boardUrl, cleanTicker, normalizeIdeas, type FomoIdeasAnswer,
 } from "@/lib/fomo-ideas";
-
 export const dynamic = "force-dynamic";
-
 const cache = new TtlCache<FomoIdeasAnswer>();
+const inflight = new Map<string, Promise<FomoIdeasAnswer>>();
 
-/** One GET to fomo.spot: JSON on success, null on any failure (timeout, network, status, junk). No cookies, no credentials. */
-async function getJson(path: string): Promise<unknown | null> {
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), FOMO_TIMEOUT_MS);
-  try {
-    const r = await fetch(`${FOMO_ORIGIN}${path}`, {
-      signal: ctl.signal,
-      cache: "no-store",
-      credentials: "omit",
-      headers: { Accept: "application/json", "User-Agent": "FOMO-Terminal/1" },
-    });
-    if (!r.ok) return null;
-    return await r.json();
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function load(spellings: string[]): Promise<{ answer: FomoIdeasAnswer; reachable: boolean }> {
-  const lists = await Promise.all(spellings.map((q) => getJson(`/api/instruments?search=${encodeURIComponent(q)}`)));
-  if (lists.every((l) => l === null)) return { answer: FOMO_UNAVAILABLE, reachable: false };
-  const id = pickInstrumentId(spellings, lists);
-  if (!id) return { answer: { ok: true, count: 0, ideas: [], boardUrl: boardUrl(null) }, reachable: true };
-  const ideas = await getJson(`/api/ideas?instrumentId=${encodeURIComponent(id)}&limit=${FOMO_IDEAS_LIMIT}`);
-  if (ideas === null) return { answer: FOMO_UNAVAILABLE, reachable: false };
-  const n = normalizeIdeas(ideas, FOMO_IDEAS_LIMIT);
-  return { answer: { ok: true, count: n.count, ideas: n.ideas, boardUrl: boardUrl(id) }, reachable: true };
+function answer(data: unknown, page: number): FomoIdeasAnswer {
+  const raw = data as { asset?: { slug?: string; name?: string }; totalPages?: number } | null;
+  const n = normalizeIdeas(data);
+  const slug = raw?.asset?.slug;
+  const board = slug ? `${FOMO_ORIGIN}/feed?assetSlug=${encodeURIComponent(slug)}&utm_source=terminal&utm_medium=ideas` : boardUrl(null);
+  return { ok: true, ...n, page, hasMore: typeof raw?.totalPages === 'number' && page < raw.totalPages,
+    assetName: typeof raw?.asset?.name === 'string' ? raw.asset.name : '', boardUrl: board };
 }
 
 export async function GET(request: NextRequest) {
-  // fomo.spot has its own board: this proxy exists on the terminal instance only
-  if (!isTerminalSite()) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  const session = await auth();
-  if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
-  const sp = request.nextUrl.searchParams;
-  const ticker = cleanTicker(sp.get("ticker"));
-  if (!ticker) return NextResponse.json({ error: "Invalid ticker" }, { status: 400 });
-  const altRaw = sp.get("alt");
-  const alt = altRaw ? cleanTicker(altRaw) : null;
-  if (altRaw && !alt) return NextResponse.json({ error: "Invalid ticker" }, { status: 400 });
-  const spellings = [...new Set([ticker, ...(alt ? [alt] : [])].map((s) => s.toUpperCase()))];
-
-  const key = spellings.join("|");
-  const hit = cache.get(key, Date.now());
-  const headers = { "Cache-Control": "private, max-age=60" };
-  if (hit) return NextResponse.json(hit, { headers });
-
-  const { answer, reachable } = await load(spellings);
-  cache.set(key, answer, reachable ? FOMO_CACHE_MS : FOMO_FAIL_CACHE_MS, Date.now());
-  return NextResponse.json(answer, { headers });
+  const terminal = isTerminalSite();
+  if (terminal && !(await auth())?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (overLimit(`asset-ideas:${ipOf(request)}`, 120)) return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
+  const sp = request.nextUrl.searchParams, ticker = cleanTicker(sp.get('ticker'));
+  const altRaw = sp.get('alt'), alt = altRaw ? cleanTicker(altRaw) : null, source = sp.get('source') ?? '';
+  const pageRaw = Number(sp.get('page') ?? 1);
+  if (!ticker || (altRaw && !alt) || !Number.isInteger(pageRaw) || pageRaw < 1 || pageRaw > 1000 ||
+      !/^(?:moex|bybit|binance|forex|instaforex|yahoo|fmp|databento|twelvedata)?$/.test(source)) return NextResponse.json({ error: 'Invalid instrument' }, { status: 400 });
+  const qs = new URLSearchParams({ assetTicker: ticker, source, limit: String(FOMO_IDEAS_LIMIT), page: String(pageRaw) });
+  if (alt) qs.set('alt', alt);
+  const headers = { 'Cache-Control': 'private, no-store' };
+  if (!terminal) {
+    // No self-HTTP request and no shared cache of permission-dependent cards.
+    const response = await listIdeas(new NextRequest(`${FOMO_ORIGIN}/api/ideas?${qs}`));
+    if (!response.ok) return NextResponse.json(FOMO_UNAVAILABLE, { status: response.status, headers });
+    return NextResponse.json(answer(await response.json(), pageRaw), { headers });
+  }
+  const key = qs.toString(), hit = cache.get(key, Date.now());
+  if (hit && !(sp.get('refresh') === '1' && !hit.ok)) return NextResponse.json(hit, { headers });
+  let load = inflight.get(key);
+  if (!load) {
+    load = (async () => {
+      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), FOMO_TIMEOUT_MS);
+      try {
+        const response = await fetch(`${FOMO_ORIGIN}/api/ideas?${qs}`, { signal: ctl.signal, cache: 'no-store', credentials: 'omit',
+          headers: { Accept: 'application/json', 'User-Agent': 'FOMO-Terminal/1' } });
+        if (!response.ok) return FOMO_UNAVAILABLE;
+        return answer(await response.json(), pageRaw);
+      } catch { return FOMO_UNAVAILABLE; } finally { clearTimeout(timer); }
+    })().then(result => { cache.set(key, result, result.ok ? FOMO_CACHE_MS : FOMO_FAIL_CACHE_MS, Date.now()); return result; })
+      .finally(() => inflight.delete(key));
+    inflight.set(key, load);
+  }
+  return NextResponse.json(await load, { headers });
 }
