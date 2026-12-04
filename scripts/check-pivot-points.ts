@@ -65,6 +65,17 @@ eq(PIVOTS_DEF.compute(feb, { ...defaultParams(PIVOTS_DEF), pivotPeriod: '1h' }, 
 
 const settle = async () => { for (let i = 0; i < 10; i++) await new Promise(r => setTimeout(r, 0)); };
 async function main() {
+  // Explicit request contracts: names such as "day" / "month" must not be parsed as numeric year/hour suffixes.
+  for (const [period, interval, limit] of [
+    ['1h', '60', 18], ['2h', '60', 36], ['3h', '60', 54], ['4h', '60', 72], ['6h', '60', 108], ['8h', '60', 144], ['12h', '60', 216],
+    ['day', 'D', 18], ['week', 'W', 18], ['month', 'M', 18], ['quarter', 'M', 54], ['year', 'M', 216], ['2y', 'M', 432], ['3y', 'M', 648], ['5y', 'M', 1080], ['10y', 'M', 2160],
+  ] as const) {
+    let url = '';
+    const feed = new PivotDataStore(() => {}, () => 0, (async (input: string) => { url = input; return Response.json({ candles: [] }); }) as typeof fetch);
+    feed.configure({ source: 'bybit', ticker: 'BTCUSDT', adjusted: false }); feed.read(period, 15, sample[1].t);
+    const qs = new URL(url, 'http://test').searchParams;
+    eq(qs.get('interval'), interval); eq(qs.get('limit'), String(limit)); feed.destroy();
+  }
   let redraw = 0, requests: string[] = [], resolvers: ((r: Response) => void)[] = [], signals: AbortSignal[] = [];
   const store = new PivotDataStore(() => redraw++, () => 0, ((url: string, options: RequestInit) => {
     requests.push(url); signals.push(options.signal as AbortSignal); return new Promise<Response>(resolve => resolvers.push(resolve));
@@ -72,6 +83,7 @@ async function main() {
   eq(store.read('day', 1, sample[1].t + H).pending, false); eq(requests.length, 0);
   store.configure({ source: 'bybit', ticker: 'BTCUSDT', adjusted: false });
   const state = store.read('day', 1, sample[1].t + H);
+  eq(new URL(requests[0], 'http://test').searchParams.get('limit'), '4');
   eq(state.pending, true); eq(store.read('day', 1, sample[1].t + H), state); eq(requests.length, 1);
   const feedRows = [...Array.from({ length: 4 }, (_, i) => bar(sample[1].t - (3 - i) * D))];
   resolvers.shift()!(Response.json({ candles: feedRows })); await settle();

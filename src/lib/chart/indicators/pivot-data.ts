@@ -25,7 +25,7 @@ export class PivotDataStore {
   read(period: PivotPeriod, back: number, asOf: number): PivotData {
     if (!this.feed || this.disposed) return { bars: [], pending: false };
     const hours = /^\d+h$/.test(period) ? parseInt(period) : 0;
-    const months = period === 'quarter' ? 3 : period === 'year' ? 12 : period.endsWith('y') ? parseInt(period) * 12 : 1;
+    const months = period === 'quarter' ? 3 : period === 'year' ? 12 : /^\d+y$/.test(period) ? parseInt(period) * 12 : 1;
     const interval = hours ? '60' : period === 'day' ? 'D' : period === 'week' ? 'W' : 'M';
     const limit = Math.min(5000, Math.ceil((back + 3) * (hours || months)));
     const start = pivotBounds(asOf, period, this.shift)[0];
