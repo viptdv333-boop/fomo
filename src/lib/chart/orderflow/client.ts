@@ -165,7 +165,8 @@ export class OrderFlowClient {
       if (this.stopped) return;
       if (!j.supported) {
         store.avail = "none";
-        this.supported = false;
+        // A transient MOEX lookup outage is not a permanent loss of order flow.
+        this.nextAllowed = Date.now() + 60_000;
         store.emit();
         return;
       }

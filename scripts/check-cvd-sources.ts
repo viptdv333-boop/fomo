@@ -120,6 +120,16 @@ async function main() {
     await client.cycle(); assert.equal(levels, false); assert.equal(store.size, 0);
     store.needs.add("ind"); await client.cycle(); assert.equal(levels, true); assert.equal(store.real(at)?.ask, 5); client.stop();
   });
+  await check("Temporary symbol lookup failure recovers without reopening the chart", async () => {
+    const time = clock(), at = Math.floor(time.s.now / minute) * minute;
+    const cs = [candle(at)], store = new OrderFlowStore(); store.needs.add("ind"); let attempts = 0;
+    const fetcher = async () => ({ ok: true, status: 200, json: async () => ++attempts === 1 ? { supported: false, bars: [] } : { supported: true, tick: 1, nativeTick: 1, cov: [[at, at + minute]], live: true, pending: false, bars: [{ i: 0, lv: [100, 2, 5] }] } });
+    const { OrderFlowClient } = load("src/lib/chart/orderflow/client.ts", { "../../orderflow/coverage": { coversRange } }, { ...time, fetch: fetcher, AbortController, document: { hidden: false } });
+    const engine = { flow: store, getCandles: () => cs, getVisibleRange: () => ({ from: 0, to: 0 }), getPaneRange: () => ({ min: 90, max: 110, height: 200 }), getIntervalMs: () => minute, getBarSpacing: () => 8, addViewListener: () => () => {} };
+    const client = new OrderFlowClient({ engine, source: "moex", ticker: "BR1!", getOffsetMs: () => 0, getFootprint: () => ({ stepTicks: 0 }) }); client.start();
+    await client.cycle(); await client.cycle(); assert.equal(attempts, 1, "No retry storm");
+    time.s.now += minute + 1; await client.cycle(); assert.equal(attempts, 2); assert.equal(store.real(at)?.ask, 5); client.stop();
+  });
   await check("CVD line and candle modes disclose estimated history, and no volume has no fake zero flag", () => {
     const def = getIndicatorDef("cvd")!, at = Date.UTC(2026, 11, 4), cs = [candle(at), candle(at + minute)], store = new OrderFlowStore();
     store.put([{ t: cs[1].t, lv: [100, 1, 2], bid: 1, ask: 2, dh: 1, dl: 0, real: true, complete: false }], 1);
