@@ -26,15 +26,15 @@ assert.equal(chartIdeaBody({ title: "x", text: "x", channelId: "", instrumentId:
 
 
 const chartFile = [{ url: '/uploads/ideas/me/chart.jpg', name: 'BTCUSDT-5.png' }];
-const old = (content: string, preview = 'тест', attachments: unknown = chartFile) => chartIdeaText({ content, preview, attachments });
-assert.equal(old('<p>тест</p>'), 'тест', 'Previously published chart idea reads as text');
+const old = (content: string, preview = 'С‚РµСЃС‚', attachments: unknown = chartFile) => chartIdeaText({ content, preview, attachments });
+assert.equal(old('<p>С‚РµСЃС‚</p>'), 'С‚РµСЃС‚', 'Previously published chart idea reads as text');
 assert.equal(old('<p>first<br>A &amp; B &lt; 10 &gt; 2 &quot;x&quot; &#39;y&#39;</p><p>next</p>', 'first\nA & B < 10 > 2 "x" \'y\'\n\nnext'), 'first\nA & B < 10 > 2 "x" \'y\'\n\nnext');
 assert.equal(old('<p>first</p><p>next</p>', 'first\n\n\nnext'), 'first\n\n\nnext', 'Original blank lines retained');
 assert.equal(old('<p>&amp;lt;script&amp;gt;</p>', '&lt;script&gt;'), '&lt;script&gt;', 'Decode only one layer');
-for (const content of ['Price < 900 & x > 2', '<p>тест</p>', '<script>alert(1)</script>']) assert.equal(old(content, content), content, 'Literal user text is unchanged');
-for (const content of ['<p onclick="bad()">тест</p>', '<p>тест</p><img src=x onerror=bad()>', '<div>тест</div>']) assert.equal(old(content), content, 'Arbitrary markup is not interpreted');
-assert.equal(old('<p>тест</p>', 'тест', []), '<p>тест</p>', 'Unrelated posts unchanged');
-assert.equal(old('<p>тест</p>', 'other'), '<p>тест</p>', 'Preview fingerprint required');
+for (const content of ['Price < 900 & x > 2', '<p>С‚РµСЃС‚</p>', '<script>alert(1)</script>']) assert.equal(old(content, content), content, 'Literal user text is unchanged');
+for (const content of ['<p onclick="bad()">С‚РµСЃС‚</p>', '<p>С‚РµСЃС‚</p><img src=x onerror=bad()>', '<div>С‚РµСЃС‚</div>']) assert.equal(old(content), content, 'Arbitrary markup is not interpreted');
+assert.equal(old('<p>С‚РµСЃС‚</p>', 'С‚РµСЃС‚', []), '<p>С‚РµСЃС‚</p>', 'Unrelated posts unchanged');
+assert.equal(old('<p>С‚РµСЃС‚</p>', 'other'), '<p>С‚РµСЃС‚</p>', 'Preview fingerprint required');
 const long = 'A & B < 10\n'.repeat(130).trim();
 const longEncoded = '<p>'+long.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\n/g,'<br>')+'</p>';
 assert.equal(old(longEncoded, long.slice(0,1000)), long, 'Long legacy text is not truncated to preview');
@@ -42,7 +42,7 @@ assert.equal(old(longEncoded, long.slice(0,1000)), long, 'Long legacy text is no
 const markup = renderToStaticMarkup(React.createElement(Linkify, { text: body.content }));
 assert.ok(!markup.includes('<script>')); assert.ok(markup.includes('&lt;script&gt;'));
 assert.ok(!markup.includes('&amp;lt;script')); assert.ok(markup.includes('A &amp; B'));
-assert.equal(renderToStaticMarkup(React.createElement(Linkify, { text: old('<p>тест</p>') })), 'тест');
+assert.equal(renderToStaticMarkup(React.createElement(Linkify, { text: old('<p>С‚РµСЃС‚</p>') })), 'С‚РµСЃС‚');
 
 async function main() {
   const state: any = { terminal: false, user: { id: "me", status: "APPROVED" }, queries: [], fail: false };
@@ -70,7 +70,7 @@ async function main() {
 
   // Real detail GET: old published pictures and the editor receive plain text;
   // access checks run before the response, and locked files remain hidden.
-  const detailState: any = { user: null, idea: { id: 'chart', title: 'Bitcoin', content: '<p>тест</p>', preview: 'тест',
+  const detailState: any = { user: null, idea: { id: 'chart', title: 'Bitcoin', content: '<p>С‚РµСЃС‚</p>', preview: 'С‚РµСЃС‚',
     attachments: chartFile, isPaid: false, tariffId: null, tariff: null, authorId: 'author',
     author: { id: 'author', displayName: 'Author' }, instruments: [], votes: [] } };
   const detailMocks: Record<string, string> = {
@@ -88,13 +88,13 @@ async function main() {
   const detailMod = { exports: {} as any };
   vm.runInNewContext(detailBuild.outputFiles[0].text, { module: detailMod, exports: detailMod.exports, require, console, detailState });
   const readDetail = async () => (await detailMod.exports.GET(new NextRequest('https://fomo.spot/api/ideas/chart'), { params: Promise.resolve({ id: 'chart' }) })).json();
-  let detail = await readDetail(); assert.equal(detail.content, 'тест'); assert.deepEqual(detail.attachments, chartFile);
+  let detail = await readDetail(); assert.equal(detail.content, 'С‚РµСЃС‚'); assert.deepEqual(detail.attachments, chartFile);
   detailState.idea.content = '<script>alert(1)</script>'; detailState.idea.preview = detailState.idea.content;
   detail = await readDetail(); assert.equal(detail.content, detailState.idea.content, 'Plain literal text stays escaped by the view');
-  detailState.idea.content = '<p>тест</p>'; detailState.idea.preview = 'тест';
+  detailState.idea.content = '<p>С‚РµСЃС‚</p>'; detailState.idea.preview = 'С‚РµСЃС‚';
   detailState.idea.isPaid = true; detailState.idea.tariffId = 'private'; detailState.idea.tariff = { id: 'private', name: 'Private' };
   detail = await readDetail(); assert.equal(detail.locked, true); assert.equal(detail.content, undefined); assert.equal(detail.previewText, null); assert.deepEqual(detail.attachments, []);
-  detailState.user = { id: 'author' }; detail = await readDetail(); assert.equal(detail.content, 'тест'); assert.deepEqual(detail.attachments, chartFile);
+  detailState.user = { id: 'author' }; detail = await readDetail(); assert.equal(detail.content, 'С‚РµСЃС‚'); assert.deepEqual(detail.attachments, chartFile);
 
   // Execute the REAL form submit callback, including upload order, retry reuse, double-click guard and expired-session handling.
   const path = "src/components/chart/ChartPublishForm.tsx", source = readFileSync(path, "utf8");
