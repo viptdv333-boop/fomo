@@ -59,6 +59,9 @@ const legacy = sanitizeParams(PIVOTS_DEF, { pivotPeriod: 'week', colorRes: '#123
 eq(legacy.pivotPeriod, 'week'); eq(legacy.pivotType, 'traditional'); eq(legacy.pivotColorR5, '#123456'); eq(legacy.pivotColorS1, '#abcdef');
 eq(pivotSets(daily, 'day', 'traditional', 500, daily.at(-1)!.t, 0, true, 1).length, 500);
 eq(PIVOT_LEVELS.slice(0, 7), ['R3', 'R2', 'R1', 'P', 'S1', 'S2', 'S3']);
+const feb = [bar(date(2026, 0, 1)), bar(date(2026, 1, 1))];
+eq(PIVOTS_DEF.compute(feb, { ...defaultParams(PIVOTS_DEF), pivotPeriod: 'auto' }, { flow: null, intervalMs: 30 * D }).error, undefined);
+eq(PIVOTS_DEF.compute(feb, { ...defaultParams(PIVOTS_DEF), pivotPeriod: '1h' }, { flow: null, intervalMs: D }).error, 'ind.pivot.smallerTf');
 
 const settle = async () => { for (let i = 0; i < 10; i++) await new Promise(r => setTimeout(r, 0)); };
 async function main() {

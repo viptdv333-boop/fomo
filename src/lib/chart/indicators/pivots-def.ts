@@ -68,7 +68,9 @@ export const PIVOTS_DEF: IndicatorDef = {
     if (!visibleCount) return { plots: [] };
     // A daily or higher chart already has higher-period source OHLC; the switch is intraday-only.
     const bounds = pivotBounds(asOf, period, shift);
-    if (interval > bounds[1] - bounds[0]) return { plots: [], error: 'ind.pivot.smallerTf' };
+    // Engine interval lengths are nominal (month = 30 days), calendar months are 28..31 days.
+    const span = period === 'month' ? 31 * 86_400_000 : period === 'quarter' ? 92 * 86_400_000 : bounds[1] - bounds[0];
+    if (interval > span) return { plots: [], error: 'ind.pivot.smallerTf' };
     const external = (p.pivotDailyBased !== false || interval >= 86_400_000) && env?.pivotData;
     const data = external ? external.read(period, Math.min(back, Math.floor(500 / visibleCount)), asOf) : null;
     if (data?.pending) return { plots: [], pending: true };
