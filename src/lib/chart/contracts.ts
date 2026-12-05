@@ -14,7 +14,7 @@ export interface PlotStyle {
   width?: number;
   lineStyle?: "solid" | "dashed" | "dotted";
   /** Plot type, like TradingView: line, histogram (thin bars), area, columns (wide bars), circles, step line. */
-  type?: "line" | "histogram" | "area" | "columns" | "circles" | "step";
+  type?: "line" | "histogram" | "area" | "columns" | "circles" | "step" | "linebreak" | "areabreak" | "stepbreak" | "cross" | "stepdiamonds";
   /** Horizontal line at the last value across the chart. */
   priceLine?: boolean;
   /** Flag with the last value on the price scale. */
@@ -26,6 +26,8 @@ export interface PlotStyle {
 export interface FillStyle {
   visible?: boolean;
   color?: string;
+  /** Second endpoint of a vertical gradient fill. */
+  color2?: string;
 }
 
 export interface LevelStyle {
@@ -35,9 +37,22 @@ export interface LevelStyle {
   width?: number;
   lineStyle?: "solid" | "dashed" | "dotted";
 }
+export interface MarkerStyle {
+  visible?: boolean;
+  color?: string;
+  shape?: 'circle' | 'square' | 'diamond' | 'triangleup' | 'triangledown' | 'cross' | 'xcross' | 'arrowup' | 'arrowdown';
+  location?: 'abovebar' | 'belowbar' | 'top' | 'bottom' | 'absolute';
+  size?: number;
+}
 
 /** Extended, per-instance appearance (Style / Visibility tabs of the settings dialog). Backward compatible: absent = defaults. */
 export interface IndicatorStyle {
+  markers?: Record<string, MarkerStyle>;
+  precision?: number;
+  statusValues?: boolean;
+  inputsInStatus?: boolean;
+  /** Inclusive visibility ranges within each interval unit; absent = all. */
+  tfRanges?: Partial<Record<"seconds" | "minutes" | "hours" | "days" | "weeks" | "months", { min: number; max: number }>>;
   /** By plot key (see the definition's plots). */
   plots?: Record<string, PlotStyle>;
   /** By fill index. */

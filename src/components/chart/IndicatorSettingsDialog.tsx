@@ -14,6 +14,8 @@ import { IND_ICONS } from "./icons";
 import { Toggle } from "./tv3-ui";
 import ModalPortal from "./ModalPortal";
 import SelectedIndicatorInputs from './SelectedIndicatorInputs';
+import ReferenceIndicatorSettings from './ReferenceIndicatorSettings';
+import { isSelectedReference } from '@/lib/chart/indicators/selected-reference';
 import { PIVOT_LEVELS, PIVOT_PERIODS, selectedPivotPeriods, pivotLevelNames, pivotType } from "@/lib/chart/indicators/pivots";
 
 /* TradingView-like indicator settings: Inputs / Style / Visibility tabs, live preview on the chart,
@@ -47,7 +49,9 @@ export default function IndicatorSettingsDialog({ controller, uid, onClose, onEd
   // on top of everything (also of the floating chart windows): the dialog must never open behind another window
   return (
     <ModalPortal>
-      <Body key={uid} controller={controller} uid={uid} onClose={onClose} onEditSource={onEditSource} />
+      {isSelectedReference(controller.list().find(i => i.uid === uid)?.id ?? '')
+        ? <ReferenceIndicatorSettings key={uid} controller={controller} uid={uid} onClose={onClose} />
+        : <Body key={uid} controller={controller} uid={uid} onClose={onClose} onEditSource={onEditSource} />}
     </ModalPortal>
   );
 }

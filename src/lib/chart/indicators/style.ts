@@ -1,11 +1,17 @@
-import type { FillStyle, IndicatorStyle, LevelStyle, PlotStyle } from "../contracts";
+import type { FillStyle, IndicatorStyle, LevelStyle, PlotStyle, MarkerStyle } from "../contracts";
 import type { IndResult, LineStyleName, PlotShape } from "./registry";
 
 /* Extended per-instance style: validation (layouts come from localStorage / the server) and the merge of a style
    onto a computed IndResult. Pure, no DOM. */
 
 const COLOR_RE = /^(#[0-9a-f]{6}|#[0-9a-f]{8}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(,\s*[\d.]+\s*)?\))$/i;
-const SHAPES: readonly PlotShape[] = ["line", "step", "area", "histogram", "columns", "circles"];
+const SHAPES: readonly PlotShape[] = ["line", "step", "area", "histogram", "columns", "circles", "linebreak", "areabreak", "stepbreak", "cross", "stepdiamonds"];
+export const MARKER_SHAPES = ['circle', 'square', 'diamond', 'triangleup', 'triangledown', 'cross', 'xcross', 'arrowup', 'arrowdown'] as const;
+export const MARKER_LOCATIONS = ['abovebar', 'belowbar', 'top', 'bottom', 'absolute'] as const;
+function markerStyle(v: unknown): MarkerStyle | undefined {
+  if (!isObj(v)) return undefined;
+  return clean({ visible: bool(v.visible), color: color(v.color), shape: pickOf(v.shape, MARKER_SHAPES), location: pickOf(v.location, MARKER_LOCATIONS), size: num(v.size, 1, 5) });
+}
 const LINE_STYLES: readonly LineStyleName[] = ["solid", "dashed", "dotted"];
 export const TF_GROUPS = ["minutes", "hours", "days", "weeks", "months"] as const;
 export type TfGroup = "seconds" | (typeof TF_GROUPS)[number];
@@ -38,7 +44,7 @@ function plotStyle(v: unknown): PlotStyle | undefined {
 }
 function fillStyle(v: unknown): FillStyle | undefined {
   if (!isObj(v)) return undefined;
-  return clean<FillStyle>({ visible: bool(v.visible), color: color(v.color) });
+  return clean<FillStyle>({ visible: bool(v.visible), color: color(v.color), color2: color(v.color2) });
 }
 function levelStyle(v: unknown): LevelStyle | undefined {
   if (!isObj(v)) return undefined;
@@ -73,6 +79,16 @@ export function sanitizeStyle(raw: unknown): IndicatorStyle | undefined {
     if (Object.keys(t).length) tf = t;
   }
   return clean<IndicatorStyle>({
+    markers: mapOf(raw.markers, markerStyle),
+    precision: typeof raw.precision === 'number' && Number.isInteger(raw.precision) ? num(raw.precision, 0, 16) : undefined,
+    statusValues: bool(raw.statusValues) === false ? false : undefined,
+    inputsInStatus: bool(raw.inputsInStatus) === false ? false : undefined,
+    tfRanges: isObj(raw.tfRanges) ? Object.fromEntries([...TF_GROUPS, 'seconds'].flatMap(k => {
+      const r = (raw.tfRanges as Record<string, unknown>)[k];
+      if (!isObj(r)) return [];
+      const min = num(r.min, 1, 10000), max = num(r.max, 1, 10000);
+      return min !== undefined && max !== undefined && min <= max ? [[k, { min, max }]] : [];
+    })) : undefined,
     plots: mapOf(raw.plots, plotStyle),
     fills: mapOf(raw.fills, fillStyle),
     levels: mapOf(raw.levels, levelStyle),
@@ -133,18 +149,19 @@ export function applyStyle(res: IndResult, style: IndicatorStyle | undefined): I
     : res.plots;
 
   const fs = style.fills;
-  const fills = res.fills && fs
+  const fillLevel = (i: number) => style.levels?.[res.levels?.[i]?.styleKey ?? String(i)]?.value ?? res.levels?.[i]?.value;
+  const fills = res.fills && (fs || style.levels)
     ? res.fills.map((f, i) => {
-        const st = fs[String(i)];
-        if (!st) return f;
-        return { ...f, hidden: st.visible === false ? true : f.hidden, color: st.color ?? f.color };
+        const st = fs?.[String(i)] ?? {};
+        const a = f.aLevel === undefined ? undefined : fillLevel(f.aLevel), b = f.bLevel === undefined ? undefined : fillLevel(f.bLevel);
+        return { ...f, a: a === undefined ? f.a : Float64Array.from(f.a, v => Number.isFinite(v) ? a : NaN), b: b === undefined ? f.b : Float64Array.from(f.b, v => Number.isFinite(v) ? b : NaN), hidden: st.visible !== undefined ? !st.visible : f.hidden, color: st.color ?? f.color, gradient: f.gradient ? { ...f.gradient, color2: st.color2 ?? f.gradient.color2 } : undefined };
       })
     : res.fills;
 
   const ls = style.levels;
   const levels = res.levels && ls
     ? res.levels.map((l, i) => {
-        const st = ls[String(i)];
+        const st = ls[l.styleKey ?? String(i)] ?? ls[String(i)];
         if (!st) return l;
         const q = { ...l };
         if (st.visible === false) q.hidden = true;
@@ -170,5 +187,6 @@ export function applyStyle(res: IndResult, style: IndicatorStyle | undefined): I
       })
     : res.bands;
 
-  return { ...res, plots, fills, levels, bands };
+  const markerStyles = res.markerStyles ? Object.fromEntries(Object.entries(res.markerStyles).map(([key, marker]) => [key, { ...marker, ...style.markers?.[key] }])) : undefined;
+  return { ...res, plots, fills, levels, bands, markerStyles };
 }

@@ -76,7 +76,7 @@ assert.equal(cvi.compute(cs, cp, { flow: null, intervalMs: 3600_000 }).plots.len
 const fakeData = { readCandles: () => ({ bars: [candle(0), candle(4)], pending: false }), shift: 0 };
 const mtfCs = Array.from({ length: 8 }, (_, i) => candle(i));
 const mapped = withTimeframe(mtfCs, { calcTimeframe: '240', waitClose: true }, { flow: null, intervalMs: 3600_000, pivotData: fakeData as any }, data => ({ plots: [{ key: 'X', data: data.map((_, i) => i + 10), kind: 'line', color: '#000000' }] }));
-arrayNear(mapped.plots[0].data, [NaN, NaN, NaN, 10, 10, 10, 10, 11]);
+arrayNear(mapped.plots[0].data, [NaN, NaN, NaN, 10, NaN, NaN, NaN, 11]);
 const pivots = zigzagPivots(cs, 10); assert.ok(pivots.length > 4); assert.ok(pivots.every((p, i) => !i || p.high !== pivots[i - 1].high));
 const anchors = [{ i: 1, y: 10, high: false }, { i: 6, y: 20, high: true }, { i: 11, y: 12, high: false }];
 for (const type of ['original', 'schiff', 'modified', 'inside']) {

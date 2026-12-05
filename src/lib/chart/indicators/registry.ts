@@ -1,5 +1,5 @@
 import type { Candle, SeriesContext } from "../types";
-import type { ParamValue } from "../contracts";
+import type { ParamValue, MarkerStyle } from "../contracts";
 import * as M from "./math";
 import type { F64 } from "./math";
 import { CLASSIC_EXTRA_DEFS } from "./classic-extra-defs";
@@ -28,7 +28,7 @@ import type { BotView } from '../algobots';
 
 export type Params = Record<string, ParamValue>;
 export type Category = "trend" | "momentum" | "volatility" | "volume" | "ma" | "sr" | "patterns" | "liquidity" | "algobots" | "other";
-export type PlotShape = "line" | "step" | "area" | "histogram" | "columns" | "circles";
+export type PlotShape = "line" | "step" | "area" | "histogram" | "columns" | "circles" | "linebreak" | "areabreak" | "stepbreak" | "cross" | "stepdiamonds";
 export type LineStyleName = "solid" | "dashed" | "dotted";
 export type NumFmt = "price" | "osc" | "vol";
 
@@ -80,6 +80,8 @@ export interface PlotSpec {
 }
 
 export interface LevelSpec {
+  /** Stable style slot for dynamic period levels. Legacy levels retain numeric slots. */
+  styleKey?: string;
   /** Definition draws period-bounded historical segments itself. */
   customDraw?: boolean;
   /** Separate labels when several signal indicators share a price. */
@@ -100,6 +102,12 @@ export interface LevelSpec {
 }
 
 export interface FillSpec {
+  /** Optional editable hline endpoints (BB %b outer backgrounds). */
+  aLevel?: number;
+  bLevel?: number;
+  /** Native fillgaps=true for the selected built-ins, including HTF samples. */
+  connect?: boolean;
+  gradient?: { from: number; to: number; color2: string };
   a: ArrayLike<number>;
   b: ArrayLike<number>;
   /** rgba() fill color. */
@@ -116,6 +124,7 @@ export interface FillSpec {
 export interface BandSpec { lo: number; hi: number; color: string; loLevel?: number; hiLevel?: number; hidden?: boolean; styleIndependent?: boolean }
 
 export interface IndResult {
+  markerStyles?: Record<string, MarkerStyle>;
   plots: PlotSpec[];
   fills?: FillSpec[];
   levels?: LevelSpec[];
@@ -142,6 +151,7 @@ export interface IndEnv {
 }
 
 export interface IndicatorDef {
+  reference?: { name: string; shortTitle: string; precision?: number; plotLabels?: Record<string, string> };
   /** Lazy native-timeframe / market-breadth data; shares the existing per-chart lifecycle. */
   usesPivotData?: boolean;
   id: string;

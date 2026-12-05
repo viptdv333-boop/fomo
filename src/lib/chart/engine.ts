@@ -1791,7 +1791,13 @@ export class ChartEngine {
   /** Text of a price on a pane's scale: the price itself, or percent / index points on the main pane. */
   private fmtAxis(pane: Pane, price: number): string {
     const loc = this.opts.locale;
-    if (pane.id !== "main") return formatPrice(price, this.paneTickPrecision(pane), loc);
+    if (pane.id !== "main") {
+      for (const series of pane.series) {
+        const formatted = series.formatAxis?.(price, loc);
+        if (formatted !== undefined) return formatted;
+      }
+      return formatPrice(price, this.paneTickPrecision(pane), loc);
+    }
     const m = this.opts.scaleMode;
     const b = this.scaleBase;
     if ((m === "percent" || m === "indexed") && b > 0) {

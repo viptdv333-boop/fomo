@@ -3,6 +3,7 @@ import type { IndicatorInstance, IndicatorsControllerLike, IndicatorStyle, Param
 import { defaultParams, getIndicatorDef, sanitizeParams } from "./registry";
 import type { IndicatorDef, LineStyleName, Params, PlotShape } from "./registry";
 import { IndicatorSeries } from "./series";
+import { readReferenceDefaults } from './reference-defaults';
 import type { LegendParts } from "./series";
 import { cloneStyle, sanitizeStyle, tfGroupOf } from "./style";
 import { parseRatio, resolveRatios } from "../pane-layout";
@@ -74,8 +75,8 @@ export interface PlotDesc {
   lastValue: boolean;
   legendValue: boolean;
 }
-export interface FillDesc { index: number; name: string; color: string }
-export interface LevelDesc { index: number; name: string; value: number; color: string; width: number; lineStyle: LineStyleName }
+export interface FillDesc { index: number; name: string; color: string; gradient?: { from: number; to: number; color2: string } }
+export interface LevelDesc { index: number; styleKey?: string; name: string; value: number; color: string; width: number; lineStyle: LineStyleName }
 export interface StyleDesc {
   plots: PlotDesc[];
   fills: FillDesc[];
@@ -522,7 +523,8 @@ export class IndicatorsController implements IndicatorsControllerLike {
   add(id: string, params?: Record<string, ParamValue>): string {
     if(!this.canOpen(id))return '';
     const target = this.addTarget && hasIndWindow(this.ws, this.addTarget) ? this.addTarget : undefined;
-    const item = this.create(id, params, true, undefined, undefined, target);
+    const defaults = readReferenceDefaults(id);
+    const item = this.create(id, defaults ? { ...defaults.params, ...params } : params, true, defaults?.style, undefined, target);
     if (!item) return "";
     this.emit();
     this.redraw();
@@ -658,9 +660,7 @@ export class IndicatorsController implements IndicatorsControllerLike {
     const data = this.dataOf(it);
     const candles = data ? data.getCandles() : [];
     const parts = it.series.legendParts(candles, index);
-    let tfHidden = false;
-    const tf = it.inst.style?.tf;
-    if (tf && data) tfHidden = tf[tfGroupOf(data.getIntervalMs())] === false;
+    const tfHidden = it.inst.visible && !it.series.isShown();
     return { ...parts, uid, visible: it.inst.visible, tfHidden, pane: this.paneOf(uid) };
   }
 
@@ -671,7 +671,11 @@ export class IndicatorsController implements IndicatorsControllerLike {
     if (!it) return out;
     const data = this.dataOf(it);
     if (data) it.series.ensure(data.getCandles());
-    const r = it.series.getRaw();
+    let r = it.series.getRaw();
+    // Built-in Style fields remain present during HTF loading/unavailability.
+    if (it.def.reference && !r?.plots.length && it.def.params.some(p => p.key === 'calcTimeframe')) {
+      try { r = it.def.compute([], { ...it.inst.params, calcTimeframe: 'chart' }, { flow: null, intervalMs: 0 }); } catch { /* retain the real error result */ }
+    }
     if (!r) return out;
     for (const p of r.plots) {
       const shape: PlotShape = p.shape ?? (p.kind === "hist" ? "columns" : p.kind === "dots" ? "circles" : "line");
@@ -688,10 +692,11 @@ export class IndicatorsController implements IndicatorsControllerLike {
         legendValue: p.legend !== false,
       });
     }
-    (r.fills ?? []).forEach((f, i) => out.fills.push({ index: i, name: f.name ?? `#${i + 1}`, color: f.color }));
+    (r.fills ?? []).forEach((f, i) => out.fills.push({ index: i, name: f.name ?? `#${i + 1}`, color: f.color, gradient: f.gradient }));
     (r.levels ?? []).forEach((l, i) =>
       out.levels.push({
         index: i,
+        styleKey: l.styleKey,
         name: l.name ?? l.label ?? "ind2.lvl.level",
         value: l.value,
         color: l.color,

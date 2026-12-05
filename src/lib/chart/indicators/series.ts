@@ -3,7 +3,7 @@ import type { IndicatorStyle } from "../contracts";
 import { formatPrice, formatVolume } from "../format";
 import { indicatorCaption } from "../axis-tags";
 import { computeIndicator } from "./registry";
-import type { IndEnv, IndicatorDef, IndResult, LevelSpec, LineStyleName, NumFmt, Params, PlotShape, PlotSpec } from "./registry";
+import type { FillSpec, IndEnv, IndicatorDef, IndResult, LevelSpec, LineStyleName, NumFmt, Params, PlotShape, PlotSpec } from "./registry";
 import { applyStyle, solidColor, tfGroupOf } from "./style";
 import type { OrderFlowStore } from "../orderflow/store";
 import type { AlgoStore } from "../algopack/store";
@@ -124,6 +124,7 @@ export class IndicatorSeries implements Series {
   }
 
   title(): string {
+    if (this.style?.inputsInStatus === false && this.def.reference) return this.def.reference.shortTitle;
     return this.def.title(this.params, this.env());
   }
 
@@ -155,8 +156,14 @@ export class IndicatorSeries implements Series {
   /** True when the timeframe filter of the style allows the current bar length. */
   private tfOn(): boolean {
     const tf = this.style?.tf;
-    if (!tf || !this.host.getIntervalMs) return true;
-    return tf[tfGroupOf(this.host.getIntervalMs())] !== false;
+    if (!this.host.getIntervalMs) return true;
+    const interval = this.host.getIntervalMs(), group = tfGroupOf(interval);
+    if (tf?.[group] === false) return false;
+    const range = this.style?.tfRanges?.[group];
+    if (!range) return true;
+    const units = { seconds: 1000, minutes: 60_000, hours: 3600_000, days: 86400_000, weeks: 604800_000, months: 2592000_000 };
+    const value = interval / units[group];
+    return value >= range.min && value <= range.max;
   }
 
   /** Visible and enabled for the current timeframe. */
@@ -211,6 +218,14 @@ export class IndicatorSeries implements Series {
 
   private fmt(v: number, kind: NumFmt): string {
     if (!finite(v)) return "—";
+    const precision = this.style?.precision ?? this.def.reference?.precision;
+    if (precision !== undefined) {
+      if (kind === 'vol') {
+        const a = Math.abs(v), divisor = a >= 1e9 ? 1e9 : a >= 1e6 ? 1e6 : a >= 1e3 ? 1e3 : 1;
+        return formatPrice(v / divisor, precision, this.locale) + (divisor === 1e9 ? 'B' : divisor === 1e6 ? 'M' : divisor === 1e3 ? 'K' : '');
+      }
+      return formatPrice(v, precision, this.locale);
+    }
     if (kind === "vol") return formatVolume(v, this.locale);
     if (kind === "price") return formatPrice(v, this.host.getPrecision(), this.locale);
     const a = Math.abs(v);
@@ -221,6 +236,12 @@ export class IndicatorSeries implements Series {
 
   private plotFmt(p: PlotSpec): NumFmt {
     return p.fmt ?? this.def.fmt;
+  }
+
+  formatAxis(value: number, locale: string): string | undefined {
+    if (!this.def.reference || !this.isShown()) return undefined;
+    this.locale = locale;
+    return this.fmt(value, this.def.fmt);
   }
 
   private plotValue(p: PlotSpec, index: number): number {
@@ -330,7 +351,8 @@ export class IndicatorSeries implements Series {
       const sw = this.def.params.find((q) => q.type === "color");
       color = sw && sw.type === "color" ? String(this.params[sw.key] ?? sw.default) : fallback;
     }
-    return tip ? { title, items, color, tip, ...flags } : { title, items, color, ...flags };
+    const shownItems = this.style?.statusValues === false ? [] : items;
+    return tip ? { title, items: shownItems, color, tip, ...flags } : { title, items: shownItems, color, ...flags };
   }
 
   legend(candles: Candle[], index: number): LegendItem[] {
@@ -342,6 +364,7 @@ export class IndicatorSeries implements Series {
     if (index < 0) index = 0;
     if (index > n - 1) index = n - 1;
     const title = this.title();
+    if (this.style?.statusValues === false) return [{ text: title, color: this.theme?.textMuted ?? '#9ca3af' }];
     const shown = r.plots.filter((p) => p.legend !== false && !p.hidden);
     const vals: LegendItem[] = [];
     for (const p of shown) {
@@ -380,9 +403,14 @@ export class IndicatorSeries implements Series {
       if (p.hidden) continue;
       const flag = p.flag ?? (shapeOf(p) !== "histogram" && shapeOf(p) !== "columns" && !p.volBand);
       if (!flag || p.volBand) continue;
-      const v = this.plotValue(p, index);
+      let v = this.plotValue(p, index);
+      if (this.def.reference && !finite(v)) {
+        // timeframe_gaps=true leaves NaNs between source closes; the scale flag
+        // still shows the last available plotted sample, as does a price line.
+        for (let j = Math.min(p.data.length - 1, index - (p.offset ?? 0)); j >= 0; j--) if (finite(p.data[j])) { v = p.data[j]; break; }
+      }
       if (!finite(v)) continue;
-      out.push({ price: v, text: this.fmt(v, this.plotFmt(p)), color: solidColor(this.plotColorAt(p, index)), caption: indicatorCaption(title, flagged > 1 ? p.key : undefined) });
+      out.push({ price: v, text: this.fmt(v, this.plotFmt(p)), color: solidColor(this.plotColorAt(p, index)), caption: this.def.reference ? this.def.reference.plotLabels?.[p.key] ?? p.key : indicatorCaption(title, flagged > 1 ? p.key : undefined) });
     }
     if (r.levels) {
       for (const l of r.levels) {
@@ -461,7 +489,7 @@ export class IndicatorSeries implements Series {
       }
     }
     if (r.fills) {
-      for (const f of r.fills) if (!f.hidden) this.drawFill(sc, f.a, f.b, f.color, f.when, f.offset ?? 0, from, to);
+      for (const f of r.fills) if (!f.hidden) this.drawFill(sc, f.a, f.b, f.color, f.when, f.offset ?? 0, from, to, f.gradient, f.connect);
     }
     if (this.def.drawExtra) {
       try {
@@ -488,11 +516,12 @@ export class IndicatorSeries implements Series {
     for (const p of r.plots) {
       if (p.hidden) continue;
       const sh = shapeOf(p);
-      if (sh === "line" || sh === "step" || sh === "area") this.drawLine(sc, p, from, to, maxV, sh);
+      if (["line", "step", "area", "linebreak", "areabreak", "stepbreak", "stepdiamonds"].includes(sh)) this.drawLine(sc, p, from, to, maxV, sh);
     }
     for (const p of r.plots) {
       if (p.hidden) continue;
       if (shapeOf(p) === "circles") this.drawDots(sc, p, from, to);
+      if (shapeOf(p) === 'cross' || shapeOf(p) === 'stepdiamonds') this.drawSymbols(sc, p, from, to, shapeOf(p) === 'cross' ? 'cross' : 'diamond');
     }
     for (const p of r.plots) {
       if (!p.hidden && p.priceLine && !p.volBand) this.drawPriceLine(sc, p);
@@ -519,12 +548,23 @@ export class IndicatorSeries implements Series {
     off: number,
     from: number,
     to: number,
+    gradient?: FillSpec['gradient'],
+    connect = false,
   ) {
     const { ctx } = sc;
     const len = Math.min(a.length, b.length);
     const s0 = Math.max(0, from - off - 1);
     const s1 = Math.min(len - 1, to - off + 1);
-    ctx.fillStyle = color;
+    if (gradient) {
+      const fill = ctx.createLinearGradient(0, sc.y(gradient.from), 0, sc.y(gradient.to));
+      fill.addColorStop(0, color); fill.addColorStop(1, gradient.color2); ctx.fillStyle = fill;
+    } else ctx.fillStyle = color;
+    if (connect) {
+      let run: number[] = [];
+      const flush = () => { if (!run.length) return; ctx.beginPath(); ctx.moveTo(sc.x(run[0] + off), sc.y(a[run[0]])); for (let j = 1; j < run.length; j++) ctx.lineTo(sc.x(run[j] + off), sc.y(a[run[j]])); for (let j = run.length - 1; j >= 0; j--) ctx.lineTo(sc.x(run[j] + off), sc.y(b[run[j]])); ctx.closePath(); ctx.fill(); run = []; };
+      for (let i = s0; i <= s1; i++) { if (!finite(a[i]) || !finite(b[i])) continue; if (when === undefined || (when === 'above' ? a[i] >= b[i] : a[i] < b[i])) run.push(i); else flush(); }
+      flush(); return;
+    }
     let start = -1;
     for (let i = s0; i <= s1 + 1; i++) {
       let ok = false;
@@ -617,8 +657,8 @@ export class IndicatorSeries implements Series {
     const cap = sc.options.maxLineWidth;
     // an indicator's line is drawn as wide as its Style tab says (the dialog shows the real width); the global cap is for drawings and the rest
     const width = p.volBand && cap > 0 ? Math.min(p.width ?? 1.6, cap) : p.width ?? 1.6;
-    const step = shape === "step";
-    const area = shape === "area";
+    const step = shape === "step" || shape === 'stepbreak' || shape === 'stepdiamonds';
+    const area = shape === "area" || shape === 'areabreak';
     const base = sc.paneHeight;
     const fill = area ? new Path2D() : null;
     ctx.strokeStyle = p.color;
@@ -642,7 +682,7 @@ export class IndicatorSeries implements Series {
     for (let i = a; i <= b; i++) {
       const v = data[i];
       if (!finite(v)) {
-        if (p.connect) continue;
+        if (p.connect && !['linebreak', 'areabreak', 'stepbreak'].includes(shape)) continue;
         closeRun();
         started = false;
         continue;
@@ -701,6 +741,17 @@ export class IndicatorSeries implements Series {
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
+    }
+  }
+
+  private drawSymbols(sc: SeriesContext, p: PlotSpec, from: number, to: number, shape: 'cross' | 'diamond') {
+    const off = p.offset ?? 0, ctx = sc.ctx, r = Math.max(2, (p.width ?? 1) + 1);
+    ctx.strokeStyle = p.color; ctx.fillStyle = p.color; ctx.lineWidth = p.width ?? 1;
+    for (let i = Math.max(0, from - off); i <= Math.min(p.data.length - 1, to - off); i++) {
+      if (!finite(p.data[i])) continue;
+      const x = sc.x(i + off), y = sc.y(p.data[i]); ctx.beginPath();
+      if (shape === 'cross') { ctx.moveTo(x - r, y); ctx.lineTo(x + r, y); ctx.moveTo(x, y - r); ctx.lineTo(x, y + r); ctx.stroke(); }
+      else { ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath(); ctx.fill(); }
     }
   }
 

@@ -78,7 +78,7 @@ export const AUTO_LEVELS_DEF: IndicatorDef = { id: 'auto_key_levels', category: 
       if (!complete && bars[0].t === selected[0].t && selected[0].t - start > Math.max(lowerMs, 18 * 3600_000)) { error = 'ind.selected.partialPeriod'; continue; }
       const fromIndex = S(p, 'keyStart') === 'current' ? cs.length - 1 : timeIndex(cs, start, chartInterval);
       const col = S(p, `keyColor_${tag}`), prefix = tag === 'custom' ? 'Custom ' : tag;
-      const add = (name: string, value: number) => { levels.push({ value, name: `${tags[tag]} ${name}`, label: `${prefix}${name}`, color: col, fromIndex, flag: false, scale: false }); };
+      const add = (name: string, value: number) => { levels.push({ value, styleKey: `${tag}_${name}`, name: `${tags[tag]} ${name}`, label: `${prefix}${name}`, color: col, fromIndex, flag: false, scale: false }); };
       const profile = keyProfile(selected, 10 ** -inferPrecision(selected));
       if (profile) for (const name of ['POC', 'VAL', 'VAH'] as const) { if (p[`key${name}_${tag}`]) add(name, profile[name]); }
       else if (['POC', 'VAL', 'VAH'].some(k => p[`key${k}_${tag}`])) error = 'ind.selected.noVolume';

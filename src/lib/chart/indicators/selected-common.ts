@@ -10,7 +10,7 @@ export const color = (key: string, value: string): ParamDef => ({ key, type: 'co
 export const sel = (key: string, value: string, values: string[]): ParamDef => ({ key, type: 'select', default: value, options: values.map(value => ({ value, label: `ind.sel.${value}` })) });
 export const source = (): ParamDef => ({ key: 'source', type: 'select', default: 'close', options: ['close', 'open', 'high', 'low', 'hl2', 'hlc3', 'ohlc4'].map(value => ({ value, label: `ind.extra.${value}` })) });
 export const prices = (cs: Candle[], p: Params) => cs.map(c => pickPrice(c, S(p, 'source') as PriceSourceId));
-export const line = (key: string, data: ArrayLike<number>, color: string, offset = 0): PlotSpec => ({ key, data, color, offset, kind: 'line', width: 1 });
+export const line = (key: string, data: ArrayLike<number>, color: string, offset = 0): PlotSpec => ({ key, data, color, offset, kind: 'line', width: 1, connect: true, flag: true });
 export const TF_PARAMS: ParamDef[] = [sel('calcTimeframe', 'chart', ['chart', '1', '5', '15', '30', '60', '240', 'D', 'W', 'M']), bool('waitClose')];
 export const tfMs = (tf: string) => tf === 'D' ? 86400_000 : tf === 'W' ? 7 * 86400_000 : tf === 'M' ? 30 * 86400_000 : Number(tf) * 60_000;
 /** Native candles for selected calculation timeframe. With waitClose, historical HTF values only
@@ -28,11 +28,14 @@ export function withTimeframe(cs: Candle[], p: Params, env: IndEnv | undefined, 
     const out = new Float64Array(cs.length).fill(NaN); let j = -1;
     for (let i = 0; i < cs.length; i++) {
       const cutoff = Math.min(cs[i].t + env.intervalMs, Date.now());
+      const before = j;
       while (j + 1 < data.bars.length && (p.waitClose !== false ? end(data.bars[j + 1].t) : data.bars[j + 1].t) <= cutoff) j++;
-      if (j >= 0) out[i] = values[j];
+      // Native timeframe_gaps=true: one sample at each confirmed HTF close;
+      // the line renderer joins those samples rather than manufacturing steps.
+      if (j >= 0 && (p.waitClose === false || j !== before)) out[i] = values[j];
     }
     return out;
   };
-  return { ...result, plots: result.plots.map(plot => ({ ...plot, data: map(plot.data) })), fills: result.fills?.map(fill => ({ ...fill, a: map(fill.a), b: map(fill.b) })) };
+  return { ...result, plots: result.plots.map(plot => ({ ...plot, data: map(plot.data) })), fills: result.fills?.map(fill => ({ ...fill, connect: true, a: map(fill.a), b: map(fill.b) })) };
 }
 export const timeIndex = (cs: Candle[], t: number, interval: number) => pivotTimeIndex(cs, t, interval);

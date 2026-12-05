@@ -420,6 +420,7 @@ export interface OverlayLayer {
 
 export interface Series {
   id: string;
+  formatAxis?(value: number, locale: string): string | undefined;
   /** Flags on the price axis of the pane the series belongs to, for the bar at `index` (usually the last bar). */
   axisLabels?(candles: Candle[], index: number): AxisLabel[];
   /** Price range this series needs for auto-scaling over bars [from, to], or null when it must not affect the scale. */

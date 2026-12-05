@@ -81,6 +81,7 @@ function pushRecent(c: string) {
 }
 
 interface Props {
+  reference?: boolean;
   value: string;
   onChange: (color: string) => void;
   /** Show the opacity slider (default true). */
@@ -94,7 +95,7 @@ interface Props {
   labels?: { opacity: string; custom: string; recent: string };
 }
 
-export default function ColorPicker({ value, onChange, opacity = true, title, size = 24, children, className = "", labels }: Props) {
+export default function ColorPicker({ value, onChange, opacity = true, title, size = 24, children, className = "", labels, reference = false }: Props) {
   const [open, setOpen] = useState(false);
   const [recent, setRecent] = useState<string[]>([]);
   const root = useRef<HTMLDivElement>(null);
@@ -178,7 +179,7 @@ export default function ColorPicker({ value, onChange, opacity = true, title, si
         <div className="tv3" style={{ display: "contents" }}>
         <div
           ref={panelRef}
-          className="fixed z-[100] w-[226px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-xl bg-[var(--tv3-card)] shadow-[var(--tv3-shadow-pop)] p-2.5 text-[var(--tv3-text2)]"
+          className={`fixed z-[100] w-[226px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-xl bg-[var(--tv3-card)] shadow-[var(--tv3-shadow-pop)] p-2.5 text-[var(--tv3-text2)] ${reference ? 'ref-color-pop' : ''}`}
           style={{ left: pos?.left ?? EDGE, top: pos?.top ?? EDGE, maxHeight: pos?.maxHeight, visibility: pos ? "visible" : "hidden" } as CSSProperties}
         >
           <div className="flex flex-col gap-[3px]">

@@ -1,5 +1,29 @@
 export const SELECTED_ROWS: [string, string, string, string][] = [];
 const add = (key: string, ru: string, en: string, cn: string) => SELECTED_ROWS.push([key, ru, en, cn]);
+const reference = [
+  ['saveDefault', 'Сохранить по умолчанию', 'Save as default', '保存为默认'], ['defaultsError', 'Не удалось сохранить настройки по умолчанию', 'Could not save defaults', '无法保存默认设置'],
+  ['overboughtBackground', 'Фон перекупленности', 'Overbought background', '超买背景'], ['oversoldBackground', 'Фон перепроданности', 'Oversold background', '超卖背景'],
+  ['moonBackground', 'Фон', 'Background', '背景'], ['middleBackground', 'Фон средней области', 'Middle Background', '中部背景'],
+  ['inputs', 'Аргументы', 'Inputs', '输入'], ['style', 'Стиль', 'Style', '样式'], ['visibility', 'Видимость', 'Visibility', '可见性'],
+  ['calculation', 'Расчёт', 'Calculation', '计算'], ['inputValues', 'Значения аргументов', 'Input values', '输入值'], ['inputsStatus', 'Аргументы в строке состояния', 'Inputs in status line', '状态栏中的输入'],
+  ['outputValues', 'Выходные значения', 'Output values', '输出值'], ['precision', 'Точность', 'Precision', '精度'], ['default', 'По умолчанию', 'Default', '默认'],
+  ['scaleLabels', 'Метки на шкале цен', 'Labels on price scale', '价格刻度上的标签'], ['statusValues', 'Значения в строке состояния', 'Values in status line', '状态栏中的值'],
+  ['background', 'Фон уровней', 'Hlines Background', '水平线背景'], ['overboughtGradient', 'Градиент перекупленности', 'Overbought Gradient Fill', '超买渐变填充'], ['oversoldGradient', 'Градиент перепроданности', 'Oversold Gradient Fill', '超卖渐变填充'],
+  ['lineOptions', 'Параметры линии', 'Line options', '线条选项'], ['thickness', 'Толщина', 'Thickness', '粗细'], ['lineStyle', 'Стиль линии', 'Line style', '线条样式'], ['plotType', 'Тип отображения', 'Plot type', '绘图类型'],
+  ['close', 'Закрыть', 'Close', '关闭'], ['cancel', 'Отмена', 'Cancel', '取消'], ['ok', 'Ок', 'Ok', '确定'], ['defaults', 'По умолчанию', 'Defaults', '默认值'], ['reset', 'Сбросить настройки', 'Reset settings', '重置设置'],
+  ['seconds', 'Секунды', 'Seconds', '秒'], ['minutes', 'Минуты', 'Minutes', '分钟'], ['hours', 'Часы', 'Hours', '小时'], ['days', 'Дни', 'Days', '天'], ['weeks', 'Недели', 'Weeks', '周'], ['months', 'Месяцы', 'Months', '月'], ['from', 'От', 'From', '从'], ['to', 'До', 'To', '至'],
+  ['marker_NewMoon', 'Новолуние', 'New Moon', '新月'], ['marker_FullMoon', 'Полнолуние', 'Full Moon', '满月'], ['marker_Long', 'Покупка', 'Long', '做多'], ['marker_Short', 'Продажа', 'Short', '做空'],
+  ['markerShape', 'Форма', 'Shape', '形状'], ['location', 'Расположение', 'Location', '位置'], ['size', 'Размер', 'Size', '大小'],
+  ['size_1', 'Крошечный', 'Tiny', '极小'], ['size_2', 'Маленький', 'Small', '小'], ['size_3', 'Обычный', 'Normal', '正常'], ['size_4', 'Большой', 'Large', '大'], ['size_5', 'Огромный', 'Huge', '极大'],
+  ['location_abovebar', 'Над баром', 'Above bar', 'K线上方'], ['location_belowbar', 'Под баром', 'Below bar', 'K线下方'], ['location_top', 'Сверху', 'Top', '顶部'], ['location_bottom', 'Снизу', 'Bottom', '底部'], ['location_absolute', 'По цене', 'Absolute', '绝对位置'],
+];
+for (const [id, ru, en, cn] of reference) add(`ind.ref.${id}`, ru, en, cn);
+for (const [id, ru, en, cn] of [
+  ['line', 'Линия', 'Line', '线'], ['linebreak', 'Линия с разрывами', 'Line with breaks', '带间断线'], ['step', 'Ступенчатая линия', 'Step line', '阶梯线'], ['stepbreak', 'Ступенчатая с разрывами', 'Step line with breaks', '带间断阶梯线'], ['stepdiamonds', 'Ступенчатая с ромбами', 'Step line with diamonds', '带菱形阶梯线'], ['histogram', 'Гистограмма', 'Histogram', '直方图'], ['cross', 'Крестики', 'Cross', '十字'], ['area', 'Область', 'Area', '面积图'], ['areabreak', 'Область с разрывами', 'Area with breaks', '带间断面积图'], ['columns', 'Столбцы', 'Columns', '柱状图'], ['circles', 'Кружки', 'Circles', '圆点'],
+]) add(`ind.ref.shape_${id}`, ru, en, cn);
+for (const [id, ru, en, cn] of [
+  ['circle', 'Круг', 'Circle', '圆形'], ['square', 'Квадрат', 'Square', '正方形'], ['diamond', 'Ромб', 'Diamond', '菱形'], ['triangleup', 'Треугольник вверх', 'Triangle up', '上三角'], ['triangledown', 'Треугольник вниз', 'Triangle down', '下三角'], ['cross', 'Крест', 'Cross', '十字'], ['xcross', 'Косой крест', 'X-cross', '叉号'], ['arrowup', 'Стрелка вверх', 'Arrow up', '上箭头'], ['arrowdown', 'Стрелка вниз', 'Arrow down', '下箭头'],
+]) add(`ind.ref.markerShape_${id}`, ru, en, cn);
 const indicators = [
   ['adl', 'Накопление/распределение (ADL)', 'Accumulation/distribution', '累积/派发线', 'Накопленная линия денежного потока по положению закрытия в диапазоне свечи', 'Cumulative money flow from the close within each candle range', '根据收盘价在K线范围内的位置累计资金流'],
   ['auto_key_levels', 'Автоматические ключевые уровни', 'Auto key levels', '自动关键价位', 'POC, VAL, VAH и OHLC текущего, предыдущего и произвольного периода; нужны младшие свечи', 'Current, previous and custom period POC/VAL/VAH/OHLC using lower-timeframe candles', '使用低周期K线计算当前、前期和自定义周期关键价位'],
