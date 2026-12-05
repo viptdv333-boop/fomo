@@ -395,7 +395,7 @@ registerPropSchema("measure", {
 });
 
 registerPropSchema("rect", {
-  style: [{ rows: shapeBase([extL, extR, chk("showMid", false, "dp.midLine", [c("midColor", { def: "@color" }), { type: "dash", key: "midDash", def: "dashed" }])]) }],
+  style: [{ rows: shapeBase([extL, extR, chk("showMid", true, "dp.midLine", [c("midColor", { def: "@color" }), { type: "dash", key: "midDash", def: "dashed" }])]) }],
   text: SHAPE_TEXT,
 });
 registerPropSchema("ellipse", { style: [{ rows: shapeBase() }], text: SHAPE_TEXT });

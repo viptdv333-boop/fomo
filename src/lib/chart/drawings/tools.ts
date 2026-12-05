@@ -1063,7 +1063,7 @@ const rectangle: ToolDef = {
   id: "rect",
   labelKey: "draw.tool.rect",
   points: 2,
-  style: style(BLUE, 2, "solid", { fill: BLUE, fillOpacity: 0.15 }),
+  style: style(BLUE, 2, "solid", { fill: BLUE, fillOpacity: 0.15, showMid: true }),
   ui: UI_SHAPE,
   draw(ctx, env, d, P, st) {
     const s = d.style;
@@ -1082,7 +1082,7 @@ const rectangle: ToolDef = {
       },
       [x0, y0, x1, y1]
     );
-    if (on(s.showMid, false)) {
+    if (on(s.showMid, true)) {
       applyStroke(ctx, d, { ...st, hover: false }, typeof s.midColor === "string" ? s.midColor : undefined, typeof s.midDash === "string" ? s.midDash : "dashed");
       ctx.lineWidth = 1;
       ctx.beginPath();
