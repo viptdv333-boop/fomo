@@ -9,7 +9,7 @@ The official help articles, their settings screenshots, and the publicly accessi
 The existing FOMO settings shell remains the settings shell. Inputs/Style/Visibility, default parameters, per-line controls, colors and shapes are reproduced where the available reference establishes them. This does **not** establish pixel-for-pixel identity with the TradingView application or output parity on differing feeds. Source versions below are the inspected versions, not a promise to track future TradingView changes.
 
 - `adl`: Accumulation/Distribution, STD Accumulation_Distribution 30.0. Running money-flow volume; flat H=L contributes zero. Default #999915. No-volume data produces an error, not an invented line.
-- `adr`: Average Day Range 3.0 (see fetched public source version for future comparisons). SMA(H-L), length14, default chart timeframe. This is not ATR, and intraday charts are not silently converted to daily.
+- `adr`: Average Day Range9.0. SMA(H-L), length14, default chart timeframe. This is not ATR, and intraday charts are not silently converted to daily.
 - `bb_percent`: Bollinger Bands B, default20/close/2; population standard deviation, ratio rather than percent multiplication. Upper1/middle0.5/lower0 and backgrounds.
 - `chaikin`: Chaikin_Oscillator. First-sample-seeded EMA3(ADL)-EMA10(ADL), default #EC407A and dashed zero.
 - `movingavg_cross`: MovingAvg Cross Strategy31.0. SMA9, ConfirmBars1, consecutive close conditions, one position at a time. Market-order markers appear at the next available bar open. This is the **strategy**, not the two-SMA MA Cross indicator. No real orders or broker operations are submitted. The strategy does not plot the SMA in the inspected source.

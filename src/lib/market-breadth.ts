@@ -62,11 +62,11 @@ function readDay(date: string, ids: Set<string>) {
   return pending;
 }
 // One shared bounded job per end date; charts/users never multiply the upstream request fan-out.
-let currentJob: { key: string; pending: Promise<BreadthDay[]>; until: number } | undefined;
+let currentJob: { key: string; pending: Promise<BreadthDay[]>; until: number; settled: boolean } | undefined;
 export async function moexBreadth(to: string): Promise<BreadthDay[]> {
   if (currentJob && currentJob.until > Date.now()) {
     if (currentJob.key === to) return currentJob.pending;
-    throw new Error('breadth busy');
+    if (!currentJob.settled) throw new Error('breadth busy');
   }
   const pending = (async () => {
     const ids = await shareIds(), end = Date.parse(`${to}T12:00:00Z`);
@@ -75,6 +75,7 @@ export async function moexBreadth(to: string): Promise<BreadthDay[]> {
     await Promise.all([0, 1].map(async () => { while (cursor < dates.length) { const date = dates[cursor++]; history.push({ date, rows: await readDay(date, ids) }); } }));
     return breadthFromHistory(history);
   })();
-  currentJob = { key: to, pending, until: Date.now() + 300_000 };
+  currentJob = { key: to, pending, until: Date.now() + 300_000, settled: false };
   try { return await pending; } catch (e) { if (currentJob?.pending === pending) currentJob = undefined; throw e; }
+  finally { if (currentJob?.pending === pending) currentJob.settled = true; }
 }
