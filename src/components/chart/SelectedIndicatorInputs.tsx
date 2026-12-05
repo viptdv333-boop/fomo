@@ -1,14 +1,14 @@
 'use client';
 import type { IndicatorDef, Params, ParamDef } from '@/lib/chart/indicators/registry';
 import type { ParamValue } from '@/lib/chart/contracts';
-import { KEY_PERIODS } from '@/lib/chart/indicators/auto-levels';
 import { FORK_LEVELS } from '@/lib/chart/indicators/auto-structure';
 import { useT } from '@/lib/i18n/client';
 import ColorPicker from './ColorPicker';
 import ReferencePlotMenu from './ReferencePlotMenu';
+import SupportResistanceInputs from './SupportResistanceInputs';
 const field = 'h-8 min-w-0 rounded-lg border border-[var(--tv3-fill2)] bg-[var(--tv3-card)] px-2 text-xs text-[var(--tv3-text)] outline-none focus:border-[var(--tv3-accent)]';
-interface Props { def: IndicatorDef; params: Params; onSet: (key: string, value: ParamValue) => void; reference?: boolean }
-export default function SelectedIndicatorInputs({ def, params, onSet, reference = false }: Props) {
+interface Props { def: IndicatorDef; params: Params; onSet: (key: string, value: ParamValue) => void; reference?: boolean; notice?: string }
+export default function SelectedIndicatorInputs({ def, params, onSet, reference = false, notice }: Props) {
   const { t } = useT();
   const value = (key: string) => params[key] ?? def.params.find(p => p.key === key)?.default ?? '';
   const check = (key: string, label: string, disabled = false) => <label className={`inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs ${disabled ? 'opacity-40' : ''}`}>
@@ -31,21 +31,7 @@ export default function SelectedIndicatorInputs({ def, params, onSet, reference 
     </ColorPicker>
     <ReferencePlotMenu name={t(`ind.p.${colorKey}`)} width={Number(value(widthKey))} dash={String(value(styleKey))} update={patch => { if (patch.width !== undefined) onSet(widthKey, patch.width); if (patch.lineStyle) onSet(styleKey, patch.lineStyle); }} glyph='⌄' shapes={[]} />
   </div>;
-  if (def.id === 'auto_key_levels') return <div className='text-[var(--tv3-text)]'>
-    {[['ind.sel.currentGroup', KEY_PERIODS.slice(0, 3)], ['ind.sel.previousGroup', KEY_PERIODS.slice(3, 6)], ['ind.sel.customGroup', KEY_PERIODS.slice(6)]].map(([head, periods]) => <section key={String(head)} className='mb-5'>
-      {heading(String(head))}
-      {(periods as typeof KEY_PERIODS[number][]).map(tag => <div key={tag} className='mb-3 flex flex-wrap items-center gap-x-3 gap-y-2'>
-        <span className='min-w-[60px]'>{check(`keyOn_${tag}`, t(`ind.sel.period_${tag}`))}</span>
-        {swatch(`keyColor_${tag}`)}
-        {['POC', 'VAL', 'VAH', 'OHLC'].map(level => <span key={level}>{check(`key${level}_${tag}`, level, value(`keyOn_${tag}`) !== true)}</span>)}
-      </div>)}
-    </section>)}
-    <div className='mb-3 grid grid-cols-[auto_1fr_55px_1fr] items-center gap-2 text-xs'>
-      <label>{t('ind.p.keyAnchor')}</label>{control('keyAnchor', !value('keyOn_custom'))}{control('keyCustomLength', !value('keyOn_custom') || value('keyAnchor') !== 'custom')}{control('keyCustomUnit', !value('keyOn_custom') || value('keyAnchor') !== 'custom')}
-    </div>
-    {value('keyOn_custom') && value('keyAnchor') !== 'custom' ? <p role='status' className='mb-3 text-xs text-[var(--tv3-muted)]'>{t('ind.selected.eventsUnavailable')}</p> : null}
-    {heading('ind.sel.commonGroup')}{row('keyStart')}
-  </div>;
+  if (def.id === 'auto_key_levels') return <SupportResistanceInputs def={def} params={params} onSet={onSet} notice={notice} />;
   if (def.id === 'auto_pitchfork' && reference) return <div className='flex flex-col gap-3 text-[var(--tv3-text)]'>
     {['forkDepth', 'forkType', 'forkTransparency'].map(row)}
     {check('forkExtendLeft', t('ind.p.forkExtendLeft'))}

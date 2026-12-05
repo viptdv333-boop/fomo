@@ -9,6 +9,7 @@ import type { OrderFlowStore } from "../orderflow/store";
 import type { AlgoStore } from "../algopack/store";
 import type { PivotDataStore } from "./pivot-data";
 import type { BotView } from '../algobots';
+import { srLabels } from './support-resistance';
 
 /** What a series needs from the engine, without importing the engine class. */
 export interface SeriesHost {
@@ -124,6 +125,7 @@ export class IndicatorSeries implements Series {
   }
 
   title(): string {
+    if (this.def.id === 'auto_key_levels') return srLabels(this.locale).name;
     if (this.style?.inputsInStatus === false && this.def.reference) return this.def.reference.shortTitle;
     return this.def.title(this.params, this.env());
   }
@@ -289,17 +291,17 @@ export class IndicatorSeries implements Series {
         if (0 > hi) hi = 0;
       }
     }
-    if (own) {
+    if (own || r.levels?.some(l => l.scale === true)) {
       // moved from the main pane: level lines (pivots) have no plots of their own, so they drive the scale
       const moved = this.def.pane === "overlay";
       if (r.levels) {
         for (const l of r.levels) {
-          if (l.hidden || (l.scale === false && !moved)) continue;
+          if (l.hidden || (!own && l.scale !== true) || (l.scale === false && !moved)) continue;
           if (l.value < lo) lo = l.value;
           if (l.value > hi) hi = l.value;
         }
       }
-      if (r.bands) {
+      if (own && r.bands) {
         for (const b of r.bands) {
           if (b.hidden) continue;
           if (b.lo < lo) lo = b.lo;

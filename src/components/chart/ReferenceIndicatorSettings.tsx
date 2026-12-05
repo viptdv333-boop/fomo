@@ -26,6 +26,7 @@ export default function ReferenceIndicatorSettings({ controller, uid, onClose }:
   const { t } = useT();
   const [, force] = useState(0);
   useEffect(() => controller.subscribe(() => force(n => n + 1)), [controller]);
+  useEffect(() => { if (controller.list().find(i => i.uid === uid)?.id === 'auto_key_levels') return controller.subscribeData(() => force(n => n + 1)); }, [controller, uid]);
   const inst = controller.list().find(i => i.uid === uid), def = inst && getIndicatorDef(inst.id);
   const initial = useRef(inst ? { params: { ...inst.params }, style: cloneStyle(inst.style) } : null);
   const panel = useRef<HTMLDivElement>(null);
@@ -40,6 +41,7 @@ export default function ReferenceIndicatorSettings({ controller, uid, onClose }:
   useEffect(() => { if (!inst) onClose(); }, [inst, onClose]);
   if (!inst || !def) return null;
   const ref = SELECTED_REFERENCE[inst.id], params = inst.params, style = inst.style ?? {};
+  const dialogName = ref.name.startsWith('ind.') ? t(ref.name) : ref.name;
   const desc = controller.describe(uid);
   const setParam = (key: string, value: ParamValue) => controller.update(uid, { params: { [key]: value } });
   const push = (patch: Partial<IndicatorStyle>) => controller.update(uid, { style: { ...style, ...patch } });
@@ -84,22 +86,22 @@ export default function ReferenceIndicatorSettings({ controller, uid, onClose }:
   const inputs = ref.inputs.flatMap(key => def.params.find(p => p.key === key) ?? []);
   const hasCalculation = def.params.some(p => p.key === 'calcTimeframe');
   return <div className='ref-ind-backdrop' onMouseDown={e => { if (e.target === e.currentTarget) cancel(); }}>
-    <div className='ref-ind-dialog' ref={panel} role='dialog' aria-modal='true' aria-label={ref.name} tabIndex={-1} onKeyDown={e => {
+    <div className='ref-ind-dialog' ref={panel} role='dialog' aria-modal='true' aria-label={dialogName} tabIndex={-1} onKeyDown={e => {
       if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); cancel(); }
       if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT' && (e.target as HTMLInputElement).type !== 'checkbox') { e.preventDefault(); onClose(); }
       if (e.key === 'Tab') { const query = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), summary'; const nodes = [...Array.from(panel.current?.querySelectorAll<HTMLElement>(query) ?? []), ...Array.from(document.querySelectorAll<HTMLElement>('.ref-plot-popup,.ref-color-pop')).flatMap(p => Array.from(p.querySelectorAll<HTMLElement>(query)))].filter(n => n.getClientRects().length); if (nodes.length) { e.preventDefault(); const at = nodes.indexOf(document.activeElement as HTMLElement); nodes[(at + (e.shiftKey ? -1 : 1) + nodes.length) % nodes.length]?.focus(); } }
     }}>
-      <header><h2>{ref.name}</h2><button className='ref-close' aria-label={t('ind.ref.close')} onClick={cancel}>×</button></header>
+      <header><h2>{dialogName}</h2><button className='ref-close' aria-label={t('ind.ref.close')} onClick={cancel}>×</button></header>
       <nav role='tablist'>{(['inputs', 'style', 'visibility'] as const).map(key => <button key={key} role='tab' aria-selected={tab === key} onClick={() => { setTab(key); setDefaultsOpen(false); }}>{t(`ind.ref.${key}`)}</button>)}</nav>
       <div className='ref-ind-body' role='tabpanel'>
         {tab === 'inputs' && <>
-          {inst.id === 'auto_key_levels' || inst.id === 'auto_pitchfork' ? <div className='ref-special-inputs'><SelectedIndicatorInputs reference def={def} params={params} onSet={setParam} /></div> : inputs.map(paramRow)}
+          {inst.id === 'auto_key_levels' || inst.id === 'auto_pitchfork' ? <div className='ref-special-inputs'><SelectedIndicatorInputs reference def={def} params={params} onSet={setParam} notice={inst.id === 'auto_key_levels' ? controller.legendInfo(uid, 0)?.tip : undefined} /></div> : inputs.map(paramRow)}
           {hasCalculation && <>{heading('calculation')}{def.params.filter(p => ['calcTimeframe', 'waitClose'].includes(p.key)).map(paramRow)}</>}
-          {heading('inputValues')}<div className='ref-row'>{check(t('ind.ref.inputsStatus'), style.inputsInStatus !== false, v => push({ inputsInStatus: v ? undefined : false }))}</div>
+          {inst.id !== 'auto_key_levels' && <>{heading('inputValues')}<div className='ref-row'>{check(t('ind.ref.inputsStatus'), style.inputsInStatus !== false, v => push({ inputsInStatus: v ? undefined : false }))}</div></>}
         </>}
         {tab === 'style' && <>
           {plots.map(plotRow)}{levels.map(levelRow)}
-          {inst.id === 'auto_trendlines' && def.params.filter(p => def.styleParams?.includes(p.key)).map(paramRow)}
+          {['auto_trendlines', 'auto_key_levels'].includes(inst.id) && def.params.filter(p => def.styleParams?.includes(p.key)).map(paramRow)}
           {desc.band && <div className='ref-row ref-style-row'>{check(t(inst.id === 'bb_percent' ? 'ind.ref.middleBackground' : 'ind.ref.background'), style.band?.visible !== false, v => push({ band: { ...style.band, visible: v } }))}{swatch(style.band?.color ?? desc.band.color, v => push({ band: { ...style.band, color: v } }), t('ind.ref.background'))}</div>}
           {inst.id === 'moon_phases' ? <div className='ref-row ref-style-row'>{check(t('ind.ref.moonBackground'), style.fills?.['0']?.visible !== false || style.fills?.['1']?.visible !== false, v => push({ fills: { ...style.fills, '0': { ...style.fills?.['0'], visible: v }, '1': { ...style.fills?.['1'], visible: v } } }))}<div className='ref-fill-colors'>{desc.fills.map(f => swatch(style.fills?.[String(f.index)]?.color ?? f.color, v => fill(String(f.index), { color: v }), `${t('ind.ref.moonBackground')}: ${f.index}`))}</div></div> : desc.fills.map(f => { const key = String(f.index), s = style.fills?.[key] ?? {}, name = label(f.name); return <div className='ref-row ref-style-row' key={`fill-${key}`}>{check(name, s.visible ?? (inst.id !== 'smi' || params.smiGradient !== false), v => fill(key, { visible: v }))}<div className='ref-fill-colors'>{swatch(s.color ?? f.color, v => fill(key, { color: v }), `${name}: 1`)}{f.gradient && swatch(s.color2 ?? f.gradient.color2, v => fill(key, { color2: v }), `${name}: 2`)}</div></div>; })}
           {Object.entries(markerDefaults).map(([key, base]) => { const s = { ...base, ...style.markers?.[key] }; return <div className='ref-marker-row' key={key}><div className='ref-row ref-style-row'>{check(t(`ind.ref.marker_${key.replace(' ', '')}`), s.visible !== false, v => marker(key, { visible: v }))}{swatch(s.color!, v => marker(key, { color: v }), key)}</div><div className='ref-marker-controls'>
@@ -107,10 +109,10 @@ export default function ReferenceIndicatorSettings({ controller, uid, onClose }:
             <select aria-label={`${key}: ${t('ind.ref.location')}`} value={s.location} onChange={e => marker(key, { location: e.target.value as MarkerStyle['location'] })}>{LOCATIONS.map(v => <option key={v} value={v}>{t(`ind.ref.location_${v}`)}</option>)}</select>
             <select aria-label={`${key}: ${t('ind.ref.size')}`} value={s.size} onChange={e => marker(key, { size: Number(e.target.value) })}>{[1, 2, 3, 4, 5].map(v => <option key={v} value={v}>{t(`ind.ref.size_${v}`)}</option>)}</select>
           </div></div>; })}
-          {heading('outputValues')}
+          {inst.id !== 'auto_key_levels' && <>{heading('outputValues')}
           <div className='ref-row ref-input-row'><label>{t('ind.ref.precision')}</label><select aria-label={t('ind.ref.precision')} value={style.precision ?? 'default'} onChange={e => push({ precision: e.target.value === 'default' ? undefined : Number(e.target.value) })}><option value='default'>{t('ind.ref.default')}</option>{Array.from({ length: 17 }, (_, i) => <option key={i} value={i}>{i}</option>)}</select></div>
           <div className='ref-row'>{check(t('ind.ref.scaleLabels'), style.scaleLabels !== false, v => push({ scaleLabels: v ? undefined : false }))}</div>
-          <div className='ref-row'>{check(t('ind.ref.statusValues'), style.statusValues !== false, v => push({ statusValues: v ? undefined : false }))}</div>
+          <div className='ref-row'>{check(t('ind.ref.statusValues'), style.statusValues !== false, v => push({ statusValues: v ? undefined : false }))}</div></>}
         </>}
         {tab === 'visibility' && <div className='ref-visibility'>{GROUPS.map((group, i) => { const r = style.tfRanges?.[group] ?? { min: 1, max: MAX[i] }; return <div className='ref-row' key={group}>{check(t(`ind.ref.${group}`), style.tf?.[group] !== false, v => push({ tf: { ...style.tf, [group]: v } }))}<div className='ref-range'>
           {number(`${t(`ind.ref.${group}`)}: ${t('ind.ref.from')}`, r.min, 1, r.max, 1, v => push({ tfRanges: { ...style.tfRanges, [group]: { ...r, min: v } } }))}<span>—</span>{number(`${t(`ind.ref.${group}`)}: ${t('ind.ref.to')}`, r.max, r.min, MAX[i], 1, v => push({ tfRanges: { ...style.tfRanges, [group]: { ...r, max: v } } }))}

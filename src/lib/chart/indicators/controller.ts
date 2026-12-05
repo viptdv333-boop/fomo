@@ -490,7 +490,13 @@ export class IndicatorsController implements IndicatorsControllerLike {
     const merged: Params = sanitizeParams(def, def.id === "pivots" ? params : { ...defaultParams(def), ...(params ?? {}) });
     const uid = this.nextUid(id);
     const eng = this.engine;
-    const st = sanitizeStyle(style);
+    let st = sanitizeStyle(style);
+    // The user replaced volume-profile keys with price support/resistance.
+    // Old period-index style overrides must not move the new price-derived levels.
+    if (id === 'auto_key_levels' && params?.srLookback === undefined && st) {
+      const { levels: _oldLevels, fills: _oldFills, plots: _oldPlots, band: _oldBand, ...retained } = st;
+      st = sanitizeStyle(retained);
+    }
     // an indicator in a window is computed on the bars of the chart that window is linked to (the price chart otherwise)
     const self: { it?: Item } = {};
     const series = new IndicatorSeries(

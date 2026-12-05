@@ -26,7 +26,7 @@ for (const [id, ru, en, cn] of [
 ]) add(`ind.ref.markerShape_${id}`, ru, en, cn);
 const indicators = [
   ['adl', 'Накопление/распределение (ADL)', 'Accumulation/distribution', '累积/派发线', 'Накопленная линия денежного потока по положению закрытия в диапазоне свечи', 'Cumulative money flow from the close within each candle range', '根据收盘价在K线范围内的位置累计资金流'],
-  ['auto_key_levels', 'Автоматические ключевые уровни', 'Auto key levels', '自动关键价位', 'POC, VAL, VAH и OHLC текущего, предыдущего и произвольного периода; нужны младшие свечи', 'Current, previous and custom period POC/VAL/VAH/OHLC using lower-timeframe candles', '使用低周期K线计算当前、前期和自定义周期关键价位'],
+  ['auto_key_levels', 'Поддержки и сопротивления', 'Support and resistance', '支撑与阻力', 'Горизонтальные уровни по подтверждённым ценовым разворотам и повторным касаниям. Работает на свечах графика без объёмов', 'Horizontal levels from confirmed price turns and repeated touches, using chart candles without volume', '根据已确认的价格反转和重复触及绘制水平价位，无需成交量'],
   ['auto_pitchfork', 'Автоматические вилы Эндрюса', 'Auto pitchfork', '自动安德鲁分叉线', 'Четыре типа вил по подтверждённым точкам ZigZag, уровни и заливка', 'Four pitchfork types from confirmed ZigZag points, with levels and fills', '根据已确认的ZigZag点绘制四种分叉线及填充'],
   ['auto_trendlines', 'Автоматические трендовые линии', 'Auto trendlines', '自动趋势线', 'Поддержка и сопротивление по крупным и малым ZigZag на последних 5000 барах', 'Support/resistance from large and small ZigZags over the last 5000 bars', '根据最近5000根K线的大小ZigZag绘制支撑阻力'],
   ['adr', 'Средний диапазон (ADR)', 'Average daily range (ADR)', '平均日内波幅', 'SMA разности High − Low за выбранный период и таймфрейм; без гэпов ATR', 'SMA of High minus Low on the chosen calculation timeframe', '所选计算周期内最高价减最低价的简单移动平均'],
@@ -42,6 +42,10 @@ const indicators = [
 ];
 for (const [id, ru, en, cn, dr, de, dc] of indicators) { add(`ind.${id}.name`, ru, en, cn); add(`ind.${id}.desc`, dr, de, dc); }
 const params = [
+  ['srLookback', 'Глубина поиска, свечей', 'Lookback, candles', '回看K线数'], ['srStrength', 'Чувствительность, свечей', 'Sensitivity, candles', '灵敏度K线数'],
+  ['srMinTouches', 'Минимум разворотов у уровня', 'Minimum turns at a level', '价位最少反转次数'], ['srMergePct', 'Объединять уровни ближе, %', 'Merge levels closer than, %', '合并距离，%'], ['srMaxLevels', 'Уровней с каждой стороны', 'Levels on each side', '每侧价位数量'],
+  ['srShowSupport', 'Показывать поддержки', 'Show support', '显示支撑'], ['srShowResistance', 'Показывать сопротивления', 'Show resistance', '显示阻力'], ['srShowLabels', 'Подписывать цену и число разворотов', 'Label price and turn count', '标注价格和反转次数'],
+  ['srColorSupport', 'Цвет поддержек', 'Support color', '支撑颜色'], ['srColorResistance', 'Цвет сопротивлений', 'Resistance color', '阻力颜色'], ['srLineWidth', 'Толщина линий', 'Line thickness', '线条粗细'],
   ['calcTimeframe', 'Таймфрейм', 'Timeframe', '时间周期'], ['waitClose', 'Дождаться закрытия таймфрейма', 'Wait for timeframe closes', '等待周期收盘'],
   ['stdDev', 'Стандартное отклонение', 'StdDev', '标准差'], ['fastLength', 'Быстрый период', 'Fast Length', '快速周期'], ['slowLength', 'Медленный период', 'Slow Length', '慢速周期'],
   ['longLength', 'Длинный период', 'Long Length', '长周期'], ['shortLength', 'Короткий период', 'Short Length', '短周期'], ['signalLength', 'Сигнальный период', 'Signal Length', '信号周期'],
@@ -56,6 +60,16 @@ const params = [
   ['keyAnchor', 'Якорь', 'Anchor', '锚点'], ['keyCustomLength', 'Количество периодов', 'Period count', '周期数量'], ['keyCustomUnit', 'Период', 'Period', '周期'], ['keyStart', 'Начало уровней', 'Levels start from', '价位起点'], ['breadthExchange', 'Биржа', 'Exchange', '交易所'],
 ];
 for (const [id, ru, en, cn] of params) add(`ind.p.${id}`, ru, en, cn);
+for (const [id, ru, en, cn] of [
+  ['explanation', 'Находит ценовые развороты и объединяет близкие цены в горизонтальные уровни. Поддержки находятся ниже текущей цены, сопротивления — выше. Новый разворот учитывается после закрытия свечей справа от него.', 'Finds price turns and combines nearby prices into horizontal levels. Support is below the current price; resistance is above. A turn is confirmed after the candles to its right close.', '寻找价格反转并将相近价格合并为水平价位。支撑位低于当前价格，阻力位高于当前价格。右侧K线收盘后才确认反转。'],
+  ['show', 'Что показывать на графике', 'What to show on the chart', '图表显示内容'], ['loading', 'Расчёт по свечам графика…', 'Calculating from chart candles…', '正在根据图表K线计算…'],
+  ['support', 'Поддержка', 'Support', '支撑'], ['resistance', 'Сопротивление', 'Resistance', '阻力'],
+  ['help.srLookback', 'Сколько последних закрытых свечей просматривать. Больше свечей — больше истории для поиска.', 'How many recent closed candles to search. More candles include more history.', '搜索最近多少根已收盘K线；数量越大，历史范围越广。'],
+  ['help.srStrength', 'Свечей слева и справа от разворота. Меньше — больше мелких уровней; больше — только выраженные развороты, с более поздним подтверждением.', 'Candles on each side of a turn. Lower values find smaller turns; higher values confirm larger turns later.', '反转左右两侧的K线数；较小值识别更多细小反转，较大值确认更明显的反转且更晚。'],
+  ['help.srMinTouches', 'Сколько отдельных разворотов должно произойти около одной цены. Значение 1 показывает и предварительные уровни.', 'How many separate turns must occur near a price. A value of 1 also shows preliminary levels.', '同一价格附近所需的独立反转次数；设为1时也显示初步价位。'],
+  ['help.srMergePct', 'Максимальное расстояние между близкими ценами в процентах от текущей цены. Они объединяются в один уровень.', 'Distance for combining nearby turn prices, as a percentage of the current price.', '合并相近反转价格的距离，以当前价格的百分比表示。'],
+  ['help.srMaxLevels', 'Сколько ближайших подходящих поддержек и сопротивлений оставить, чтобы не перегружать график.', 'How many nearest qualifying support and resistance levels to keep on each side.', '每侧保留多少个最近且符合条件的支撑和阻力位。'],
+]) add(`ind.sr.${id}`, ru, en, cn);
 const options = [
   ['chart', 'График', 'Chart', '图表'], ['original', 'Оригинальные', 'Original', '原始'], ['schiff', 'Шиффа', 'Schiff', '希夫'], ['modified', 'Модифицированные Шиффа', 'Modified Schiff', '改良希夫'], ['inside', 'Внутренние', 'Inside', '内部分叉'],
   ['solid', 'Сплошная', 'Solid', '实线'], ['dashed', 'Штриховая', 'Dashed', '虚线'], ['dotted', 'Пунктирная', 'Dotted', '点线'], ['small', 'Малые', 'Small', '小'], ['large', 'Крупные', 'Large', '大'], ['both', 'Оба', 'Both', '全部'],
