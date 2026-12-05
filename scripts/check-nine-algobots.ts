@@ -33,7 +33,7 @@ async function main(){
       const def=getIndicatorDef(meta.id)!;const params=defaultParams(def);
       const bot={active:{entry:100.21,stop:99.39,side:1,t:row.t/1000,at:row.t/1000+900,exitAt:now/1000+300},
         events:[],rule:'Выход по условию',status:'',dynamicLevel:null,exitKind:'condition' as const};
-      const result=def.compute([row],params,{flow:null,intervalMs:900000,pricePrecision:2,
+      const result=def.compute([row],params,{flow:null,intervalMs:meta.id==='test9'?3600000:900000,pricePrecision:2,
         bot:{allowed:true,offsetMs:0,response:{version:'test',evaluatedAt:now/1000,bots:{[meta.id]:bot}}}});
       assert.equal(result.levels?.length,2,'no invented take price');
       assert.ok(result.levels?.[0].label?.includes('100,21'));assert.ok(result.levels?.[1].label?.includes('99,39'));

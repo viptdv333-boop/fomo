@@ -2,6 +2,7 @@ import type {IndicatorDef,LevelSpec} from './registry';
 import {STRATEGY_BOTS} from '../../algobots-policy';
 import type {BotResult} from '../algobots';
 import {formatPrice,inferPrecision} from '../format';
+import {botRequirement} from '../algobot-status';
 
 const tags=['NA','RSI2','BB','DS','IBS','ORB','IM','TSM','ELD'];
 type Extra={bot:BotResult;indices:number[];trades:{from:number;to:number;entry:number;stop:number;exit:number}[];exitIndex?:number;precision:number};
@@ -29,6 +30,10 @@ export const QUANT_BOT_DEFS:IndicatorDef[]=STRATEGY_BOTS.map(({id,name},k)=>({
     const view=env?.bot;
     if(!view?.allowed)return {plots:[],error:'🔒 Только ADMIN и OWNER'};
     if(view.error)return {plots:[],error:view.error};
+    const seconds=(env?.intervalMs||900000)/1000;
+    const horizon=p.botHorizon==='auto'?(seconds>=3600?'swing':'intraday'):String(p.botHorizon);
+    const requirement=botRequirement(id,seconds,horizon);
+    if(requirement)return {plots:[],error:requirement};
     const bot=view.response?.bots[id];if(!bot)return {plots:[],pending:true};
     const precision=env?.pricePrecision??inferPrecision(candles),price=(v:number)=>formatPrice(v,precision,'ru-RU');
     const index=(t:number)=>candles.findIndex(c=>Math.abs(c.t-(t*1000+view.offsetMs))<1);
@@ -40,7 +45,7 @@ export const QUANT_BOT_DEFS:IndicatorDef[]=STRATEGY_BOTS.map(({id,name},k)=>({
       if(bot.dynamicLevel!==null)levels.push({styleKey:'exit',value:bot.dynamicLevel,color:String(p.botExitColor),
         label:`${tags[k]} ВЫХОД ПО ЗАКРЫТИЮ ${price(bot.dynamicLevel)}`,fromIndex:Math.max(0,candles.length-2),width:2,dashed:true});
     }
-    const last=candles.at(-1),seconds=(env?.intervalMs||900000)/1000;
+    const last=candles.at(-1);
     const at=bot.active?.exitAt;
     const exitIndex=at!==undefined&&last?candles.length-1+(at*1000+view.offsetMs-last.t)/(seconds*1000):undefined;
     return {plots:[],levels,error:bot.status||undefined,extra:{bot,precision,exitIndex,

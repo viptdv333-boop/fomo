@@ -257,6 +257,17 @@ function Body({ controller, uid, onClose, onEditSource }: { controller: Indicato
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3" role="tabpanel">
+          {tab==='inputs'&&def.id==='test10'&&<section className="mb-4 rounded-xl border border-[var(--tv3-hair)] bg-[var(--tv3-fill)] p-3 text-xs leading-relaxed text-[var(--tv3-text2)]" data-elder-rules>
+            <h3 className="font-semibold text-[var(--tv3-text)]">Как работают три экрана</h3>
+            <p className="mt-1">Откройте график <strong>15м</strong> и выберите <strong>«Интрадей»</strong>. Данные 4ч и 1ч загружаются автоматически.</p>
+            <ol className="mt-2 space-y-1">
+              <li><strong>1. Тренд · 4ч:</strong> наклон гистограммы MACD (12, 26, 9) задаёт направление.</li>
+              <li><strong>2. Откат · 1ч:</strong> Force Index EMA (2) должен идти против этого направления.</li>
+              <li><strong>3. Вход · 15м:</strong> свежая цена пробивает максимум или минимум закрытой свечи на один шаг цены.</li>
+            </ol>
+            <p className="mt-2"><strong>Стоп:</strong> за экстремумом часового отката + ATR (14). <strong>Выход:</strong> разворот наклона MACD 4ч или окончание срока удержания.</p>
+            <p className="mt-2">Это фиксированная версия стратегии: периоды и условия выше заданы в алгоритме. Её состояние видно в панели «Алгоботы» над графиком; вход, стоп и события выхода появляются после сигнала.</p>
+          </section>}
           {tab === "inputs" && <InputsTab def={def} params={inst.params} onSet={setParam} uid={uid} style={style} onStyle={pushStyle} />}
           {tab === "style" && (
             <StyleTab

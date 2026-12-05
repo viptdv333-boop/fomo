@@ -13,6 +13,7 @@ import { formatPrice, intervalToMs } from "@/lib/chart/format";
 import { useT } from "@/lib/i18n/client";
 import { IndicatorsController } from "@/lib/chart/indicators/controller";
 import AlgoBotMonitor from './AlgoBotMonitor';
+import AlgoBotStatusPanel from './AlgoBotStatusPanel';
 import MathForecastMonitor from './MathForecastMonitor';
 import { DrawingsController } from "@/lib/chart/drawings/controller";
 import { setDrawingUserStyle } from "@/lib/chart/drawings/tools";
@@ -2661,6 +2662,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onD
       />
       )}
 
+          <AlgoBotStatusPanel controller={indicators} active={engineReady&&!replayActive} />
           {/* chart area: with extra windows the price chart is a floating window too (header to move, edges to resize); with none nothing changes */}
           <div ref={areaRef} data-tv="area" className="relative isolate flex flex-col flex-1 min-h-0"
             onDragOver={e => {if(chartsEmpty && hasInstrumentDrag(e.dataTransfer) && !(e.target as Element).closest("[data-chart-window]")){e.preventDefault();e.dataTransfer.dropEffect="copy";setEmptyDrop(true);}}}

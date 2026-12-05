@@ -1,7 +1,8 @@
 import type { Candle } from './types';
 export type BotEvent = {at:number;t:number;side:number;price:number;kind:'entry'|'stop'|'exit';stop?:number;reason?:string};
 export type BotTrade = {t:number;endT:number;side:number;entry:number;stop:number;exit:number;kind:'stop'|'exit'};
-export type BotResult = {events:BotEvent[];trades?:BotTrade[];active:{t:number;at:number;side:number;entry:number;stop:number;exitAt?:number;live?:boolean}|null;rule:string;status:string;dynamicLevel:number|null;exitKind?:'price'|'time'|'condition';context?:string};
+export type BotResult = {events:BotEvent[];trades?:BotTrade[];active:{t:number;at:number;side:number;entry:number;stop:number;exitAt?:number;live?:boolean}|null;rule:string;status:string;dynamicLevel:number|null;exitKind?:'price'|'time'|'condition';context?:string;
+  screens?:{label:string;detail:string;state:'ready'|'waiting'|'unavailable'}[]};
 export type BotResponse = {bots:Record<string,BotResult>;evaluatedAt:number;version:string};
 export type BotView = {allowed:boolean;response?:BotResponse;error?:string;offsetMs:number};
 export type BotMeta = {source?:string;ticker?:string;adjusted?:boolean;live?:{price:number;time:number}};

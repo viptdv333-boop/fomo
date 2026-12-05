@@ -35,7 +35,7 @@ async function main(){
   for(const id of TEST_BOTS){
     const def=getIndicatorDef(id)!;assert.equal(def.category,'algobots');
     assert.ok(def.compute(rows,defaultParams(def)).error?.includes('ADMIN'));
-    const packet=def.compute(rows,defaultParams(def),{flow:null,intervalMs:900000,bot:{allowed:true,offsetMs:0,response:{evaluatedAt:1,version:'test',bots:{[id]:{events:[],active:{entry:100,stop:98,side:1,t:rows[0].t/1000,at:1},rule:'exit',status:'',dynamicLevel:101}}}}});
+    const packet=def.compute(rows,defaultParams(def),{flow:null,intervalMs:id==='test9'?3600000:900000,bot:{allowed:true,offsetMs:0,response:{evaluatedAt:1,version:'test',bots:{[id]:{events:[],active:{entry:100,stop:98,side:1,t:rows[0].t/1000,at:1},rule:'exit',status:'',dynamicLevel:101}}}}});
     assert.equal(packet.levels?.length,3);assert.equal(packet.levels?.[1].value,98);
     assert.ok(packet.levels?.[2].label?.includes('ВЫХОД'));
   }

@@ -16,6 +16,7 @@ import type { ScriptEvent } from "../scripts/store";
 import { canUseTestBots, isTestBot, isRestrictedBot } from '../../algobots-policy';
 import { botInput, type BotInput, type BotResponse, type BotView } from '../algobots';
 import { currentLiveQuote, liveQuoteKey } from '../live-quotes';
+import { botStatus, type BotStatus } from '../algobot-status';
 import {MATH_BOT_ID, mathClosedBars, type MathInput, type MathPacket, type MathView, type MathForecast} from '../math-forecast';
 
 /** Old templates may contain the entire workspace. Only the source chart's
@@ -149,6 +150,20 @@ export class IndicatorsController implements IndicatorsControllerLike {
     this.botResults.set(key,value);
     for(const it of this.items)if(isTestBot(it.inst.id))it.series.invalidate();
     this.refresh();
+  }
+  /** Small UI snapshot; never hashes candle history or starts a calculation. */
+  botStatuses():BotStatus[] {
+    if(!this.botAllowed)return [];
+    return this.items.filter(it=>isTestBot(it.inst.id)&&it.inst.visible).flatMap(it=>{
+      const c=this.botIdentity(it);
+      if(!c||it.inst.style?.tf?.[tfGroupOf(c.e.getIntervalMs())]===false)return [];
+      const {bot,...state}=botStatus(this.botView(it),it.inst.id,c.seconds,c.horizon,c.e.isTransformed());
+      return [{uid:it.inst.uid,id:it.inst.id,name:it.def.title(it.inst.params),
+        chart:`${c.e.opts.scaleSymbol} · ${c.e.opts.intervalLabel}`,precision:c.e.getPrecision(),
+        history:it.inst.params.showBotHistory!==false,
+        ...state,entryCount:bot?.events.reduce((n,e)=>n+Number(e.kind==='entry'),0),
+        ...(bot?{bot:{active:bot.active,rule:bot.rule,screens:bot.screens}}:{})}];
+    });
   }
   private botView(it:Item|undefined):BotView {
     const c=this.botIdentity(it);

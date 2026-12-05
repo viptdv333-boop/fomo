@@ -10,6 +10,7 @@ import json
 import sys
 from vendor import quant_strategies as engine, quant_entry_filters as filters
 from vendor import quant_momentum as momentum, quant_elder as elder
+from elder_status import explain as explain_elder
 
 IDS=dict(zip(engine.PRIORITY,('test2','test3','test4','test5','test6','test7','test8','test9','test10')))
 RULES={
@@ -181,6 +182,9 @@ def replay(data):
             context=data.get('contexts') or {}
             if not context.get('fourHour') or not context.get('hourly'):out['status']='Ожидаются старшие экраны 4H и 1H'
             out['context']='4H MACD(12,26,9) → 1H Force Index(2) → 15m пробой; стоп: структура + 1 ATR H1'
+            out['screens']=explain_elder(data)
+            if not out['status'] and all(screen['state']=='unavailable' for screen in out['screens']):
+                out['status']='Экраны не готовы: нужна история 4ч/1ч и свежая закрытая 15м свеча'
         elif not packet:out['status']='Нужно минимум 201 закрытая свеча'
         elif name=='noise_area' and not packet['noise_ready']:out['status']='Noise Area: нужны 14 прошлых сессий с этим временем свечи и объём'
         elif name in momentum.SESSION_FAMILIES and not packet['facts'].get('session_exit_at'):out['status']='Нужен подтверждённый календарь торгов этого инструмента'
