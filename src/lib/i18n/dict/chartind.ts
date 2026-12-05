@@ -2,6 +2,9 @@ import type { SectionDict } from "./types";
 
 /* Chart indicators dialog + indicator names. Rows are [key, ru, en, cn]; ru is the source language. */
 const rows: [string, string, string, string][] = [
+  ["ind.p.colorHigh", "Цвет максимумов", "High color", "高点颜色"],
+  ["ind.p.colorLow", "Цвет минимумов", "Low color", "低点颜色"],
+
   ["ind.lsma.name", "Скользящая наименьших квадратов (LSMA)", "Least Squares Moving Average (LSMA)", "最小二乘移动平均线"],
   ["ind.lsma.desc", "Скользящая линейная регрессия на каждом баре с расчётным смещением", "Rolling linear-regression endpoint with calculation offset", "逐根K线计算线性回归"],
   ["ind.vwap_auto.name", "VWAP с автоматическим якорем", "VWAP Auto Anchored", "自动锚定VWAP"],
