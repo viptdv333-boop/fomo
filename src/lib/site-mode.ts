@@ -232,7 +232,8 @@ export function routeAllowed(mode: SiteMode, pathname: string, isApi: boolean): 
     const seg = rest.split("/").filter(Boolean);
     if (seg.length === 0) return false;
     // Signal-only chart bots enforce ADMIN / OWNER inside their API handler.
-    if (seg[0] === "algobots") return seg.length === 2 && seg[1] === "signals";
+    if (seg[0] === "algobots") return seg.length === 2 && (seg[1] === "signals" || seg[1] === "math")
+      || seg.length === 3 && seg[1] === "math" && seg[2] === "history";
     if (seg[0] === "admin") return seg.length >= 2 && TERMINAL_ADMIN_API.includes(seg[1]);
     if (seg[0] === "users") {
       // the own profile (GET / PATCH /api/users/<id>) and the admin user list; no finances, tariffs, follows, education ...

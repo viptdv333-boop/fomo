@@ -7,9 +7,13 @@ import {MathForecastService,handleMathForecastRequest,validateMathCalculation} f
 import {mathClosedBars,scoreMathForecast,type MathRequest,type MathCalculation,type MathForecast} from '../src/lib/chart/math-forecast';
 import {IndicatorsController} from '../src/lib/chart/indicators/controller';
 import {MATH_ROUTE_DEF} from '../src/lib/chart/indicators/math-route-def';
+import {routeAllowed} from '../src/lib/site-mode';
 
 const pause=()=>new Promise(r=>setTimeout(r,10));
 async function main(){
+  assert.equal(routeAllowed('terminal','/api/algobots/math',true),true);
+  assert.equal(routeAllowed('terminal','/api/algobots/math/history',true),true);
+  assert.equal(routeAllowed('terminal','/api/algobots/math/private/extra',true),false);
   const root=await mkdtemp(path.join(tmpdir(),'fomo-math-check-'));
   try{
     const seconds=900,end=Math.floor(Date.now()/900000)*900000-10*900000;
