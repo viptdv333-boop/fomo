@@ -24,7 +24,7 @@ for(const flip of [false,true])for(const [length,stage] of [[79,'forming'],[86,'
  assert.equal(targetTags.length,stage==='target'||stage==='complete'?2:0,`${stage}: incorrect target painting stage`);
  const legend=harmonicDef.legendItems!(isolated,params,'ru-RU').map(v=>v.text).join(' ');
  if(stage==='forming'||stage==='prz'){assert.ok(!legend.includes('цель 1')&&!legend.includes('цель 2'));assert.ok(legend.includes('подтверждения D'));}
- if(stage==='complete'){assert.ok(legend.includes('цель 1')&&legend.includes('цель 2'));assert.deepEqual(harmonicDef.alertLevels!(isolated,params),[pattern.t1]);}
- if(stage==='prz')assert.deepEqual(harmonicDef.alertLevels!(isolated,params),[pattern.d]);
+ if(stage==='complete'){assert.ok(legend.includes('цель 1')&&legend.includes('цель 2'));assert.deepEqual(harmonicDef.alertLevels!(isolated),[pattern.t1]);}
+ if(stage==='prz')assert.deepEqual(harmonicDef.alertLevels!(isolated),[pattern.d]);
 }
 console.log('PASS harmonic target display: screenshot D/T1/T2 reproduced; no active targets before D confirmation; actual target labels and alert stage verified');
