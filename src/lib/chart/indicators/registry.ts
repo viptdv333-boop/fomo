@@ -3,6 +3,7 @@ import type { ParamValue } from "../contracts";
 import * as M from "./math";
 import type { F64 } from "./math";
 import { CLASSIC_EXTRA_DEFS } from "./classic-extra-defs";
+import { SELECTED_DEFS } from "./selected-defs";
 import { ORDERFLOW_DEFS } from "./orderflow-defs";
 import { ELLIOTT_DEFS } from "./elliott-defs";
 import { SWINGS_DEFS } from "./swings-defs";
@@ -141,6 +142,8 @@ export interface IndEnv {
 }
 
 export interface IndicatorDef {
+  /** Lazy native-timeframe / market-breadth data; shares the existing per-chart lifecycle. */
+  usesPivotData?: boolean;
   id: string;
   category: Category;
   pane: "overlay" | "own";
@@ -1271,6 +1274,7 @@ const defs: IndicatorDef[] = [
 ];
 
 defs.push(...CLASSIC_EXTRA_DEFS);
+defs.push(...SELECTED_DEFS);
 defs.push(...ORDERFLOW_DEFS);
 defs.push(...ELLIOTT_DEFS);
 defs.push(...SWINGS_DEFS);

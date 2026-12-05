@@ -1,0 +1,63 @@
+export const SELECTED_ROWS: [string, string, string, string][] = [];
+const add = (key: string, ru: string, en: string, cn: string) => SELECTED_ROWS.push([key, ru, en, cn]);
+const indicators = [
+  ['adl', 'Накопление/распределение (ADL)', 'Accumulation/distribution', '累积/派发线', 'Накопленная линия денежного потока по положению закрытия в диапазоне свечи', 'Cumulative money flow from the close within each candle range', '根据收盘价在K线范围内的位置累计资金流'],
+  ['auto_key_levels', 'Автоматические ключевые уровни', 'Auto key levels', '自动关键价位', 'POC, VAL, VAH и OHLC текущего, предыдущего и произвольного периода; нужны младшие свечи', 'Current, previous and custom period POC/VAL/VAH/OHLC using lower-timeframe candles', '使用低周期K线计算当前、前期和自定义周期关键价位'],
+  ['auto_pitchfork', 'Автоматические вилы Эндрюса', 'Auto pitchfork', '自动安德鲁分叉线', 'Четыре типа вил по подтверждённым точкам ZigZag, уровни и заливка', 'Four pitchfork types from confirmed ZigZag points, with levels and fills', '根据已确认的ZigZag点绘制四种分叉线及填充'],
+  ['auto_trendlines', 'Автоматические трендовые линии', 'Auto trendlines', '自动趋势线', 'Поддержка и сопротивление по крупным и малым ZigZag на последних 5000 барах', 'Support/resistance from large and small ZigZags over the last 5000 bars', '根据最近5000根K线的大小ZigZag绘制支撑阻力'],
+  ['adr', 'Средний диапазон (ADR)', 'Average daily range (ADR)', '平均日内波幅', 'SMA разности High − Low за выбранный период и таймфрейм; без гэпов ATR', 'SMA of High minus Low on the chosen calculation timeframe', '所选计算周期内最高价减最低价的简单移动平均'],
+  ['bb_percent', 'Полосы Боллинджера %b', 'Bollinger Bands %b', '布林带百分比', 'Положение источника внутри полос: (цена − нижняя) / (верхняя − нижняя)', 'Position within Bollinger Bands: (source − lower) / (upper − lower)', '价格在布林带上下轨之间的相对位置'],
+  ['chaikin', 'Осциллятор Чайкина', 'Chaikin oscillator', '蔡金摆动指标', 'Разность быстрой и медленной EMA линии ADL', 'Fast EMA minus slow EMA of the Accumulation/Distribution line', '累积派发线的快慢指数均线之差'],
+  ['cvi', 'Кумулятивный индекс объёма (CVI)', 'Cumulative volume index (CVI)', '累计成交量指数', 'Объёмы растущих минус падающих акций всего рынка. Подключены завершённые дни MOEX TQBR, текущий состав акций и расписок; фонды исключены. База — начало загруженной истории', 'Market-wide advancing minus declining share volume. Completed MOEX TQBR days, current shares/receipts universe; funds excluded. Starts at the loaded history boundary', '全市场上涨与下跌股票成交量之差；支持MOEX TQBR已完成交易日，使用当前股票和存托凭证列表，排除基金，从已加载历史开始累计'],
+  ['moon_phases', 'Фазы Луны', 'Moon phases', '月相', 'Модель TradingView: новолуния над свечой, полнолуния под свечой, фон растущей и убывающей Луны', 'TradingView lunar model: new moons above bars, full moons below bars, waxing/waning background', 'TradingView月相模型：新月在K线上方，满月在下方，显示月相背景'],
+  ['movingavg_cross', 'MovingAvg Cross · стратегия', 'MovingAvg Cross · strategy', '均线交叉策略', 'Сигналы после подтверждённых закрытий выше/ниже SMA; исполнение на открытии следующей свечи. Реальные заявки не отправляются', 'Confirmed closes above/below SMA; markers at the next candle open. Does not submit real orders', '连续确认收盘价高于或低于SMA后，在下一根开盘标记；不发送真实订单'],
+  ['smi', 'Стохастический индекс импульса (SMI)', 'Stochastic momentum index (SMI)', '随机动量指标', 'Дважды сглаженное отклонение закрытия от середины диапазона и сигнальная EMA', 'Double-smoothed close displacement from range midpoint and signal EMA', '收盘价偏离区间中点的双重平滑及信号均线'],
+  ['tema', 'Тройная EMA (TEMA)', 'Triple exponential moving average (TEMA)', '三重指数移动平均', '3 × EMA − 3 × EMA(EMA) + EMA(EMA(EMA))', '3 × EMA − 3 × EMA(EMA) + EMA(EMA(EMA))', '3×EMA−3×双重EMA+三重EMA'],
+  ['tsi', 'Индекс истинной силы (TSI)', 'True strength index (TSI)', '真实强弱指标', 'Отношение двойной EMA изменения цены к двойной EMA абсолютного изменения, ×100', 'Double-smoothed price change divided by double-smoothed absolute change, ×100', '价格变化与绝对变化双重平滑值之比乘100'],
+  ['alligator', 'Аллигатор Вильямса', 'Williams alligator', '威廉鳄鱼线', 'Три SMMA по HL2 с независимыми периодами и сдвигами: челюсть, зубы, губы', 'Three HL2 SMMAs with independent lengths and forward offsets: jaw, teeth, lips', 'HL2的三条平滑均线，可分别设置周期和偏移：颚、齿、唇'],
+];
+for (const [id, ru, en, cn, dr, de, dc] of indicators) { add(`ind.${id}.name`, ru, en, cn); add(`ind.${id}.desc`, dr, de, dc); }
+const params = [
+  ['calcTimeframe', 'Таймфрейм', 'Timeframe', '时间周期'], ['waitClose', 'Дождаться закрытия таймфрейма', 'Wait for timeframe closes', '等待周期收盘'],
+  ['stdDev', 'Стандартное отклонение', 'StdDev', '标准差'], ['fastLength', 'Быстрый период', 'Fast Length', '快速周期'], ['slowLength', 'Медленный период', 'Slow Length', '慢速周期'],
+  ['longLength', 'Длинный период', 'Long Length', '长周期'], ['shortLength', 'Короткий период', 'Short Length', '短周期'], ['signalLength', 'Сигнальный период', 'Signal Length', '信号周期'],
+  ['smiK', 'Период %K', '%K Length', '%K周期'], ['smiD', 'Период %D', '%D Length', '%D周期'], ['smiEma', 'Период EMA', 'EMA Length', 'EMA周期'], ['smiGradient', 'Градиент перекупленности/перепроданности', 'Overbought/oversold gradient fills', '超买超卖渐变填充'],
+  ['jawLength', 'Период челюсти', 'Jaw Length', '颚周期'], ['teethLength', 'Период зубов', 'Teeth Length', '齿周期'], ['lipsLength', 'Период губ', 'Lips Length', '唇周期'],
+  ['jawOffset', 'Смещение челюсти', 'Jaw Offset', '颚偏移'], ['teethOffset', 'Смещение зубов', 'Teeth Offset', '齿偏移'], ['lipsOffset', 'Смещение губ', 'Lips Offset', '唇偏移'],
+  ['colorJaw', 'Челюсть', 'Jaw', '颚'], ['colorTeeth', 'Зубы', 'Teeth', '齿'], ['colorLips', 'Губы', 'Lips', '唇'], ['confirmBars', 'Баров подтверждения', 'Confirm bars', '确认K线数'], ['showSignals', 'Сделки стратегии', 'Strategy trades', '策略交易'],
+  ['colorLong', 'Покупка', 'Long', '做多'], ['colorShort', 'Продажа', 'Short', '做空'], ['colorWaxing', 'Растущая Луна', 'Waxing Moon', '盈月'], ['colorWaning', 'Убывающая Луна', 'Waning Moon', '亏月'],
+  ['forkDepth', 'Глубина', 'Depth', '深度'], ['forkType', 'Тип', 'Type', '类型'], ['forkTransparency', 'Прозрачность фона', 'Background Transparency', '背景透明度'], ['forkExtendLeft', 'Продлить влево', 'Extend left', '向左延伸'],
+  ['forkMedianColor', 'Срединная линия', 'Median line', '中线'], ['forkMedianWidth', 'Толщина срединной линии', 'Median line width', '中线宽度'], ['forkMedianStyle', 'Стиль срединной линии', 'Median line style', '中线样式'],
+  ['barsBreakout', 'Баров для пробоя', 'Bars to Breakout', '突破K线数'], ['trendSize', 'Размер линий', 'Line Size', '线段大小'], ['showPivots', 'Показать пивоты', 'Show Pivots', '显示枢轴点'], ['colorSupport', 'Поддержка', 'Support', '支撑'], ['colorResistance', 'Сопротивление', 'Resistance', '阻力'],
+  ['keyAnchor', 'Якорь', 'Anchor', '锚点'], ['keyCustomLength', 'Количество периодов', 'Period count', '周期数量'], ['keyCustomUnit', 'Период', 'Period', '周期'], ['keyStart', 'Начало уровней', 'Levels start from', '价位起点'], ['breadthExchange', 'Биржа', 'Exchange', '交易所'],
+];
+for (const [id, ru, en, cn] of params) add(`ind.p.${id}`, ru, en, cn);
+const options = [
+  ['chart', 'График', 'Chart', '图表'], ['original', 'Оригинальные', 'Original', '原始'], ['schiff', 'Шиффа', 'Schiff', '希夫'], ['modified', 'Модифицированные Шиффа', 'Modified Schiff', '改良希夫'], ['inside', 'Внутренние', 'Inside', '内部分叉'],
+  ['solid', 'Сплошная', 'Solid', '实线'], ['dashed', 'Штриховая', 'Dashed', '虚线'], ['dotted', 'Пунктирная', 'Dotted', '点线'], ['small', 'Малые', 'Small', '小'], ['large', 'Крупные', 'Large', '大'], ['both', 'Оба', 'Both', '全部'],
+  ['custom', 'Произвольный', 'Custom', '自定义'], ['earnings', 'Отчётность', 'Earnings', '财报'], ['splits', 'Сплит', 'Split', '拆股'], ['dividends', 'Дивиденды', 'Dividends', '股息'], ['day', 'День', 'Day', '日'], ['week', 'Неделя', 'Week', '周'], ['month', 'Месяц', 'Month', '月'],
+  ['period', 'Начало периода', 'Period start', '周期开始'], ['current', 'Текущая свеча', 'Current bar', '当前K线'],
+  ['calculation', 'Расчёт', 'Calculation', '计算'], ['currentGroup', 'Текущие', 'Current', '当前'], ['previousGroup', 'Предыдущие', 'Previous', '前期'], ['customGroup', 'Произвольные', 'Custom', '自定义'], ['commonGroup', 'Общие', 'Common', '通用'],
+  ['zero', 'Ноль', 'Zero', '零线'], ['overbought', 'Перекупленность', 'Overbought', '超买'], ['middle', 'Средняя линия', 'Middle line', '中线'], ['oversold', 'Перепроданность', 'Oversold', '超卖'],
+];
+for (const [id, ru, en, cn] of options) add(`ind.sel.${id}`, ru, en, cn);
+for (const [id, ru, en, cn] of [['1', '1 мин', '1 minute', '1分钟'], ['5', '5 мин', '5 minutes', '5分钟'], ['15', '15 мин', '15 minutes', '15分钟'], ['30', '30 мин', '30 minutes', '30分钟'], ['60', '1 ч', '1 hour', '1小时'], ['240', '4 ч', '4 hours', '4小时'], ['D', '1 день', '1 day', '1日'], ['W', '1 неделя', '1 week', '1周'], ['M', '1 месяц', '1 month', '1月']]) add(`ind.sel.${id}`, ru, en, cn);
+for (const exchange of ['MOEX', 'NYSE', 'NASDAQ', 'AMEX', 'ARCX', 'US Total', 'DJ']) add(`ind.sel.${exchange}`, exchange, exchange, exchange);
+for (const [tag, ru, en, cn] of [['d', 'Д', 'D', '日'], ['w', 'Н', 'W', '周'], ['m', 'М', 'M', '月'], ['pd', 'Пред. Д', 'Prev D', '前日'], ['pw', 'Пред. Н', 'Prev W', '前周'], ['pm', 'Пред. М', 'Prev M', '前月'], ['custom', 'Свои', 'Custom', '自定义']]) {
+  add(`ind.sel.period_${tag}`, ru, en, cn);
+  add(`ind.p.keyOn_${tag}`, ru, en, cn); add(`ind.p.keyColor_${tag}`, `Цвет ${ru}`, `${en} color`, `${cn}颜色`);
+  for (const level of ['POC', 'VAL', 'VAH', 'OHLC']) add(`ind.p.key${level}_${tag}`, `${ru} ${level}`, `${en} ${level}`, `${cn} ${level}`);
+}
+for (let i = 0; i < 9; i++) {
+  for (const [key, ru, en, cn] of [['On', 'Показать уровень', 'Show level', '显示价位'], ['Ratio', 'Коэффициент', 'Ratio', '比例'], ['Color', 'Цвет', 'Color', '颜色'], ['Width', 'Толщина', 'Width', '宽度'], ['Style', 'Стиль', 'Style', '样式']]) add(`ind.p.fork${key}${i}`, `${ru} ${i + 1}`, `${en} ${i + 1}`, `${cn} ${i + 1}`);
+}
+for (const [key, ru, en, cn] of [
+  ['lowerTf', 'Расчётный таймфрейм должен быть не меньше таймфрейма графика', 'Calculation timeframe must not be lower than the chart timeframe', '计算周期不能低于图表周期'],
+  ['noVolume', 'Для расчёта нет данных об объёме', 'Volume data is unavailable for this calculation', '没有可用于计算的成交量数据'],
+  ['breadthUnavailable', 'Рыночные объёмы временно недоступны', 'Market breadth volumes are temporarily unavailable', '市场宽度成交量暂不可用'],
+  ['breadthDaily', 'CVI использует дневные объёмы рынка MOEX; выберите дневной или меньший таймфрейм', 'CVI uses daily MOEX market volumes; select daily or a lower chart timeframe', 'CVI使用MOEX日成交量，请选择日线或更低周期'],
+  ['breadthExchangeUnavailable', 'Объёмы растущих и падающих акций этой биржи не подключены. Доступна MOEX', 'Advancing/declining volume for this exchange is not connected. MOEX is available', '尚未接入该交易所的涨跌成交量，可使用MOEX'],
+  ['eventsUnavailable', 'Для якоря по отчётности, дивидендам или сплитам нужны данные корпоративных событий', 'Earnings/dividends/splits anchors require corporate-event data', '财报、股息和拆股锚点需要公司事件数据'],
+  ['partialPeriod', 'Недостаточно младших свечей для полного периода', 'Not enough lower-timeframe candles for the complete period', '低周期K线不足以覆盖完整周期'],
+  ['moonTf', 'Фазы Луны не поддерживают месячный таймфрейм', 'Moon phases do not support monthly timeframes', '月相不支持月线周期'],
+]) add(`ind.selected.${key}`, ru, en, cn);

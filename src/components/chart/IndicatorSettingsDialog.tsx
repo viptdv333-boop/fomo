@@ -13,6 +13,7 @@ import ColorPicker from "./ColorPicker";
 import { IND_ICONS } from "./icons";
 import { Toggle } from "./tv3-ui";
 import ModalPortal from "./ModalPortal";
+import SelectedIndicatorInputs from './SelectedIndicatorInputs';
 import { PIVOT_LEVELS, PIVOT_PERIODS, selectedPivotPeriods, pivotLevelNames, pivotType } from "@/lib/chart/indicators/pivots";
 
 /* TradingView-like indicator settings: Inputs / Style / Visibility tabs, live preview on the chart,
@@ -268,7 +269,7 @@ function Body({ controller, uid, onClose, onEditSource }: { controller: Indicato
           {tab === "visibility" && <VisibilityTab style={style} onStyle={pushStyle} />}
         </div>
 
-        <div className="flex items-center gap-1.5 border-t border-[var(--tv3-hair)] px-2 py-2.5">
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--tv3-hair)] px-2 py-2.5 sm:flex-nowrap">
           <button
             type="button"
             onClick={resetDefaults}
@@ -304,6 +305,7 @@ function Body({ controller, uid, onClose, onEditSource }: { controller: Indicato
 function InputsTab({ def, params, onSet, uid, style, onStyle }: { def: IndicatorDef; params: Record<string, ParamValue>; onSet: (k: string, v: ParamValue) => void; uid: string; style: IndicatorStyle; onStyle: (value: IndicatorStyle) => void }) {
   const { t } = useT();
   if (def.id === 'pivots') return <PivotInputs params={params} style={style} onParam={onSet} onStyle={onStyle} uid={uid} />;
+  if (def.id === 'auto_key_levels' || def.id === 'auto_pitchfork') return <SelectedIndicatorInputs def={def} params={params} onSet={onSet} />;
   const list = def.params.filter((p) => p.type !== "color" && !(def.hiddenParams ?? []).includes(p.key));
   if (list.length === 0) return <p className="py-6 text-center text-xs text-[var(--tv3-muted)]">{t("ind2.set.noInputs")}</p>;
   const idOf = (k: string) => `indset-${uid}-${k}`;

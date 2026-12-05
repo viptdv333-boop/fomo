@@ -183,6 +183,7 @@ const TERMINAL_API_PREFIX = [
   "calendar", // reminders (the calendar tab of the terminal)
   "economic-calendar",
   "klines",
+  "market-breadth", // daily share-volume breadth for CVI (public market data only)
   "quote",
   "quotes",
   "market-search",

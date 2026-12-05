@@ -134,7 +134,7 @@ export class IndicatorSeries implements Series {
 
   private env(): IndEnv {
     return {
-      pivotData: this.def.id === "pivots" ? this.host.getPivotData?.() : null,
+      pivotData: this.def.id === "pivots" || this.def.usesPivotData ? this.host.getPivotData?.() : null,
       bot: this.host.getBotView?.(),
       flow: this.host.getFlow ? this.host.getFlow() : null,
       intervalMs: this.host.getIntervalMs ? this.host.getIntervalMs() : 0,
@@ -171,7 +171,7 @@ export class IndicatorSeries implements Series {
     const first = n > 0 ? candles[0] : null;
     if (
       this.doneVersion === this.version &&
-      (this.def.id !== "pivots" || this.sPivotV === (this.host.getPivotData?.()?.version ?? 0)) &&
+      (!(this.def.id === "pivots" || this.def.usesPivotData) || this.sPivotV === (this.host.getPivotData?.()?.version ?? 0)) &&
       (!this.def.usesFlow || this.sFlowV === this.flowVersion()) &&
       (!this.def.algo || this.sAlgoV === this.algoVersion()) &&
       this.sRef === candles &&

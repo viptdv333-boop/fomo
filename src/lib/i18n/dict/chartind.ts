@@ -1,4 +1,5 @@
 import type { SectionDict } from "./types";
+import { SELECTED_ROWS } from './selected-indicators';
 
 /* Chart indicators dialog + indicator names. Rows are [key, ru, en, cn]; ru is the source language. */
 const rows: [string, string, string, string][] = [
@@ -270,6 +271,9 @@ const rows: [string, string, string, string][] = [
 ];
 
 const dict: SectionDict = { ru: {}, en: {}, cn: {} };
+// Existing shared labels retain their wording; additions only fill new keys.
+const existingKeys = new Set(rows.map(row => row[0]));
+rows.push(...SELECTED_ROWS.filter(row => !existingKeys.has(row[0])));
 for (const [key, ru, en, cn] of rows) {
   dict.ru[key] = ru;
   dict.en[key] = en;
