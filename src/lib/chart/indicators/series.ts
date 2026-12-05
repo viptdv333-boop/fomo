@@ -93,6 +93,7 @@ export class IndicatorSeries implements Series {
   private sFlowV = -1;
   private sAlgoV = -1;
   private sPivotV = -1;
+  private sPricePrecision = -1;
 
   // remembered from the last draw, used by legend / axis labels which get no theme or locale
   private theme: ChartTheme | null = null;
@@ -139,6 +140,7 @@ export class IndicatorSeries implements Series {
 
   private env(): IndEnv {
     return {
+      pricePrecision: this.host.getPrecision(),
       pivotData: this.def.id === "pivots" || this.def.usesPivotData ? this.host.getPivotData?.() : null,
       bot: this.host.getBotView?.(),
       math: this.host.getMathView?.(),
@@ -183,6 +185,7 @@ export class IndicatorSeries implements Series {
     const first = n > 0 ? candles[0] : null;
     if (
       this.doneVersion === this.version &&
+      (this.def.id !== 'harmonic_auto' || this.sPricePrecision === this.host.getPrecision()) &&
       (!(this.def.id === "pivots" || this.def.usesPivotData) || this.sPivotV === (this.host.getPivotData?.()?.version ?? 0)) &&
       (!this.def.usesFlow || this.sFlowV === this.flowVersion()) &&
       (!this.def.algo || this.sAlgoV === this.algoVersion()) &&
@@ -210,6 +213,7 @@ export class IndicatorSeries implements Series {
     this.sFlowV = this.flowVersion();
     this.sAlgoV = this.algoVersion();
     this.sPivotV = this.host.getPivotData?.()?.version ?? 0;
+    this.sPricePrecision = this.host.getPrecision();
     try {
       this.raw = computeIndicator(this.def, candles, this.params, this.env());
     } catch (e) {

@@ -144,6 +144,8 @@ export interface IndResult {
 
 /** What an order-flow-aware indicator may read besides the candles. */
 export interface IndEnv {
+  /** Instrument price scale precision; independent of decimals in recent closes. */
+  pricePrecision?: number;
   pivotData?: PivotDataStore | null;
   bot?: BotView;
   math?: MathView;

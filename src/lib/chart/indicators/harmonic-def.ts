@@ -1,8 +1,8 @@
 import type { SeriesContext } from "../types";
 import type { BooleanParam, ColorParam, IndicatorDef, IndResult, NumberParam, Params, SelectOption, SelectParam } from "./registry";
-import { formatPrice } from "../format";
+import { formatPrice, inferPrecision } from "../format";
 import { detectHarmonics, harmonicLive, HARMONIC_TYPES, type HarmonicOptions, type HarmonicPattern, type HarmonicPoint, type HarmonicStatus, type HarmonicType } from "../analysis/harmonics";
-import { isDark, langOf, place, pill, precisionOf, rgba, type Box } from "./patterns-def";
+import { isDark, langOf, place, pill, rgba, type Box } from "./patterns-def";
 
 /* "Harmonic Patterns (auto)": AB=CD, Gartley, Bat, Butterfly, Crab, Deep Crab, Shark and Cypher, bullish and bearish, from the zigzag
    swings (analysis/harmonics.ts). Drawn the classic way: the two filled triangles X-A-B and B-C-D, the dashed connectors with the
@@ -74,6 +74,23 @@ export function harmonicTargetsReady(pt: HarmonicPattern): boolean {
   return !!d?.confirmed && !d.projected && (pt.status === 'complete' || pt.status === 'target');
 }
 
+/** Price labels keep their price Y; resolve collisions horizontally first. */
+export function placeHarmonicPriceTag(boxes: Box[], w: number, h: number, x: number, priceY: number, pane: { w: number; h: number }): Box {
+  const left = Math.max(3, Math.min(pane.w - w - 3, x));
+  const y = Math.max(3, Math.min(pane.h - h - 3, priceY - h / 2));
+  const overlap = (b: Box) => boxes.some(a => a.x < b.x + w + 2 && a.x + a.w + 2 > b.x && a.y < b.y + h + 2 && a.y + a.h + 2 > b.y);
+  const xs = [left];
+  for (let k = 1; k <= Math.ceil(pane.w / (w + 8)); k++) xs.push(left - k * (w + 8), left + k * (w + 8));
+  xs.push(3, pane.w - w - 3);
+  for (const bx of xs) {
+    if (bx < 3 || bx + w > pane.w - 3) continue;
+    const b = { x: bx, y, w, h }; if (!overlap(b)) return b;
+  }
+  // A very crowded/small pane still gets a readable callout, with a connector
+  // to its actual price, drawn by the caller. Never detach it silently.
+  return place(boxes, w, h, left, y, pane, -1);
+}
+
 /* ───────────── compute ───────────── */
 
 interface Extra {
@@ -128,8 +145,8 @@ function paint(sc: SeriesContext, p: Params, res?: IndResult): void {
   const fontFamily = sc.options.fontFamily;
   const labelBg = dark ? "rgba(19,23,34,0.9)" : "rgba(255,255,255,0.94)";
   const labelFg = dark ? "#d1d4dc" : "#1f2937";
-  const fmt = (v: number) => formatPrice(v, ex.prec, locale);
-  const boxes: Box[] = [{ x: 0, y: 0, w: Math.min(pw * 0.62, 520), h: 72 }];
+  const fmt = (v: number) => formatPrice(v, sc.options.pricePrecision ?? ex.prec, locale);
+  const boxes: Box[] = [...(sc.labelBoxes ?? []), { x: 0, y: 0, w: Math.min(pw * 0.62, 520), h: 72 }];
 
   ctx.save();
   ctx.beginPath();
@@ -295,10 +312,18 @@ function paint(sc: SeriesContext, p: Params, res?: IndResult): void {
 
   // price tags, then the pattern labels around them
   for (const t of tags) {
+    if (t.y < 0 || t.y > ph) continue;
     ctx.font = smallFont;
     const w = Math.ceil(ctx.measureText(t.text).width) + 10;
     const h = 15;
-    const b = place(boxes, w, h, Math.min(pw - w - 4, t.x + 6), t.y - h / 2, { w: pw, h: ph }, -1);
+    const b = placeHarmonicPriceTag(boxes, w, h, Math.min(pw - w - 4, t.x + 6), t.y, { w: pw, h: ph });
+    const anchorX = Math.max(0, Math.min(pw, t.x)), centerY = b.y + b.h / 2;
+    const edgeX = Math.abs(anchorX - b.x) <= Math.abs(anchorX - b.x - b.w) ? b.x : b.x + b.w;
+    if (Math.abs(centerY - t.y) > 1 || Math.abs(edgeX - anchorX) > 8) {
+      ctx.strokeStyle = rgba(t.col, .75); ctx.lineWidth = 1; ctx.setLineDash([]); ctx.beginPath();
+      ctx.moveTo(anchorX, t.y); ctx.lineTo(edgeX, centerY); ctx.stroke();
+      ctx.fillStyle = t.col; ctx.beginPath(); ctx.arc(anchorX, t.y, 2, 0, Math.PI * 2); ctx.fill();
+    }
     boxes.push(b);
     sc.labelBoxes?.push(b);
     pill(ctx, b, t.text, { bg: labelBg, border: rgba(t.col, 0.85), fg: t.col, font: smallFont });
@@ -378,7 +403,7 @@ export const harmonicDef: IndicatorDef = {
   ],
   styleParams: ["hmColUp", "hmColDown", "hmColPrz", "hmColStop"],
   title: (p) => `Harmonic ${S(p, "hmMode") === "pct" ? `${N(p, "hmDevPct")}%` : `ATR${N(p, "hmDevAtr")}`} ±${N(p, "hmTol")}%`,
-  compute(cs, p) {
+  compute(cs, p, env) {
     if (cs.length < 40) return { plots: [], extra: { patterns: [], prec: 2, lastIdx: cs.length - 1 } satisfies Extra };
     let patterns: HarmonicPattern[] = [];
     try {
@@ -386,7 +411,7 @@ export const harmonicDef: IndicatorDef = {
     } catch {
       patterns = [];
     }
-    return { plots: [], extra: { patterns, prec: precisionOf(cs), lastIdx: cs.length - 1 } satisfies Extra };
+    return { plots: [], extra: { patterns, prec: env?.pricePrecision ?? inferPrecision(cs), lastIdx: cs.length - 1 } satisfies Extra };
   },
   drawExtra(sc, p, res) {
     paint(sc, p, res);
