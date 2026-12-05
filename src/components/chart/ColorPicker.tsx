@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import "./terminal-v3.css";
+import { appDisplayScale } from '@/lib/app-display-scale';
 
 /* Shared colour picker for the terminal (drawing settings, indicator styles, chart settings).
    TradingView-like popover: grey ramp + hue ramps in 10 columns, recently used, custom colour, opacity slider.
@@ -140,7 +141,9 @@ export default function ColorPicker({ value, onChange, opacity = true, title, si
       const b = btnRef.current?.getBoundingClientRect();
       const p = panelRef.current;
       if (!b || !p) return;
-      const next = placePicker(b, { w: p.offsetWidth || PICKER_W, h: p.scrollHeight || p.offsetHeight }, window.innerWidth, window.innerHeight);
+      const scale = reference ? appDisplayScale() : 1;
+      const viewport = placePicker(b, { w: (p.offsetWidth || PICKER_W) * scale, h: (p.scrollHeight || p.offsetHeight) * scale }, window.innerWidth, window.innerHeight);
+      const next = { left: viewport.left / scale, top: viewport.top / scale, maxHeight: viewport.maxHeight / scale };
       setPos((o) => (o && o.left === next.left && o.top === next.top && o.maxHeight === next.maxHeight ? o : next));
     };
     place();
@@ -150,7 +153,7 @@ export default function ColorPicker({ value, onChange, opacity = true, title, si
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [open, recent.length, opacity]);
+  }, [open, recent.length, opacity, reference]);
 
   const pick = (h: string) => {
     pushRecent(h);
