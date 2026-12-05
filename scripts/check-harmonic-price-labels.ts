@@ -13,8 +13,9 @@ const segments:number[][]=[];let origin=[0,0];
 const ctx=new Proxy({measureText:(s:string)=>({width:s.length*6}),fillText:(text:string,x:number,y:number)=>labels.push({text,x,y}),moveTo:(x:number,y:number)=>{origin=[x,y];},lineTo:(x:number,y:number)=>segments.push([...origin,x,y])},{get:(o,k)=>Reflect.get(o,k)??(()=>{}),set:(o,k,v)=>Reflect.set(o,k,v)});
 const sc={ctx,candles:[],from:0,to:100,x:(i:number)=>i*7,y:(p:number)=>300-(p-459)*20,paneWidth:850,paneHeight:600,barSpacing:7,options:{locale:'ru-RU',fontFamily:'Arial',pricePrecision:2},theme:{bg:'#ffffff',text:'#111111'}} as unknown as SeriesContext;
 harmonicDef.drawExtra!(sc,params,{plots:[],extra:{patterns:[pattern],prec:1,lastIdx:100}});
-const targets=labels.filter(l=>l.text.includes('цель'));
+const targets=labels.filter(l=>l.text.includes('Цель №'));
 assert.equal(targets.length,2);
+assert.deepEqual(targets.map(l=>l.text),['✓ Цель №1: 459,20','✓ Цель №2: 459,50'],'target number must be explicitly separated from its price');
 const problems:string[]=[];
 for(const [i,target] of targets.entries()){
  const value=i===0?pattern.t1:pattern.t2;
@@ -25,12 +26,12 @@ assert.deepEqual(problems,[]);
 assert.ok(Math.abs(targets[0].x-targets[1].x)>60,'nearby target labels must use separate horizontal slots');
 labels.length=0;segments.length=0;
 harmonicDef.drawExtra!({...sc,labelBoxes:[{x:0,y:275,w:850,h:40}]},params,{plots:[],extra:{patterns:[pattern],prec:1,lastIdx:100}});
-for(const label of labels.filter(l=>l.text.includes('цель'))){
- const second=label.text.includes('цель 2'),price=second?pattern.t2:pattern.t1,idx=second?pattern.t2Idx:pattern.t1Idx;
+for(const label of labels.filter(l=>l.text.includes('Цель №'))){
+ const second=label.text.includes('Цель №2:'),price=second?pattern.t2:pattern.t1,idx=second?pattern.t2Idx:pattern.t1Idx;
  assert.ok(segments.some(([x,y,_edge,cy])=>x===sc.x(idx)&&y===sc.y(price)&&Math.abs(cy-(label.y-.5))<.01),'crowded fallback must connect the displaced tag to its real line endpoint');
 }
 labels.length=0;harmonicDef.drawExtra!({...sc,y:()=>-20},params,{plots:[],extra:{patterns:[pattern],prec:1,lastIdx:100}});
-assert.equal(labels.filter(l=>l.text.includes('цель')).length,0,'offscreen prices must not get clamped into visible prices');
+assert.equal(labels.filter(l=>l.text.includes('Цель №')).length,0,'offscreen prices must not get clamped into visible prices');
 // Recent closes may be coarse, but wick prices and instrument metadata carry
 // the true chart precision. Changing that metadata invalidates only this result.
 const candles=Array.from({length:50},(_,i)=>({t:i*60000,o:459.1,c:459.1,h:459.13,l:459.07,v:1}));

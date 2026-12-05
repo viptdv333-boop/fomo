@@ -40,8 +40,8 @@ const STATUS: Record<HarmonicStatus, [string, string, string]> = {
   failed: ["отменён", "invalidated", "已失效"],
 };
 const WORDS: Record<string, [string, string, string]> = {
-  t1: ["цель 1", "target 1", "目标1"],
-  t2: ["цель 2", "target 2", "目标2"],
+  t1: ["Цель №1", "Target 1", "目标1"],
+  t2: ["Цель №2", "Target 2", "目标2"],
   stop: ["отмена", "invalidation", "失效位"],
   none: ["гармонических паттернов нет", "no harmonic patterns", "无谐波形态"],
   pendingTargets: ["цели после подтверждения D", "targets after D confirmation", "D 点确认后显示目标"],
@@ -252,7 +252,7 @@ function paint(sc: SeriesContext, p: Params, res?: IndResult): void {
       ctx.lineTo(xb, y);
       ctx.stroke();
       ctx.setLineDash([]);
-      if (pt.status !== "failed") tags.push({ x: Math.min(xb, pw - 8), y, text: `${doneAt >= 0 ? "✓ " : ""}${text} ${fmt(v)}`, col: c });
+      if (pt.status !== "failed") tags.push({ x: Math.min(xb, pw - 8), y, text: `${doneAt >= 0 ? "✓ " : ""}${text}: ${fmt(v)}`, col: c });
     };
     if (showTargets && harmonicTargetsReady(pt)) {
       level(pt.t1, col, [6, 4], word("t1", locale), pt.t1Idx);
@@ -435,8 +435,8 @@ export const harmonicDef: IndicatorDef = {
       let text = `${harmonicName(pt.type, pt.dir, locale)} · ${harmonicStatusText(pt.status, locale)} · ${pt.confidence}%`;
       if (harmonicLive(pt)) {
         if (pt.status !== "complete") text += ` · PRZ ${fmt(pt.prz.lo)} – ${fmt(pt.prz.hi)}`;
-        text += harmonicTargetsReady(pt) ? ` · ${word("t1", locale)} ${fmt(pt.t1)} · ${word("t2", locale)} ${fmt(pt.t2)}` : ` · ${word("pendingTargets", locale)}`;
-        text += ` · ${word("stop", locale)} ${fmt(pt.stop)}`;
+        text += harmonicTargetsReady(pt) ? ` · ${word("t1", locale)}: ${fmt(pt.t1)} · ${word("t2", locale)}: ${fmt(pt.t2)}` : ` · ${word("pendingTargets", locale)}`;
+        text += ` · ${word("stop", locale)}: ${fmt(pt.stop)}`;
       }
       out.push({ text, color: pt.dir > 0 ? S(p, "hmColUp") : S(p, "hmColDown") });
     }
