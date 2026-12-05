@@ -381,7 +381,7 @@ export default function AppTerminal({ selected, onSelectSymbol }: { selected: Te
     <ProviderGate source={selected.source} name={instName(selected, t)} onBack={() => onSelectSymbol(TERMINAL_DATA[0].instruments[0])}>
     <ChartErrorBoundary>
     <Chart
-      mobileInstruments={watchlist.items}
+      mobileInstruments={orderedWatchItems}
       ticker={selected.dataTicker}
       source={selected.source}
       name={instName(selected, t)}

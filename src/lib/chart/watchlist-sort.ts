@@ -13,8 +13,10 @@ export function readWatchSort(raw: string | null): Record<string, WatchSort> {
   } catch { return {}; }
 }
 export function sortedWatchItems<T>(items: readonly T[], mode: WatchSort, percent: (item: T) => number | null | undefined, pinned: (item: T) => boolean): T[] {
-  return items.map((item, index) => ({ item, index, value: percent(item) })).sort((a, b) => {
-    if (mode === 'manual') return Number(pinned(b.item)) - Number(pinned(a.item)) || a.index - b.index;
+  return items.map((item, index) => ({ item, index, value: percent(item), pinned: pinned(item) })).sort((a, b) => {
+    const pinOrder = Number(b.pinned) - Number(a.pinned);
+    if (pinOrder) return pinOrder;
+    if (mode === 'manual') return a.index - b.index;
     const validA = typeof a.value === 'number' && Number.isFinite(a.value), validB = typeof b.value === 'number' && Number.isFinite(b.value);
     if (validA !== validB) return validA ? -1 : 1;
     if (!validA || !validB) return a.index - b.index;
