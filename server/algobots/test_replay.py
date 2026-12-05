@@ -64,7 +64,7 @@ class ReplayTests(unittest.TestCase):
                     decisions={(name,s):dict(enter=i==201 and s==side,exit=i==202) for name in IDS for s in (1,-1)})
             with patch('replay.packets',return_value=iter([(201,packet(201)),(202,packet(202))])),patch.object(filters,'allowed',return_value=True):
                 result=replay(data)
-            for value in result['bots'].values():
+            for value in (result['bots'][IDS[name]] for name in engine.BASE_STRATEGIES):
                 self.assertEqual([e['kind'] for e in value['events']],['entry','stop' if stop_hit else 'exit'])
                 self.assertIsNone(value['active'])
                 self.assertEqual(value['events'][-1]['price'],b['o'] if stop_hit else b['c'])

@@ -16,7 +16,9 @@ async function main(){
   }
   assert.equal(calls,0);
   for(const role of ['ADMIN','OWNER'])assert.equal((await handleSignalRequest(request(),async()=>({id:role,role}),run)).status,200);
-  assert.equal(calls,1,'server reuses the same closed candles');
+  assert.equal(calls,2,'calculation state is isolated by viewer');
+  await handleSignalRequest(request(),async()=>({id:'OWNER',role:'OWNER'}),run);
+  assert.equal(calls,2,'same viewer reuses identical closed candles');
   assert.equal((await handleSignalRequest(request(),async()=>({id:'ADMIN',role:'USER'}),run)).status,403,'cached result cannot bypass role revocation');
   assert.equal((await handleSignalRequest(request({...body,seconds:1}),async()=>({id:'OWNER',role:'OWNER'}),run)).status,400);
   const rows=[{t:1764586800000,o:100,h:101,l:99,c:100,v:1000},{t:1764587700000,o:100,h:102,l:99,c:101,v:1200}];
@@ -42,7 +44,7 @@ async function main(){
   const response=await handleSignalRequest(request({...body,bars:realBars}),async()=>({id:'transport',role:'OWNER'}));
   assert.equal(response.status,200,await response.clone().text());
   const payload=await response.json();assert.deepEqual(Object.keys(payload.bots),[...TEST_BOTS]);
-  assert.ok(payload.version.includes('7f488e63'));
-  console.log('PASS: roles/API/cache revocation, live bars, timestamps, correction, alerts, five chart overlays');
+  assert.ok(payload.version.includes('4005dfff'));
+  console.log('PASS: roles/API/cache revocation, live bars, timestamps, correction, alerts, nine chart overlays');
 }
 void main().catch(e=>{console.error(e);process.exitCode=1;});

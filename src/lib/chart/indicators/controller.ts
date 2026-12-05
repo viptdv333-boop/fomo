@@ -15,6 +15,7 @@ import { subscribeScripts } from "../scripts/store";
 import type { ScriptEvent } from "../scripts/store";
 import { canUseTestBots, isTestBot, isRestrictedBot } from '../../algobots-policy';
 import { botInput, type BotInput, type BotResponse, type BotView } from '../algobots';
+import { currentLiveQuote, liveQuoteKey } from '../live-quotes';
 import {MATH_BOT_ID, mathClosedBars, type MathInput, type MathPacket, type MathView, type MathForecast} from '../math-forecast';
 
 /** Old templates may contain the entire workspace. Only the source chart's
@@ -116,7 +117,7 @@ export class IndicatorsController implements IndicatorsControllerLike {
     const candles=e.getCandles();
     let last=candles.length-1;
     while(last>=0 && candles[last].t-offsetMs+seconds*1000>Date.now())last--;
-    const key=JSON.stringify([this.botUser,e.flow.sourceName,e.opts.scaleSymbol,seconds,horizon,tick,last>=0?candles[last].t:0]);
+    const key=JSON.stringify([this.botUser,e.flow.sourceName,e.opts.scaleSymbol,seconds,horizon,tick,this.mathAdjusted,last>=0?candles[last].t:0]);
     return {e,seconds,offsetMs,tick,horizon,moex,key};
   }
   botInputs():BotInput[] {
@@ -127,10 +128,20 @@ export class IndicatorsController implements IndicatorsControllerLike {
       const c=this.botIdentity(it);if(!c||c.seconds<60||c.seconds>86400||c.e.isTransformed())continue;
       if(it.inst.style?.tf?.[tfGroupOf(c.e.getIntervalMs())]===false)continue;
       let input=groups.get(c.key);
-      if(!input){input=botInput(c.e.getCandles(),c.seconds,c.offsetMs,c.tick,c.horizon,c.moex,c.key);input.label=`${c.e.opts.scaleSymbol} · ${c.e.opts.intervalLabel}`;groups.set(c.key,input);}
+      if(!input){
+        const source=c.e.flow.sourceName,ticker=c.e.opts.scaleSymbol||'UNKNOWN';
+        input=botInput(c.e.getCandles(),c.seconds,c.offsetMs,c.tick,c.horizon,c.moex,c.key,Date.now(),
+          {source,ticker,adjusted:this.mathAdjusted});
+        input.label=`${ticker} · ${c.e.opts.intervalLabel}`;groups.set(c.key,input);
+      }
       if(!input.ids.includes(it.inst.id))input.ids.push(it.inst.id);
     }
-    return [...groups.values()];
+    return [...groups.values()].map(input=>{
+      const quote=input.ids.includes('test10')?currentLiveQuote(liveQuoteKey({source:input.body.source!,ticker:input.body.ticker!})):undefined;
+      if(quote)input.body.live={price:quote.price,time:quote.time/1000};
+      const basisFingerprint=input.fingerprint+':'+input.ids.join(',');
+      return {...input,basisFingerprint,fingerprint:basisFingerprint+':'+JSON.stringify(input.body.live||null)};
+    });
   }
   setBotResult(key:string,value:{response?:BotResponse;error?:string}):void {
     if(!this.botAllowed)return;
@@ -149,7 +160,8 @@ export class IndicatorsController implements IndicatorsControllerLike {
   private mathAdjusted = false;
   private mathActive = true;
   setMathActive(value:boolean) {if(this.mathActive===value)return;this.mathActive=value;for(const it of this.items)if(it.inst.id===MATH_BOT_ID)it.series.invalidate();this.refresh();}
-  setMathAdjusted(value:boolean) {if(this.mathAdjusted!==value){this.mathAdjusted=value;this.mathResults.clear();this.refresh();}}
+  setMathAdjusted(value:boolean) {if(this.mathAdjusted!==value){this.mathAdjusted=value;this.mathResults.clear();this.botResults.clear();
+    for(const it of this.items)if(it.inst.id===MATH_BOT_ID||isTestBot(it.inst.id))it.series.invalidate();this.refresh();}}
   private mathIdentity(it:Item|undefined) {
     const e=this.dataOf(it);if(!it||!e)return null;
     const seconds=e.getIntervalMs()/1000;

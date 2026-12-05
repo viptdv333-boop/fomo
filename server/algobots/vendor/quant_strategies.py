@@ -1,4 +1,4 @@
-"""Five closed-bar strategies shared by replay, entry worker and risk worker.
+"""Closed-bar strategies shared by replay, entry worker and risk worker.
 
 Public-rule intraday adaptations; their implementation is not a profitability
 claim. No broker, account state, future candle or order side effects here.
@@ -10,17 +10,32 @@ import math
 from statistics import mean, pstdev
 from .entry_indicators import _rma
 from . import quant_entry_filters as entry_filters
+from . import quant_momentum as momentum
+from . import quant_elder as elder
 
 MSK = timezone(timedelta(hours=3))
 VERSION = 1
-STRATEGIES = {
+_BASE_NAMES = {
     'noise_area': 'Noise Area + VWAP',
     'connors_rsi2': 'RSI(2) · откат по тренду',
     'bb20_reentry': 'Bollinger · возврат в диапазон',
     'double_seven': 'Double Seven',
     'ibs_one_bar': 'IBS · возврат после крайнего закрытия',
 }
+STRATEGIES = {
+    **_BASE_NAMES,
+    'opening_range_breakout': 'ORB · пробой диапазона открытия',
+    'intraday_momentum': 'Внутридневной импульс',
+    'time_series_momentum': 'Time-series momentum · свинг',
+    elder.FAMILY: elder.NAME,
+}
 PRIORITY = tuple(STRATEGIES)
+BASE_STRATEGIES = tuple(_BASE_NAMES)
+
+
+def for_horizon(horizon):
+    return BASE_STRATEGIES + ((*momentum.SESSION_FAMILIES, elder.FAMILY) if horizon == 'intraday'
+                              else (momentum.SWING_FAMILY,))
 
 
 def timestamp(value):
@@ -53,9 +68,9 @@ def closed_bars(rows, seconds, now):
     return result
 
 
-def evaluate(rows, seconds, now, *, entry_checks=True, _prepared=None):
+def evaluate(rows, seconds, now, *, entry_checks=True, session_windows=(), exit_level=None, _prepared=None):
     """Return last CLOSED bar's entry/exit decisions, never infer live-bar closure."""
-    bars = closed_bars(rows, seconds, now) if _prepared is None else _prepared['bars']
+    bars = closed_bars(rows, seconds, now) if _prepared is None else _prepared["bars"]
     if len(bars) < 201:
         return None
     c = [b['c'] for b in bars] if _prepared is None else _prepared['closes']
@@ -69,9 +84,11 @@ def evaluate(rows, seconds, now, *, entry_checks=True, _prepared=None):
     if _prepared is None:
         tr = [None] + [max(b['h']-b['l'], abs(b['h']-p['c']), abs(b['l']-p['c']))
                        for p, b in zip(bars, bars[1:])]
-        atr = _rma(tr, 14)[-1]
+        atr_series = _rma(tr, 14)
+        atr = atr_series[-1]
     else:
         atr = _prepared['atr']
+        atr_series = [_prepared['previous_atr'], atr]
     if not atr or not math.isfinite(atr):
         return None
     last = bars[-1]
@@ -89,8 +106,7 @@ def evaluate(rows, seconds, now, *, entry_checks=True, _prepared=None):
     moves = []
     for day in days[-15:-1]:
         own = sessions[day]
-        same = (next((b for b in own if datetime.fromtimestamp(b['t'], MSK).time() == slot), None)
-                if _prepared is None else _prepared['slots'][day].get(slot))
+        same = (next((b for b in own if datetime.fromtimestamp(b['t'], MSK).time() == slot), None) if _prepared is None else _prepared['slots'][day].get(slot))
         if same:
             moves.append(abs(same['c']/own[0]['o']-1))
     noise = None
@@ -100,6 +116,14 @@ def evaluate(rows, seconds, now, *, entry_checks=True, _prepared=None):
         opening, prev = today[0]['o'], sessions[days[-2]][-1]['c']
         vwap = sum((b['h']+b['l']+b['c'])/3*b['v'] for b in today)/volume
         noise = max(opening, prev)*(1+sigma), min(opening, prev)*(1-sigma), vwap
+    extra = {}
+    if seconds == 900 and session_windows:
+        extra = momentum.session_facts(today, sessions, days, session_windows, MSK)
+    if seconds == 3600:
+        lookback = momentum.SWING_BARS
+        extra = dict(swing_atr=(c[-1]-c[-1-lookback])/atr,
+                     previous_swing_atr=(c[-2]-c[-2-lookback])/atr_series[-2]
+                     if atr_series[-2] else None)
     decisions = {}
     for side in (1, -1):
         trend = side*(c[-1]-ma200) > 0
@@ -119,8 +143,16 @@ def evaluate(rows, seconds, now, *, entry_checks=True, _prepared=None):
                  'bb20_reentry': side*(c[-1]-mid) > 0,
                  'double_seven': side*c[-1] == max(side*x for x in c[-7:]),
                  'ibs_one_bar': True}
-        for name in STRATEGIES:
+        for name in BASE_STRATEGIES:
             decisions[(name, side)] = dict(enter=bool(entries[name]), exit=bool(exits[name]))
+        for name in momentum.SESSION_FAMILIES + (momentum.SWING_FAMILY,):
+            enter = momentum.confirms(momentum.entry_conditions(name, side, extra, c[-1]))
+            if name == 'opening_range_breakout':
+                level = exit_level if exit_level is not None else extra.get('orb_high' if side == 1 else 'orb_low')
+                leave = seconds == 900 and momentum.orb_lost(side, c[-1], level)
+            else:
+                leave = name == momentum.SWING_FAMILY and 'swing_atr' in extra and side*extra['swing_atr'] <= 0
+            decisions[(name, side)] = dict(enter=enter, exit=leave)
     packet = dict(version=VERSION, at=last['end'], close=c[-1], atr=atr,
                 rsi2=rsi, ibs=ibs, noise_ready=noise is not None, decisions=decisions,
                 facts=dict(previous_close=c[-2], sma200=ma200, sma5=ma5,
@@ -129,11 +161,19 @@ def evaluate(rows, seconds, now, *, entry_checks=True, _prepared=None):
                            min7=min(c[-7:]), max7=max(c[-7:]),
                            noise_upper=noise[0] if noise else None,
                            noise_lower=noise[1] if noise else None,
-                           vwap=noise[2] if noise else None))
+                           vwap=noise[2] if noise else None, **extra))
     if entry_checks:
         packet.update(entry_filter_version=entry_filters.VERSION,
                       entry_features=entry_filters.features(bars, atr, _widths=None if _prepared is None else _prepared['widths']))
+    for side in (1, -1):
+        packet['decisions'][(elder.FAMILY, side)] = dict(enter=False, exit=False)
     return packet
+
+
+def entry_stop(family, packet, tick, side):
+    if family == elder.FAMILY:
+        return elder.stop_price(packet.get('elder'), tick, side)
+    return stop_price(packet['close'], packet['atr'], tick, side)
 
 
 def stop_price(entry, atr, tick, side):

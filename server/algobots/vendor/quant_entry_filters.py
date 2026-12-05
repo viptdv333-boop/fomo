@@ -6,6 +6,7 @@ Only closed bars supplied by quant_strategies are accepted here.
 """
 import math
 from statistics import mean, pstdev
+from .quant_momentum import SESSION_FAMILIES, SWING_FAMILY
 
 VERSION = 'quant-entry-quality-20261129-v1'
 # Direction-normalized values: one policy per strategy for every instrument,
@@ -16,6 +17,8 @@ POLICIES = {
     'connors_rsi2': (('volume_relative20', '<=', 2.5554),),
     'double_seven': (('willr14', '>=', -49.5935), ('width_relative50', '>=', .7857)),
     'ibs_one_bar': (('width_relative50', '>=', .9802), ('prior_extreme20_atr', '>=', -3.9468)),
+    'elder_three_screens': (),  # Explicit three screens; no fitted filters from other families.
+    **{family: () for family in (*SESSION_FAMILIES, SWING_FAMILY)},
 }
 LABELS = {
     'change10_atr': 'Движение за 10 свечей по направлению сделки / ATR14',

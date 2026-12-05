@@ -1,0 +1,15 @@
+{
+  "repository": "terminal-3",
+  "commit": "4005dfffdcc2d9aed631ed9ac1394708ffc1d650",
+  "source_sha256": {
+    "entry_indicators.py": "637795737db690009bbb7189b487a75d76048cc9bad98d5d0b12a0e9e82cc828",
+    "quant_strategies.py": "6943baadc65a39fdafa9095d5a9ce11edb0b2b564261b21738a9adc12493b44f",
+    "quant_entry_filters.py": "710799d56e6a57e789e56fbfb79f384533e63ae9315ec02f9aa95e1cd5dc736f",
+    "quant_momentum.py": "699c2ceda00b0a8e13614c9e4399979483b6669bd3719fc59a570cc4ca3b51ee",
+    "quant_elder.py": "3762c2ed476dc631d8e816a82307548f72110ece4e1e227809319f5a93f41689"
+  },
+  "adaptations": [
+    "Chart timeframe whitelist 1m\u20131D",
+    "Causal prepared RSI/ATR/session/width inputs; formulas unchanged"
+  ]
+}

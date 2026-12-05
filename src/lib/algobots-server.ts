@@ -4,16 +4,37 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { z } from 'zod';
 import { canUseTestBots } from '@/lib/algobots-policy';
+import { TEST_BOTS } from '@/lib/algobots-policy';
+import { botSessions } from '@/lib/algobot-sessions';
 
 const num = z.number().finite();
+const candle=z.object({t:num,o:num.positive(),h:num.positive(),l:num.positive(),c:num.positive(),v:num.nonnegative()});
 const schema = z.object({
   seconds: z.number().int().min(60).max(86400), tick: num.positive(),
   horizon: z.enum(['intraday', 'swing']), moex: z.boolean(),
-  bars: z.array(z.object({t:num, o:num.positive(), h:num.positive(), l:num.positive(), c:num.positive(), v:num.nonnegative()})).min(1).max(20000),
+  bars: z.array(candle).min(1).max(20000),
+  source:z.string().regex(/^[a-z0-9_-]{1,30}$/).optional(),
+  ticker:z.string().min(1).max(80).optional(),
+  adjusted:z.boolean().optional(),
+  bots:z.array(z.enum(TEST_BOTS)).max(9).optional(),
+  contexts:z.object({hourly:z.array(candle).max(1000),fourHour:z.array(candle).max(1000)}).optional(),
+  live:z.object({price:num.positive(),time:num.positive()}).optional(),
 });
-const cache = new Map<string, { at:number; value:unknown; input:z.infer<typeof schema> }>();
+const cache = new Map<string, { at:number; value:unknown; input:z.infer<typeof schema>; owner:string; calendar:string }>();
 const pending = new Map<string, Promise<unknown>>();
 const requests = new Map<string, number>();
+
+/** Native TF appends preserve a virtual live entry; historical corrections rebuild it. */
+export function compatibleBotContext(old:z.infer<typeof schema>['contexts'],next:z.infer<typeof schema>['contexts']):boolean {
+  if(!old||!next)return old===next;
+  return (['hourly','fourHour'] as const).every(tf=>{
+    const current=new Map(next[tf].map(b=>[b.t,b]));
+    const overlap=old[tf].filter(b=>current.has(b.t));
+    return (!old[tf].length&&!next[tf].length)||!!overlap.length&&
+      overlap.every(b=>['o','h','l','c','v'].every(k=>b[k as keyof typeof b]===current.get(b.t)![k as keyof typeof b]))&&
+      (next[tf].at(-1)?.t??0)>=(old[tf].at(-1)?.t??0);
+  });
+}
 
 function calculate(input: unknown): Promise<unknown> {
   return new Promise((resolve, reject) => {
@@ -32,7 +53,7 @@ function calculate(input: unknown): Promise<unknown> {
   });
 }
 
-export async function handleSignalRequest(request: NextRequest, getUser:()=>Promise<{id:string;role:unknown}|null>, run=calculate) {
+export async function handleSignalRequest(request: NextRequest, getUser:()=>Promise<{id:string;role:unknown}|null>, run=calculate,calendar=botSessions) {
   const user = await getUser();
   if (!user?.id) return NextResponse.json({error:'Требуется вход'},{status:401});
   if (!canUseTestBots(user?.role)) return NextResponse.json({error:'Доступ только ADMIN и OWNER'},{status:403});
@@ -44,10 +65,18 @@ export async function handleSignalRequest(request: NextRequest, getUser:()=>Prom
   } catch { return NextResponse.json({error:'Некорректные свечи или ТФ'},{status:400}); }
   const now=Date.now()/1000;
   const bars=input.bars.filter(b=>b.t+input.seconds<=now).map(b=>({...b,isComplete:true}));
-  const key=createHash('sha256').update(JSON.stringify({...input,bars})).digest('hex');
+  const contexts=input.contexts?{hourly:input.contexts.hourly.filter(b=>b.t+3600<=now).map(b=>({...b,isComplete:true})),
+    fourHour:input.contexts.fourHour.filter(b=>b.t+14400<=now).map(b=>({...b,isComplete:true}))}:undefined;
+  input={...input,bars,...(contexts?{contexts}:{})};
+  // Broker calendar reads use this request's keys; errors affect only session bots.
+  const session_days=await calendar(input);
+  const calendarKey=JSON.stringify(session_days);
+  const key=createHash('sha256').update(JSON.stringify([user.id,input,session_days])).digest('hex');
   const hit=cache.get(key);
   const response=(value:unknown)=>NextResponse.json(value,{headers:{'Cache-Control':'no-store'}});
-  if(hit)return response(hit.value);
+  // Live Elder state must resume from the latest quote, not an older no-quote
+  // snapshot with identical closed bars that predates a virtual entry.
+  if(hit&&!input.bots?.includes('test10'))return response(hit.value);
   if(!pending.has(key)) {
     if(pending.size>=2 || now-(requests.get(user.id)||0)<2)
       return NextResponse.json({error:'Расчёт занят. Повтор через несколько секунд'},{status:429});
@@ -55,16 +84,18 @@ export async function handleSignalRequest(request: NextRequest, getUser:()=>Prom
     let resume:unknown;let start=200;
     for(const prior of [...cache.values()].reverse()){
       const old=prior.input;
-      if(old.seconds!==input.seconds||old.tick!==input.tick||old.horizon!==input.horizon||old.moex!==input.moex||!old.bars.length)continue;
+      if(prior.owner!==user.id||prior.calendar!==calendarKey||old.source!==input.source||old.ticker!==input.ticker||old.adjusted!==input.adjusted||
+         !compatibleBotContext(old.contexts,input.contexts)||
+         old.seconds!==input.seconds||old.tick!==input.tick||old.horizon!==input.horizon||old.moex!==input.moex||!old.bars.length)continue;
       const last=bars.findIndex(b=>b.t===old.bars[old.bars.length-1].t);
       const shift=old.bars.findIndex(b=>b.t===bars[0]?.t);
-      if(last<200||last>=bars.length-1||shift<0||old.bars.length-shift!==last+1)continue;
+      if(last<200||last>=bars.length||shift<0||old.bars.length-shift!==last+1)continue;
       if(!bars.slice(0,last+1).every((b,i)=>['t','o','h','l','c','v'].every(k=>b[k as keyof typeof b]===old.bars[i+shift][k as keyof typeof old.bars[0]])))continue;
       resume=prior.value;start=last+1;break;
     }
-    pending.set(key,run({...input,bars,now,_resume:resume,_start:start}).then(value=>{
+    pending.set(key,run({...input,bars,now,session_days,_resume:resume,_start:start}).then(value=>{
       if(cache.size>=8)cache.delete(cache.keys().next().value!);
-      cache.set(key,{at:now,value,input:{...input,bars}});return value;
+      cache.delete(key);cache.set(key,{at:now,value,input:{...input,bars},owner:user.id,calendar:calendarKey});return value;
     }).finally(()=>pending.delete(key)));
   }
   try{return response(await pending.get(key));}
