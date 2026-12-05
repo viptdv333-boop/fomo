@@ -4,7 +4,7 @@ import { quoteRequestBatches, LIST_QUOTE_POLL_MS } from "@/lib/quote-requests";
 import { useSession } from "next-auth/react";
 import { watchMoexQuotes } from "@/lib/chart/moex-quotes-client";
 import { currentLiveQuote, liveQuoteKey, listQuoteTime, newerListQuote, sameListQuote, subscribeLiveQuotes, withLiveQuote, type ListQuote } from "@/lib/chart/live-quotes";
-import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useT } from "@/lib/i18n/client";
@@ -646,7 +646,7 @@ export function useWatchlist() {
 }
 
 /** The watchlists as TABS above the list: the main list, the user's own lists, «+» to add one. The open list has a «⋯» menu. */
-export function ListSwitch({ wl }: { wl: ReturnType<typeof useWatchlist> }) {
+export function ListSwitch({ wl, actions }: { wl: ReturnType<typeof useWatchlist>; actions?: ReactNode }) {
   const { t } = useT();
   const [renaming, setRenaming] = useState(false);
   const [value, setValue] = useState("");
@@ -686,7 +686,7 @@ export function ListSwitch({ wl }: { wl: ReturnType<typeof useWatchlist> }) {
   };
   const item = "tv3-press tv3-hov flex h-9 w-full items-center gap-2 px-3.5 text-left text-[13.5px] cursor-pointer";
   return (
-    <div className="mb-1.5 flex items-center gap-1.5">
+    <div data-watchlist-toolbar className="mb-1.5 flex items-center gap-1.5">
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
         {renaming ? input : <WatchlistPicker wl={wl} />}
 
@@ -710,6 +710,7 @@ export function ListSwitch({ wl }: { wl: ReturnType<typeof useWatchlist> }) {
           </svg>
         </button>
       )}
+      {actions}
       {menu && (
         <PopupPortal>
           <div className="fixed inset-0 z-[55]" onClick={closeMenu} />
@@ -835,8 +836,7 @@ function Watchlist({
   return (
     <div className="flex flex-col min-h-0 flex-1">
       <div className="relative px-2.5 pb-2 shrink-0">
-        <ListSwitch wl={wl} />
-        <WatchlistSort value={sortMode} onChange={setSortMode} />
+        <ListSwitch wl={wl} actions={<><WatchlistSort value={sortMode} onChange={setSortMode} /><WatchlistViewOptions value={columns} onChange={setColumns} /></>} />
         <div className="flex items-center gap-1.5"><div className="relative min-w-0 flex-1">
             <svg className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--tv3-muted)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
               <circle cx="11" cy="11" r="7" />
@@ -849,7 +849,7 @@ function Watchlist({
               aria-label={t("shell.watch.filter")}
               className="w-full h-8 pl-8 pr-2 rounded-[10px] bg-[var(--tv3-fill)] text-[13px] text-[var(--tv3-text)] outline-none"
             />
-        </div><WatchlistViewOptions value={columns} onChange={setColumns} /></div>
+        </div></div>
         <button
           type="button"
           onClick={() => {

@@ -501,13 +501,12 @@ export default function AppTerminal({ selected, onSelectSymbol }: { selected: Te
                 <h2 className="sr-only">{t("mac.m.tabList")}</h2>
                 {effSeg === "watch" ? (
                   <div className="app-mac-lists">
-                    <div className="flex min-w-0 items-center gap-1.5"><div className="min-w-0 flex-1"><ListSwitch wl={watchlist} /></div><WatchlistViewOptions value={watchColumns} onChange={setWatchColumns} sparkAvailable={false} /></div>
+                    <ListSwitch wl={watchlist} actions={<><WatchlistSort value={sortMode} onChange={setSortMode} /><WatchlistViewOptions value={watchColumns} onChange={setWatchColumns} sparkAvailable={false} /></>} />
                   </div>
                 ) : (
                   <span className="app-mac-lists" />
                 )}
               </div>
-              {effSeg === "watch" && <div className="px-3"><WatchlistSort value={sortMode} onChange={setSortMode} /></div>}
               {effSeg === "watch" && watchlist.items.length > 14 && (
                 <label className="app-mac-filter">
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
