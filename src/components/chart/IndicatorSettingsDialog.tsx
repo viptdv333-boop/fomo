@@ -14,6 +14,7 @@ import { IND_ICONS } from "./icons";
 import { Toggle } from "./tv3-ui";
 import ModalPortal from "./ModalPortal";
 import SelectedIndicatorInputs from './SelectedIndicatorInputs';
+import ElderSettingsInfo from './ElderSettingsInfo';
 import ReferenceIndicatorSettings from './ReferenceIndicatorSettings';
 import { isSelectedReference } from '@/lib/chart/indicators/selected-reference';
 import { PIVOT_LEVELS, PIVOT_PERIODS, selectedPivotPeriods, pivotLevelNames, pivotType } from "@/lib/chart/indicators/pivots";
@@ -58,7 +59,7 @@ export default function IndicatorSettingsDialog({ controller, uid, onClose, onEd
 
 /* ───────────── small controls ───────────── */
 
-function NumField({ min, max, step, value, onCommit, className = "w-full" }: { min: number; max: number; step: number; value: number; onCommit: (v: number) => void; className?: string }) {
+function NumField({ min, max, step, value, onCommit, className = "w-full", id }: { min: number; max: number; step: number; value: number; onCommit: (v: number) => void; className?: string; id?:string }) {
   const [draft, setDraft] = useState(String(value));
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -67,6 +68,7 @@ function NumField({ min, max, step, value, onCommit, className = "w-full" }: { m
   return (
     <input
       ref={ref}
+      id={id}
       type="number"
       min={min}
       max={max}
@@ -257,17 +259,7 @@ function Body({ controller, uid, onClose, onEditSource }: { controller: Indicato
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3" role="tabpanel">
-          {tab==='inputs'&&def.id==='test10'&&<section className="mb-4 rounded-xl border border-[var(--tv3-hair)] bg-[var(--tv3-fill)] p-3 text-xs leading-relaxed text-[var(--tv3-text2)]" data-elder-rules>
-            <h3 className="font-semibold text-[var(--tv3-text)]">Как работают три экрана</h3>
-            <p className="mt-1">Откройте график <strong>15м</strong> и выберите <strong>«Интрадей»</strong>. Данные 4ч и 1ч загружаются автоматически.</p>
-            <ol className="mt-2 space-y-1">
-              <li><strong>1. Тренд · 4ч:</strong> наклон гистограммы MACD (12, 26, 9) задаёт направление.</li>
-              <li><strong>2. Откат · 1ч:</strong> Force Index EMA (2) должен идти против этого направления.</li>
-              <li><strong>3. Вход · 15м:</strong> свежая цена пробивает максимум или минимум закрытой свечи на один шаг цены.</li>
-            </ol>
-            <p className="mt-2"><strong>Стоп:</strong> за экстремумом часового отката + ATR (14). <strong>Выход:</strong> разворот наклона MACD 4ч или окончание срока удержания.</p>
-            <p className="mt-2">Это фиксированная версия стратегии: периоды и условия выше заданы в алгоритме. Её состояние видно в панели «Алгоботы» над графиком; вход, стоп и события выхода появляются после сигнала.</p>
-          </section>}
+          {tab==='inputs'&&def.id==='test10'&&<ElderSettingsInfo params={inst.params} />}
           {tab === "inputs" && <InputsTab def={def} params={inst.params} onSet={setParam} uid={uid} style={style} onStyle={pushStyle} />}
           {tab === "style" && (
             <StyleTab
@@ -321,7 +313,8 @@ function InputsTab({ def, params, onSet, uid, style, onStyle }: { def: Indicator
   const { t } = useT();
   if (def.id === 'pivots') return <PivotInputs params={params} style={style} onParam={onSet} onStyle={onStyle} uid={uid} />;
   if (def.id === 'auto_key_levels' || def.id === 'auto_pitchfork') return <SelectedIndicatorInputs def={def} params={params} onSet={onSet} />;
-  const list = def.params.filter((p) => p.type !== "color" && !(def.hiddenParams ?? []).includes(p.key));
+  const unused = def.id==='test10' ? params.elderStopMode==='structure' ? ['elderAtrPeriod','elderAtrMultiplier'] : params.elderStopMode==='atr' ? ['elderStopLookback'] : [] : [];
+  const list = def.params.filter((p) => p.type !== "color" && !(def.hiddenParams ?? []).includes(p.key) && !unused.includes(p.key));
   if (list.length === 0) return <p className="py-6 text-center text-xs text-[var(--tv3-muted)]">{t("ind2.set.noInputs")}</p>;
   const idOf = (k: string) => `indset-${uid}-${k}`;
   return (
@@ -347,7 +340,7 @@ function InputsTab({ def, params, onSet, uid, style, onStyle }: { def: Indicator
               {def.paramLabels?.[p.key] ?? t(`ind.p.${p.key}`)}
             </label>
             {p.type === "number" ? (
-              <NumField min={(p as NumberParam).min} max={(p as NumberParam).max} step={(p as NumberParam).step} value={Number(v)} onCommit={(n) => onSet(p.key, n)} />
+              <NumField id={idOf(p.key)} min={(p as NumberParam).min} max={(p as NumberParam).max} step={(p as NumberParam).step} value={Number(v)} onCommit={(n) => onSet(p.key, n)} />
             ) : p.type === "select" ? (
               <select id={idOf(p.key)} value={String(v)} onChange={(e) => onSet(p.key, e.target.value)} className={`${fieldCls} w-full`}>
                 {p.options.map((o) => (

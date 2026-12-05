@@ -4,9 +4,9 @@ import type {BotResult,BotView} from '../src/lib/chart/algobots';
 import {defaultParams,getIndicatorDef} from '../src/lib/chart/indicators/registry';
 
 const waiting:BotView={allowed:true,offsetMs:0};
-assert.match(botStatus(waiting,'test10',3600,'intraday').message,/15м/);
-assert.equal(botStatus(waiting,'test10',3600,'intraday').state,'blocked','wrong TF is explained before an API response');
-assert.match(botStatus(waiting,'test10',900,'swing').message,/Интрадей/);
+assert.equal(botStatus(waiting,'test10',3600,'intraday').state,'loading','Elder fetches its own configured entry timeframe');
+assert.equal(botStatus(waiting,'test7',3600,'intraday').state,'blocked','ORB retains its fixed working TF');
+assert.match(botStatus(waiting,'test7',900,'swing').message,/Интрадей/);
 assert.equal(botStatus(waiting,'test10',900,'intraday').state,'loading');
 assert.match(botRequirement('test9',900,'intraday'),/1ч/);
 assert.match(botRequirement('test3',900,'intraday',true),/временные/);
@@ -23,5 +23,5 @@ for(const side of [1,-1]){
 }
 const def=getIndicatorDef('test10')!,params=defaultParams(def);
 const wrong=def.compute([],params,{flow:null,intervalMs:3600000,bot:waiting});
-assert.match(wrong.error!,/15м/);assert.equal(wrong.pending,undefined);assert.equal(wrong.levels,undefined);
+assert.equal(wrong.error,undefined);assert.equal(wrong.pending,true);assert.equal(wrong.levels,undefined);
 console.log('PASS bot status: immediate TF/horizon guidance, loading, missing data, waiting, active long/short, access and transformed candles');

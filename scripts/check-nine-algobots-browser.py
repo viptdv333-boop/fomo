@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright,expect
 
 ROOT=Path(__file__).resolve().parents[1]
 NAMES=['Noise Area + VWAP','RSI(2) · откат по тренду','Bollinger · возврат в диапазон','Double Seven',
-       'IBS · крайнее закрытие','ORB · пробой открытия','Внутридневной импульс','Time-series momentum','Элдер · три экрана 4H/1H/15m']
+       'IBS · крайнее закрытие','ORB · пробой открытия','Внутридневной импульс','Time-series momentum','Элдер · три экрана']
 
 
 def main():

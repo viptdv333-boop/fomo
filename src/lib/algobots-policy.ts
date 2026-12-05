@@ -8,7 +8,7 @@ export const STRATEGY_BOTS = [
   {id:'test7',family:'opening_range_breakout',name:'ORB · пробой открытия'},
   {id:'test8',family:'intraday_momentum',name:'Внутридневной импульс'},
   {id:'test9',family:'time_series_momentum',name:'Time-series momentum'},
-  {id:'test10',family:'elder_three_screens',name:'Элдер · три экрана 4H/1H/15m'},
+  {id:'test10',family:'elder_three_screens',name:'Элдер · три экрана'},
 ] as const;
 export const TEST_BOTS = STRATEGY_BOTS.map(bot=>bot.id);
 export const strategyBotName = (id:string) => STRATEGY_BOTS.find(bot=>bot.id===id)?.name || id;

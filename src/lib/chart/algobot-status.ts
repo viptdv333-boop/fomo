@@ -3,7 +3,7 @@ import type { BotResult, BotView } from './algobots';
 export function botRequirement(id:string, seconds:number, horizon:string, transformed=false):string {
   if(transformed)return 'Выберите обычные временные свечи';
   if(id==='test9'&&(seconds!==3600||horizon!=='swing'))return 'Выберите график 1ч и срок удержания «Свинг»';
-  if(['test7','test8','test10'].includes(id)&&(seconds!==900||horizon!=='intraday'))return 'Выберите график 15м и срок удержания «Интрадей»';
+  if(['test7','test8'].includes(id)&&(seconds!==900||horizon!=='intraday'))return 'Выберите график 15м и срок удержания «Интрадей»';
   return '';
 }
 

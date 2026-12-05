@@ -6,9 +6,18 @@ import { z } from 'zod';
 import { canUseTestBots } from '@/lib/algobots-policy';
 import { TEST_BOTS } from '@/lib/algobots-policy';
 import { botSessions } from '@/lib/algobot-sessions';
+import {elderConfigError,elderSeconds} from '@/lib/chart/elder-config';
 
 const num = z.number().finite();
 const candle=z.object({t:num,o:num.positive(),h:num.positive(),l:num.positive(),c:num.positive(),v:num.nonnegative()});
+const tf=z.enum(['1','5','15','60','240','D','W']);
+const elderSchema=z.object({
+  trendTf:tf.default('240'),pullbackTf:tf.default('60'),entryTf:z.enum(['1','5','15','60','240','D']).default('15'),
+  macdFast:num.int().min(1).max(100).default(12),macdSlow:num.int().min(2).max(200).default(26),macdSignal:num.int().min(1).max(100).default(9),
+  forcePeriod:num.int().min(1).max(100).default(2),entryTicks:num.int().min(0).max(100).default(1),
+  stopMode:z.enum(['structure_atr','structure','atr']).default('structure_atr'),atrPeriod:num.int().min(1).max(100).default(14),
+  atrMultiplier:num.min(0).max(10).default(1),stopTicks:num.int().min(0).max(100).default(0),stopLookback:num.int().min(0).max(200).default(0),
+}).superRefine((value,ctx)=>{const error=elderConfigError(value);if(error)ctx.addIssue({code:z.ZodIssueCode.custom,message:error});});
 const schema = z.object({
   seconds: z.number().int().min(60).max(86400), tick: num.positive(),
   horizon: z.enum(['intraday', 'swing']), moex: z.boolean(),
@@ -19,6 +28,7 @@ const schema = z.object({
   bots:z.array(z.enum(TEST_BOTS)).max(9).optional(),
   contexts:z.object({hourly:z.array(candle).max(1000),fourHour:z.array(candle).max(1000)}).optional(),
   live:z.object({price:num.positive(),time:num.positive()}).optional(),
+  elder:elderSchema.optional(),
 });
 const cache = new Map<string, { at:number; value:unknown; input:z.infer<typeof schema>; owner:string; calendar:string }>();
 const pending = new Map<string, Promise<unknown>>();
@@ -63,10 +73,11 @@ export async function handleSignalRequest(request: NextRequest, getUser:()=>Prom
     const text=await request.text();if(text.length>4_000_000)throw new Error();
     input=schema.parse(JSON.parse(text));
   } catch { return NextResponse.json({error:'Некорректные свечи или ТФ'},{status:400}); }
+  if(input.elder&&input.seconds!==elderSeconds(input.elder.entryTf))return NextResponse.json({error:'Свечи должны соответствовать настроенному экрану входа Элдера'},{status:422});
   const now=Date.now()/1000;
   const bars=input.bars.filter(b=>b.t+input.seconds<=now).map(b=>({...b,isComplete:true}));
-  const contexts=input.contexts?{hourly:input.contexts.hourly.filter(b=>b.t+3600<=now).map(b=>({...b,isComplete:true})),
-    fourHour:input.contexts.fourHour.filter(b=>b.t+14400<=now).map(b=>({...b,isComplete:true}))}:undefined;
+  const contexts=input.contexts?{hourly:input.contexts.hourly.filter(b=>b.t+(input.elder?elderSeconds(input.elder.pullbackTf):3600)<=now).map(b=>({...b,isComplete:true})),
+    fourHour:input.contexts.fourHour.filter(b=>b.t+(input.elder?elderSeconds(input.elder.trendTf):14400)<=now).map(b=>({...b,isComplete:true}))}:undefined;
   input={...input,bars,...(contexts?{contexts}:{})};
   // Broker calendar reads use this request's keys; errors affect only session bots.
   const session_days=await calendar(input);
@@ -85,6 +96,7 @@ export async function handleSignalRequest(request: NextRequest, getUser:()=>Prom
     for(const prior of [...cache.values()].reverse()){
       const old=prior.input;
       if(prior.owner!==user.id||prior.calendar!==calendarKey||old.source!==input.source||old.ticker!==input.ticker||old.adjusted!==input.adjusted||
+         JSON.stringify(old.elder)!==JSON.stringify(input.elder)||
          !compatibleBotContext(old.contexts,input.contexts)||
          old.seconds!==input.seconds||old.tick!==input.tick||old.horizon!==input.horizon||old.moex!==input.moex||!old.bars.length)continue;
       const last=bars.findIndex(b=>b.t===old.bars[old.bars.length-1].t);

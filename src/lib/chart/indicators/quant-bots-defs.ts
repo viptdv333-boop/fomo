@@ -3,6 +3,7 @@ import {STRATEGY_BOTS} from '../../algobots-policy';
 import type {BotResult} from '../algobots';
 import {formatPrice,inferPrecision} from '../format';
 import {botRequirement} from '../algobot-status';
+import {ELDER_PARAMS,ELDER_LABELS,ELDER_GROUPS,elderConfig,elderConfigError,elderTfLabel} from '../elder-config';
 
 const tags=['NA','RSI2','BB','DS','IBS','ORB','IM','TSM','ELD'];
 type Extra={bot:BotResult;indices:number[];trades:{from:number;to:number;entry:number;stop:number;exit:number}[];exitIndex?:number;precision:number};
@@ -11,14 +12,16 @@ export const QUANT_BOT_DEFS:IndicatorDef[]=STRATEGY_BOTS.map(({id,name},k)=>({
   id,category:'algobots',pane:'overlay',fixedPane:true,fmt:'price',
   label:name,keywords:`algo ${name} ${id} ${tags[k]}`,
   params:[
+    ...(id==='test10'?ELDER_PARAMS:[]),
     {key:'tickSize',type:'number',min:0,max:100000,step:.00000001,default:0},
-    {key:'botHorizon',type:'select',default:'auto',options:[{value:'auto',label:'По ТФ: до 1ч интрадей, от 1ч свинг'},{value:'intraday',label:'Интрадей'},{value:'swing',label:'Свинг'}]},
+    {key:'botHorizon',type:'select',default:'auto',options:[{value:'auto',label:id==='test10'?'Авто: по таймфрейму экрана входа':'По ТФ: до 1ч интрадей, от 1ч свинг'},{value:'intraday',label:'Интрадей'},{value:'swing',label:'Свинг'}]},
     {key:'showBotHistory',type:'boolean',default:true},
     {key:'botEntryColor',type:'color',default:'#f59e0b'},
     {key:'botStopColor',type:'color',default:'#ef4444'},
     {key:'botExitColor',type:'color',default:'#0ea5e9'},
   ],styleParams:['botEntryColor','botStopColor','botExitColor'],
-  title:()=>name,
+  ...(id==='test10'?{paramLabels:ELDER_LABELS,paramGroup:ELDER_GROUPS}:{}),
+  title:p=>{if(id!=='test10')return name;const c=elderConfig(p);return `Элдер · ${[c.trendTf,c.pullbackTf,c.entryTf].map(elderTfLabel).join(' / ')}`;},
   legendTip(res){const b=(res.extra as Extra|undefined)?.bot;return b?`${b.context||''} ${b.rule}. Сигналы и реконструкция по OHLCV; заявки не отправляются. Фиксированного тейка нет.`:undefined;},
   legendItems(res){const e=res.extra as Extra|undefined,b=e?.bot;if(!b)return [];
     const price=(v:number)=>formatPrice(v,e!.precision,'ru-RU');
@@ -32,11 +35,19 @@ export const QUANT_BOT_DEFS:IndicatorDef[]=STRATEGY_BOTS.map(({id,name},k)=>({
     if(view.error)return {plots:[],error:view.error};
     const seconds=(env?.intervalMs||900000)/1000;
     const horizon=p.botHorizon==='auto'?(seconds>=3600?'swing':'intraday'):String(p.botHorizon);
-    const requirement=botRequirement(id,seconds,horizon);
+    const requirement=id==='test10'?elderConfigError(elderConfig(p)):botRequirement(id,seconds,horizon);
     if(requirement)return {plots:[],error:requirement};
     const bot=view.response?.bots[id];if(!bot)return {plots:[],pending:true};
     const precision=env?.pricePrecision??inferPrecision(candles),price=(v:number)=>formatPrice(v,precision,'ru-RU');
-    const index=(t:number)=>candles.findIndex(c=>Math.abs(c.t-(t*1000+view.offsetMs))<1);
+    const index=(t:number)=>{
+      const at=t*1000+view.offsetMs;
+      if(id!=='test10')return candles.findIndex(c=>Math.abs(c.t-at)<1);
+      // A signal from another entry TF belongs to its containing chart candle,
+      // never the previous session or an unrelated nearest bar across a gap.
+      let lo=0,hi=candles.length-1,found=-1;
+      while(lo<=hi){const mid=(lo+hi)>>1;if(candles[mid].t<=at){found=mid;lo=mid+1;}else hi=mid-1;}
+      return found>=0&&at<candles[found].t+(env?.intervalMs||900000)?found:-1;
+    };
     const levels:LevelSpec[]=[];
     if(bot.active){
       const fromIndex=Math.max(0,index(bot.active.t));

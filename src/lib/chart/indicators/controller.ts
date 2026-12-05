@@ -17,6 +17,7 @@ import { canUseTestBots, isTestBot, isRestrictedBot } from '../../algobots-polic
 import { botInput, type BotInput, type BotResponse, type BotView } from '../algobots';
 import { currentLiveQuote, liveQuoteKey } from '../live-quotes';
 import { botStatus, type BotStatus } from '../algobot-status';
+import {elderConfig,elderConfigError,elderSeconds} from '../elder-config';
 import {MATH_BOT_ID, mathClosedBars, type MathInput, type MathPacket, type MathView, type MathForecast} from '../math-forecast';
 
 /** Old templates may contain the entire workspace. Only the source chart's
@@ -114,25 +115,28 @@ export class IndicatorsController implements IndicatorsControllerLike {
     const moex=e.flow.sourceName==='moex';
     const offsetMs=moex?10800000-e.flow.wallShiftMs:0;
     const tick=Number(it.inst.params.tickSize)||e.flow.nativeTick||Math.pow(10,-e.getPrecision());
-    const horizon=(it.inst.params.botHorizon==='auto'?(seconds>=3600?'swing':'intraday'):it.inst.params.botHorizon) as 'intraday'|'swing';
+    const elder=it.inst.id==='test10'?elderConfig(it.inst.params):undefined;
+    const workingSeconds=elder?elderSeconds(elder.entryTf):seconds;
+    const horizon=(it.inst.params.botHorizon==='auto'?(workingSeconds>=3600?'swing':'intraday'):it.inst.params.botHorizon) as 'intraday'|'swing';
     const candles=e.getCandles();
     let last=candles.length-1;
     while(last>=0 && candles[last].t-offsetMs+seconds*1000>Date.now())last--;
-    const key=JSON.stringify([this.botUser,e.flow.sourceName,e.opts.scaleSymbol,seconds,horizon,tick,this.mathAdjusted,last>=0?candles[last].t:0]);
-    return {e,seconds,offsetMs,tick,horizon,moex,key};
+    const key=JSON.stringify([this.botUser,e.flow.sourceName,e.opts.scaleSymbol,seconds,horizon,tick,this.mathAdjusted,...(elder?[elder]:[]),last>=0?candles[last].t:0]);
+    return {e,seconds,offsetMs,tick,horizon,moex,key,elder};
   }
   botInputs():BotInput[] {
     if(!this.botAllowed)return [];
     const groups=new Map<string,BotInput>();
     for(const it of this.items){
       if(!isTestBot(it.inst.id)||!it.inst.visible)continue;
-      const c=this.botIdentity(it);if(!c||c.seconds<60||c.seconds>86400||c.e.isTransformed())continue;
+      const c=this.botIdentity(it);if(!c||(!c.elder&&(c.seconds<60||c.seconds>86400))||c.e.isTransformed())continue;
+      if(c.elder&&elderConfigError(c.elder))continue;
       if(it.inst.style?.tf?.[tfGroupOf(c.e.getIntervalMs())]===false)continue;
       let input=groups.get(c.key);
       if(!input){
         const source=c.e.flow.sourceName,ticker=c.e.opts.scaleSymbol||'UNKNOWN';
         input=botInput(c.e.getCandles(),c.seconds,c.offsetMs,c.tick,c.horizon,c.moex,c.key,Date.now(),
-          {source,ticker,adjusted:this.mathAdjusted});
+            {source,ticker,adjusted:this.mathAdjusted,...(c.elder?{elder:c.elder}:{})});
         input.label=`${ticker} · ${c.e.opts.intervalLabel}`;groups.set(c.key,input);
       }
       if(!input.ids.includes(it.inst.id))input.ids.push(it.inst.id);
@@ -157,7 +161,8 @@ export class IndicatorsController implements IndicatorsControllerLike {
     return this.items.filter(it=>isTestBot(it.inst.id)&&it.inst.visible).flatMap(it=>{
       const c=this.botIdentity(it);
       if(!c||it.inst.style?.tf?.[tfGroupOf(c.e.getIntervalMs())]===false)return [];
-      const {bot,...state}=botStatus(this.botView(it),it.inst.id,c.seconds,c.horizon,c.e.isTransformed());
+      const view=this.botView(it),configError=c.elder?elderConfigError(c.elder):'';
+      const {bot,...state}=botStatus({...view,...(configError?{error:configError}:{})},it.inst.id,c.seconds,c.horizon,c.e.isTransformed());
       return [{uid:it.inst.uid,id:it.inst.id,name:it.def.title(it.inst.params),
         chart:`${c.e.opts.scaleSymbol} · ${c.e.opts.intervalLabel}`,precision:c.e.getPrecision(),
         history:it.inst.params.showBotHistory!==false,
@@ -169,7 +174,7 @@ export class IndicatorsController implements IndicatorsControllerLike {
     const c=this.botIdentity(it);
     return {allowed:this.botAllowed,offsetMs:c?.offsetMs??0,
       ...(c?this.botResults.get(c.key):{}),
-      ...(!c||c.seconds<60||c.seconds>86400?{error:'Выберите временной ТФ от 1м до 1Д'}:{})};
+      ...(!c||(!c.elder&&(c.seconds<60||c.seconds>86400))?{error:'Выберите временной ТФ от 1м до 1Д'}:{})};
   }
   private mathResults = new Map<string,{packet?:MathPacket;error?:string;selected?:string;selectedForecast?:MathForecast}>();
   private mathAdjusted = false;

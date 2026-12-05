@@ -9,7 +9,8 @@ from datetime import datetime
 import json
 import sys
 from vendor import quant_strategies as engine, quant_entry_filters as filters
-from vendor import quant_momentum as momentum, quant_elder as elder
+from vendor import quant_momentum as momentum
+import elder_strategy as elder
 from elder_status import explain as explain_elder
 
 IDS=dict(zip(engine.PRIORITY,('test2','test3','test4','test5','test6','test7','test8','test9','test10')))
@@ -24,7 +25,7 @@ RULES={
  'time_series_momentum':'48-часовое движение больше не поддерживает направление сделки',
  elder.FAMILY:'Разворот наклона MACD-гистограммы закрытой 4H против позиции',
 }
-VERSION='terminal-3:4005dfff/'+filters.VERSION+'/nine-bots-v1'
+VERSION='terminal-3:4005dfff/'+filters.VERSION+'/nine-bots-v2-elder-config'
 
 
 def windows(data,day):
@@ -51,7 +52,9 @@ def packets(rows,seconds,start=200,data=None):
 
 
 def permitted_family(name,data):
-    if name in momentum.SESSION_FAMILIES or name==elder.FAMILY:
+    if name==elder.FAMILY:
+        return data['seconds']==elder.TIMEFRAMES[elder.settings(data.get('elder'))['entryTf']]
+    if name in momentum.SESSION_FAMILIES:
         return data['seconds']==900 and data['horizon']=='intraday'
     if name==momentum.SWING_FAMILY:return data['seconds']==3600 and data['horizon']=='swing'
     return True
@@ -79,18 +82,19 @@ def entry(out,bar,side,stop,price=None,at=None,**extra):
 
 def elder_replay(data,rows,out,start):
     context=data.get('contexts') or {}
+    cfg=elder.settings(data.get('elder'));entry_seconds=elder.TIMEFRAMES[cfg['entryTf']];history=elder.history(cfg)
     raw=lambda bars:[dict(b,isComplete=True,close_time=b['end']) for b in bars]
-    slow=raw(engine.closed_bars(context.get('fourHour',[]),14400,data['now']))
-    hourly=raw(engine.closed_bars(context.get('hourly',[]),3600,data['now']))
+    slow=raw(elder.closed_bars(context.get('fourHour',[]),elder.TIMEFRAMES[cfg['trendTf']],data['now']))
+    hourly=raw(elder.closed_bars(context.get('hourly',[]),elder.TIMEFRAMES[cfg['pullbackTf']],data['now']))
     slow_ends=[b['end'] for b in slow];hour_ends=[b['end'] for b in hourly];cache={}
     def screens(prior,at):
         a,b=bisect_right(slow_ends,prior['end']),bisect_right(hour_ends,prior['end']);key=(a,b)
         if key not in cache:
-            cache[key]=elder.screens(slow[max(0,a-200):a],hourly[max(0,b-200):b],raw([prior]),prior['end'])
+            cache[key]=elder.screens(slow[max(0,a-history):a],hourly[max(0,b-history):b],raw([prior]),prior['end'],cfg)
         value=cache[key]
-        if not value or not 0<=at-prior['end']<900:return None
-        value=dict(value,high=prior['h'],low=prior['l'],entry_bar_end=prior['end'],valid_until=prior['end']+900)
-        value['trigger']={str(s):elder.boundary(prior['h'] if s==1 else prior['l'],data['tick'],s) for s in (1,-1)}
+        if not value or not 0<=at-prior['end']<entry_seconds:return None
+        value=dict(value,high=prior['h'],low=prior['l'],entry_bar_end=prior['end'],valid_until=prior['end']+entry_seconds)
+        value['trigger']={str(s):elder.boundary(prior['h'] if s==1 else prior['l'],data['tick'],s,cfg) for s in (1,-1)}
         return value
     out.setdefault('used',[])
     for i in range(max(1,start),len(rows)):
@@ -99,10 +103,10 @@ def elder_replay(data,rows,out,start):
             s=active['side']
             # A live entry may follow this bar's earlier wick: do not claim an earlier stop.
             stop_hit=(not active.get('live') or active['at']<bar['t']) and (bar['l']<=active['stop'] if s==1 else bar['h']>=active['stop'])
-            leave=elder.exit_signal(slow,active['at'],bar['end'],s)
+            leave=elder.exit_signal(slow,active['at'],bar['end'],s,cfg)
             if stop_hit or leave or expire(active,bar,data,elder.FAMILY):
                 price=(min(bar['o'],active['stop']) if s==1 else max(bar['o'],active['stop'])) if stop_hit else bar['c']
-                finish(out,bar,price,'stop' if stop_hit else 'exit',RULES[elder.FAMILY])
+                finish(out,bar,price,'stop' if stop_hit else 'exit',out['rule'])
             continue
         local=datetime.fromtimestamp(bar['t'],engine.MSK)
         if data['moex'] and (local.weekday()>=5 or not (7,6)<=(local.hour,local.minute)<(23,30)):continue
@@ -110,7 +114,9 @@ def elder_replay(data,rows,out,start):
         if not e:continue
         s=1 if e['macd_slope']>0 else -1;trigger=e['trigger'][str(s)]
         if s*e['macd_slope']<=0 or s*e['force2']>=0 or not (bar['h']>=trigger if s==1 else bar['l']<=trigger):continue
-        stop=elder.stop_price(e,data['tick'],s);price=max(bar['o'],trigger) if s==1 else min(bar['o'],trigger)
+        price=max(bar['o'],trigger) if s==1 else min(bar['o'],trigger)
+        try:stop=elder.stop_price(e,data['tick'],s,cfg,price)
+        except ValueError:continue
         if s*(price-stop)<=0:continue
         entry(out,bar,s,stop,price,bar['t'],historical=True);out['used'].append([prior['end'],s])
         if bar['l']<=stop if s==1 else bar['h']>=stop:
@@ -121,8 +127,8 @@ def elder_replay(data,rows,out,start):
     if out['active']:
         a=out['active'];s=a['side']
         if s*(quote['price']-a['stop'])<=0:finish(out,dict(prior,t=prior['end']),quote['price'],'stop','Свежая котировка за стопом',now)
-        elif elder.exit_signal(slow,a['at'],now,s) or expire(a,dict(prior,end=now),data,elder.FAMILY):
-            finish(out,dict(prior,t=prior['end']),quote['price'],'exit',RULES[elder.FAMILY],now)
+        elif elder.exit_signal(slow,a['at'],now,s,cfg) or expire(a,dict(prior,end=now),data,elder.FAMILY):
+            finish(out,dict(prior,t=prior['end']),quote['price'],'exit',out['rule'],now)
         return
     if not e:return
     local=datetime.fromtimestamp(now,engine.MSK)
@@ -131,7 +137,8 @@ def elder_replay(data,rows,out,start):
     for s in (1,-1):
         if [prior['end'],s] in out['used'] or (prior['end'],s) in out['used']:continue
         if not elder.permits(e,s,quote['price'],now):continue
-        stop=elder.stop_price(e,data['tick'],s)
+        try:stop=elder.stop_price(e,data['tick'],s,cfg,quote['price'])
+        except ValueError:continue
         if s*(quote['price']-stop)<=0:continue
         entry(out,dict(prior,t=prior['end']),s,stop,quote['price'],now,live=True)
         out['used'].append([prior['end'],s]);break
@@ -139,6 +146,7 @@ def elder_replay(data,rows,out,start):
 
 
 def replay(data):
+    cfg=elder.settings(data.get('elder'));data=dict(data,elder=cfg)
     seconds,now,tick=data['seconds'],data['now'],data['tick'];rows=engine.closed_bars(data['bars'],seconds,now)
     resume=data.get('_resume')
     result=json.loads(json.dumps(resume['bots'])) if resume else {key:dict(events=[],trades=[],active=None,rule=RULES[name]) for name,key in IDS.items()}
@@ -171,20 +179,21 @@ def replay(data):
                 if name=='opening_range_breakout':extra['exitLevel']=packet['facts']['orb_high' if s==1 else 'orb_low']
             entry(out,bar,s,stop,**extra)
     if rows and packet is None:packet=next((p for _,p in packets(rows,seconds,len(rows)-1,data)),None)
+    result[IDS[elder.FAMILY]]['rule']=f"Разворот наклона MACD ({cfg['macdFast']},{cfg['macdSlow']},{cfg['macdSignal']}) закрытой {elder.label(cfg['trendTf'])} против позиции"
     if permitted_family(elder.FAMILY,data):elder_replay(data,rows,result[IDS[elder.FAMILY]],start if resume else 1)
     for name,key in IDS.items():
         out=result[key];visible_from=rows[max(0,len(rows)-300)]['t'] if rows else 0
         out['events']=[e for e in out['events'] if e['t']>=visible_from]
         out['trades']=[t for t in out.get('trades',[]) if t['endT']>=visible_from][-30:]
         out['status']=''
-        if not permitted_family(name,data):out['status']='Нужен график 1H и горизонт «Свинг»' if name==momentum.SWING_FAMILY else 'Нужен график 15m и горизонт «Интрадей»'
+        if not permitted_family(name,data):out['status']=f"Нужны свечи экрана входа {elder.label(cfg['entryTf'])}" if name==elder.FAMILY else 'Нужен график 1H и горизонт «Свинг»' if name==momentum.SWING_FAMILY else 'Нужен график 15m и горизонт «Интрадей»'
         elif name==elder.FAMILY:
             context=data.get('contexts') or {}
-            if not context.get('fourHour') or not context.get('hourly'):out['status']='Ожидаются старшие экраны 4H и 1H'
-            out['context']='4H MACD(12,26,9) → 1H Force Index(2) → 15m пробой; стоп: структура + 1 ATR H1'
+            if not context.get('fourHour') or not context.get('hourly'):out['status']=f"Ожидаются старшие экраны {elder.label(cfg['trendTf'])} и {elder.label(cfg['pullbackTf'])}"
+            out['context']=f"{elder.label(cfg['trendTf'])} MACD ({cfg['macdFast']},{cfg['macdSlow']},{cfg['macdSignal']}) → {elder.label(cfg['pullbackTf'])} Force Index ({cfg['forcePeriod']}) → {elder.label(cfg['entryTf'])} пробой + {cfg['entryTicks']} тиков"
             out['screens']=explain_elder(data)
             if not out['status'] and all(screen['state']=='unavailable' for screen in out['screens']):
-                out['status']='Экраны не готовы: нужна история 4ч/1ч и свежая закрытая 15м свеча'
+                out['status']=f"Экраны не готовы: нужна история {elder.label(cfg['trendTf'])}/{elder.label(cfg['pullbackTf'])} и свежая закрытая {elder.label(cfg['entryTf'])} свеча"
         elif not packet:out['status']='Нужно минимум 201 закрытая свеча'
         elif name=='noise_area' and not packet['noise_ready']:out['status']='Noise Area: нужны 14 прошлых сессий с этим временем свечи и объём'
         elif name in momentum.SESSION_FAMILIES and not packet['facts'].get('session_exit_at'):out['status']='Нужен подтверждённый календарь торгов этого инструмента'
