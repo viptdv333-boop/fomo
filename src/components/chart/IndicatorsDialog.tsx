@@ -18,6 +18,7 @@ import { IND_ICONS } from "./icons";
 import ModalPortal from "./ModalPortal";
 import MobileChartSheet from "./MobileChartSheet";
 import { RAIL_GLYPHS, TB_GLYPHS } from "./mac-glyph-data";
+import "./indicator-catalog.css";
 
 /* Indicator catalog, TradingView style: categories on the left (favorites, recently used, built-ins and the
    groups), search on top, add several indicators without closing, and the list of indicators on the chart. */
@@ -333,8 +334,8 @@ function DialogBody({ controller, onClose, onEditScript, windowId, onAlertFor }:
           isOn ? "bg-[var(--tv3-accent-soft)] text-[var(--tv3-accent)]" : "text-[var(--tv3-text2)] hover:bg-[var(--tv3-fill)]"
         }`}
       >
-        {icon}
-        <span className="flex-1 whitespace-nowrap">{label}</span>
+        <span className="shrink-0">{icon}</span>
+        <span className="min-w-0 flex-1 whitespace-normal break-words leading-snug">{label}</span>
         {count !== undefined && count > 0 && <span className="rounded-full bg-[var(--tv3-accent)] px-1.5 text-[10px] font-semibold leading-4 text-white">{count}</span>}
       </button>
     );
@@ -405,10 +406,11 @@ function DialogBody({ controller, onClose, onEditScript, windowId, onAlertFor }:
           role="dialog"
           aria-modal="true"
           aria-label={t("ind.title")}
-          className="flex h-[min(620px,92vh)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-[var(--tv3-card)] text-[var(--tv3-text)] shadow-[var(--tv3-shadow-pop)]"
+          data-indicator-catalog
+          className="flex flex-col overflow-hidden rounded-2xl bg-[var(--tv3-card)] text-[var(--tv3-text)] shadow-[var(--tv3-shadow-pop)]"
         >
           {/* header: title + search */}
-          <div className="flex items-center gap-3 border-b border-[var(--tv3-hair)] px-3 py-2">
+          <div className="flex shrink-0 items-center gap-3 border-b border-[var(--tv3-hair)] px-3 py-2">
             <h2 className="shrink-0 text-sm font-semibold text-[var(--tv3-text)]">{t("ind.title")}</h2>
             <div className="relative min-w-0 flex-1">
               <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--tv3-muted)]">{IND_ICONS.search(14)}</span>
@@ -446,7 +448,7 @@ function DialogBody({ controller, onClose, onEditScript, windowId, onAlertFor }:
             </button>
           </div>
 
-          <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
+          <div className="ind-catalog-body flex min-h-0 flex-1 flex-col sm:flex-row">
             {/* left column: categories */}
             <nav
               aria-label={t("ind.categories")}
@@ -513,13 +515,13 @@ function DialogBody({ controller, onClose, onEditScript, windowId, onAlertFor }:
                           >
                             <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: swatch && swatch.type === "color" ? swatch.default : "#9ca3af" }} />
                             <span className="min-w-0 flex-1">
-                              <span className="flex items-center gap-2">
-                                <span className="truncate text-xs font-semibold text-[var(--tv3-text)]">{name}{locked ? ' 🔒' : ''}</span>
+                              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                <span className="min-w-0 whitespace-normal break-words text-xs font-semibold text-[var(--tv3-text)]">{name}{locked ? ' 🔒' : ''}</span>
                                 <span className="shrink-0 rounded border border-[var(--tv3-hair)] px-1 text-[9px] uppercase leading-4 tracking-wide text-[var(--tv3-muted)]">
                                   {def.pane === "own" ? t("ind.pane.own") : t("ind.pane.overlay")}
                                 </span>
                               </span>
-                              <span className="mt-0.5 block truncate text-[11px] text-[var(--tv3-muted)]">{locked ? 'Доступ только ADMIN и OWNER' : canHere ? desc : t("win.catOnlyMain")}</span>
+                              <span className="mt-0.5 block whitespace-normal break-words text-[12px] leading-relaxed text-[var(--tv3-muted)]">{locked ? 'Доступ только ADMIN и OWNER' : canHere ? desc : t("win.catOnlyMain")}</span>
                             </span>
                             {n > 0 && (
                               <span className="shrink-0 rounded-full bg-[var(--tv3-fill)] px-1.5 text-[10px] font-semibold leading-4 text-[var(--tv3-text2)]">×{n}</span>
@@ -656,8 +658,8 @@ function ScriptsList({
               <li key={s.id} className="group flex items-center gap-2 px-3 py-1.5 hover:bg-[var(--tv3-fill3)]">
                 <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--tv3-accent)]" />
                 <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-2">
-                    <span className="truncate text-xs font-semibold text-[var(--tv3-text)]">{s.name}</span>
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="min-w-0 whitespace-normal break-words text-xs font-semibold text-[var(--tv3-text)]">{s.name}</span>
                     <span className="shrink-0 rounded border border-[var(--tv3-hair)] px-1 text-[9px] uppercase leading-4 tracking-wide text-[var(--tv3-muted)]">{t("isc.tag")}</span>
                     {n > 0 && <span className="shrink-0 rounded-full bg-[var(--tv3-fill)] px-1.5 text-[10px] font-semibold leading-4 text-[var(--tv3-text2)]">×{n}</span>}
                   </span>
@@ -749,8 +751,8 @@ function ActiveList({
             <div className="flex items-center gap-2 px-3 py-1.5">
               <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: swatchColor }} />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-xs font-semibold text-[var(--tv3-text)]">{def.label ?? t(`ind.${def.id}.name`)}</span>
-                <span className="block truncate font-mono text-[10px] text-[var(--tv3-muted)]">{def.title(inst.params)}</span>
+                <span className="block whitespace-normal break-words text-xs font-semibold text-[var(--tv3-text)]">{def.label ?? t(`ind.${def.id}.name`)}</span>
+                <span className="block whitespace-normal break-words font-mono text-[10px] text-[var(--tv3-muted)]">{def.title(inst.params)}</span>
               </span>
               <button
                 type="button"

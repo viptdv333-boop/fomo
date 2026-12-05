@@ -7,7 +7,7 @@ import { isDark, langOf, place, pill, precisionOf, rgba, type Box } from "./patt
 /* "Harmonic Patterns (auto)": AB=CD, Gartley, Bat, Butterfly, Crab, Deep Crab, Shark and Cypher, bullish and bearish, from the zigzag
    swings (analysis/harmonics.ts). Drawn the classic way: the two filled triangles X-A-B and B-C-D, the dashed connectors with the
    Fibonacci ratios written on them, the potential reversal zone (PRZ) as a box at D, two targets and the invalidation level.
-   A pattern whose D is still ahead is drawn with a dashed C-D leg to the projected D; the finished ones are faded.
+   A pattern whose D is still ahead is drawn with a dashed C-D leg to the projected D; targets appear only after a real D is confirmed. Finished patterns are faded.
    This file is the parameter schema, the legend and the canvas painter. */
 
 const N = (p: Params, k: string) => p[k] as number;
@@ -44,6 +44,7 @@ const WORDS: Record<string, [string, string, string]> = {
   t2: ["цель 2", "target 2", "目标2"],
   stop: ["отмена", "invalidation", "失效位"],
   none: ["гармонических паттернов нет", "no harmonic patterns", "无谐波形态"],
+  pendingTargets: ["цели после подтверждения D", "targets after D confirmation", "D 点确认后显示目标"],
 };
 
 const PARAM_OF: Record<HarmonicType, string> = {
@@ -67,6 +68,11 @@ export function harmonicStatusText(s: HarmonicStatus, locale: string): string {
 const word = (k: string, locale: string) => WORDS[k][idx3(locale)];
 /** 0.618, 1.27, 2: three decimals at most, no trailing zeros. */
 const ratioText = (v: number) => String(Math.round(v * 1000) / 1000);
+/** A projected/provisional D is not an established entry for price targets. */
+export function harmonicTargetsReady(pt: HarmonicPattern): boolean {
+  const d = pt.pts.at(-1);
+  return !!d?.confirmed && !d.projected && (pt.status === 'complete' || pt.status === 'target');
+}
 
 /* ───────────── compute ───────────── */
 
@@ -231,7 +237,7 @@ function paint(sc: SeriesContext, p: Params, res?: IndResult): void {
       ctx.setLineDash([]);
       if (pt.status !== "failed") tags.push({ x: Math.min(xb, pw - 8), y, text: `${doneAt >= 0 ? "✓ " : ""}${text} ${fmt(v)}`, col: c });
     };
-    if (showTargets) {
+    if (showTargets && harmonicTargetsReady(pt)) {
       level(pt.t1, col, [6, 4], word("t1", locale), pt.t1Idx);
       level(pt.t2, col, [6, 4], word("t2", locale), pt.t2Idx);
     }
@@ -388,11 +394,11 @@ export const harmonicDef: IndicatorDef = {
   alertLevels(res) {
     const ex = res.extra as Extra | undefined;
     if (!ex) return [];
-    // D of the patterns that are still on their way to it, the first target of the completed ones
+    // Unconfirmed/projected D until confirmation; the first target afterwards.
     return ex.patterns
       .filter(harmonicLive)
       .slice(0, 2)
-      .map((q) => (q.status === "forming" ? q.d : q.t1));
+      .map((q) => (harmonicTargetsReady(q) ? q.t1 : q.d));
   },
   legendItems(res, p, locale) {
     const ex = res.extra as Extra | undefined;
@@ -404,7 +410,8 @@ export const harmonicDef: IndicatorDef = {
       let text = `${harmonicName(pt.type, pt.dir, locale)} · ${harmonicStatusText(pt.status, locale)} · ${pt.confidence}%`;
       if (harmonicLive(pt)) {
         if (pt.status !== "complete") text += ` · PRZ ${fmt(pt.prz.lo)} – ${fmt(pt.prz.hi)}`;
-        text += ` · ${word("t1", locale)} ${fmt(pt.t1)} · ${word("t2", locale)} ${fmt(pt.t2)} · ${word("stop", locale)} ${fmt(pt.stop)}`;
+        text += harmonicTargetsReady(pt) ? ` · ${word("t1", locale)} ${fmt(pt.t1)} · ${word("t2", locale)} ${fmt(pt.t2)}` : ` · ${word("pendingTargets", locale)}`;
+        text += ` · ${word("stop", locale)} ${fmt(pt.stop)}`;
       }
       out.push({ text, color: pt.dir > 0 ? S(p, "hmColUp") : S(p, "hmColDown") });
     }

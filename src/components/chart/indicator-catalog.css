@@ -1,0 +1,30 @@
+/* Catalog only: override the compact mac-theme sheet, including app zoom. */
+html:root .tv3 [data-indicator-catalog][role="dialog"][aria-modal="true"][aria-label] {
+  width: min(1100px, calc(100vw / var(--app-display-scale, 1) - 32px)) !important;
+  height: min(780px, calc(100dvh / var(--app-display-scale, 1) - 32px)) !important;
+  max-width: calc(100vw / var(--app-display-scale, 1) - 32px) !important;
+  max-height: calc(100dvh / var(--app-display-scale, 1) - 32px) !important;
+}
+html:root .tv3 [data-indicator-catalog][role="dialog"] nav[aria-label] {
+  width: clamp(230px, 27%, 280px) !important;
+  min-width: 0;
+  overflow-x: hidden;
+}
+html:root .tv3 [data-indicator-catalog][role="dialog"] nav[aria-label] button {
+  height: auto;
+  min-height: 38px;
+  white-space: normal;
+}
+html:root .tv3 [data-indicator-catalog][role="dialog"] input[type="text"] {
+  padding-left: 32px !important;
+  padding-right: 10px !important;
+}
+@media (max-width: 639px) {
+  html:root .tv3 [data-indicator-catalog][role="dialog"] nav[aria-label] {
+    width: 100% !important;
+    max-height: 170px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow-y: auto;
+  }
+}
