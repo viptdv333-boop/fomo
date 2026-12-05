@@ -51,6 +51,8 @@ import {
 import { fetchContractInfo, lookupSecid, type ContractBadgeInfo } from "@/lib/market-client";
 import { ContractBadge } from "./ContractPicker";
 import { isTerminalSite } from "@/lib/site-mode";
+import WatchlistSort, { useWatchSort } from "./WatchlistSort";
+import { sortedWatchItems } from "@/lib/chart/watchlist-sort";
 import { FomoIdeasPanel, FomoPromoRow } from "./FomoPanel";
 import "./terminal-v3.css";
 import "./watchlist-tabs.css";
@@ -779,6 +781,7 @@ function Watchlist({
 }) {
   const { t, locale } = useT();
   const [filter, setFilter] = useState("");
+  const [sortMode, setSortMode] = useWatchSort(wl.activeId);
   const [columns, setColumns] = useWatchColumns();
   const [adding, setAdding] = useState(false);
   // badges (текущий / следующий / вечный ...) of the exact futures contracts in the list; the answer only has contracts
@@ -797,15 +800,15 @@ function Watchlist({
   const needle = norm(filter.trim());
   const shown = useMemo(
     () =>
-      items.filter(
+      sortedWatchItems(items.filter(
         (i) =>
           !needle ||
           norm(i.ticker).includes(needle) ||
           norm(i.dataTicker).includes(needle) ||
           norm(i.name).includes(needle) ||
           norm(instName(i, t)).includes(needle)
-      ).sort((a, b) => Number(wl.pinned(b)) - Number(wl.pinned(a))),
-    [items, needle, t, wl]
+      ), sortMode, i => { const q = quotes[qKey(i)]; return q?.changeBasis === "unavailable" ? null : q?.changePercent; }, wl.pinned),
+    [items, needle, t, wl, quotes, sortMode]
   );
   const [addSeed, setAddSeed] = useState("");
   const [rowMenu, setRowMenu] = useState<{ inst: TerminalInstrument; top: number; left: number; sub: boolean; naming: boolean } | null>(null);
@@ -826,12 +829,13 @@ function Watchlist({
     const idx = (n: number) => items.findIndex((i) => wlKey(i) === wlKey(shown[n]));
     if (shown[from] && shown[to]) wl.move(idx(from), idx(to));
   };
-  useRowReorder(boxRef, !needle && items.length > 1, moveRow);
+  useRowReorder(boxRef, !needle && items.length > 1, moveRow, undefined, undefined, sortMode === "manual");
   const btn = "mt-3 inline-flex items-center gap-1 px-3.5 h-8 rounded-[10px] bg-[var(--tv3-accent)] text-white text-[13px] font-semibold hover:bg-[var(--tv3-accent-hover)] cursor-pointer";
   return (
     <div className="flex flex-col min-h-0 flex-1">
       <div className="relative px-2.5 pb-2 shrink-0">
         <ListSwitch wl={wl} />
+        <WatchlistSort value={sortMode} onChange={setSortMode} />
         <div className="flex items-center gap-1.5"><div className="relative min-w-0 flex-1">
             <svg className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--tv3-muted)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
               <circle cx="11" cy="11" r="7" />
@@ -864,7 +868,7 @@ function Watchlist({
         </button>
         <InstrumentSearchDialog open={adding} mode="watchlist" onClose={() => setAdding(false)} onPick={onAdd} existing={items} onRemove={onRemove} initialQuery={addSeed} />
       </div>
-      <div ref={boxRef} title={items.length > 1 && !needle ? t("wl.dragHint") : undefined} className="flex-1 min-h-0 overflow-y-auto px-2.5 pb-2.5">
+      <div ref={boxRef} title={items.length > 1 && !needle && sortMode === "manual" ? t("wl.dragHint") : undefined} className="flex-1 min-h-0 overflow-y-auto px-2.5 pb-2.5">
         {items.length === 0 && (
           <div className="px-4 py-8 text-center">
             <div className="text-[14px] font-semibold text-[var(--tv3-text2)]">{t("shell.watch.emptyList")}</div>

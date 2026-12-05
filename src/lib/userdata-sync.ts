@@ -24,6 +24,7 @@ export const MIRRORED_KINDS: readonly string[] = [
   "terminal_prefs",
   "terminal_watchlist_pins", // pinned instrument keys, one document per watchlist
   "terminal_watchlists", // the EXTRA watchlists (the main list is a table of its own: op "watchlist")
+  "terminal_watch_sort", // per-watchlist presentation order, shared by both sites/apps
   "terminal_watch_view", // visible watchlist columns (shared by mobile and desktop)
   "calendar_prefs",
   "global_provider_key",

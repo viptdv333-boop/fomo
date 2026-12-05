@@ -1,6 +1,10 @@
 import type { SectionDict } from "./types";
 
 const rows: [string, string, string, string][] = [
+  ["wl.sort", "Сортировка", "Sort", "排序"],
+  ["wl.sort.manual", "Ручной порядок", "Manual order", "手动顺序"],
+  ["wl.sort.asc", "Изменение за день, % ↑", "Daily change, % ↑", "日涨跌幅 % ↑"],
+  ["wl.sort.desc", "Изменение за день, % ↓", "Daily change, % ↓", "日涨跌幅 % ↓"],
   ["audit.macdUp", "Выше нуля, растёт", "Above zero, rising", "零线上方上升"],
   ["audit.macdDown", "Ниже нуля, снижается", "Below zero, falling", "零线下方下降"],
   ["audit.dayShort", "день", "day", "日"],

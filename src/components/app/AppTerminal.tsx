@@ -16,6 +16,8 @@ import AlgoPanel from "@/components/chart/AlgoPanel";
 import { useAlgopackAllowed } from "@/lib/chart/algopack/useAlgopackAllowed";
 import { ListSwitch, useBatchQuotes, useWatchlist, WatchlistDelayClock, type Quote } from "@/components/chart/RightPanel";
 import { useRowReorder } from "@/lib/use-row-reorder";
+import WatchlistSort, { useWatchSort } from "@/components/chart/WatchlistSort";
+import { sortedWatchItems } from "@/lib/chart/watchlist-sort";
 import WatchlistViewOptions, { useWatchColumns } from "@/components/chart/WatchlistViewOptions";
 import WatchlistSwipeRow from "./WatchlistSwipeRow";
 import InstrumentSearchDialog from "@/components/chart/InstrumentSearchDialog";
@@ -224,18 +226,19 @@ export default function AppTerminal({ selected, onSelectSymbol }: { selected: Te
   // drag and drop of the list rows (finger: press and hold)
   const macRowsRef = useRef<HTMLDivElement | null>(null);
   const clsRowsRef = useRef<HTMLDivElement | null>(null);
-  const orderedWatchItems = [...watchlist.items].sort((a, b) => Number(watchlist.pinned(b)) - Number(watchlist.pinned(a)));
+  const [sortMode, setSortMode] = useWatchSort(watchlist.activeId);
+  const orderedWatchItems = sortedWatchItems(watchlist.items, sortMode, i => { const q = quotes[qKey(i)]; return q?.changeBasis === "unavailable" ? null : q?.changePercent; }, watchlist.pinned);
   const moveWatchRow = (from: number, to: number) => {
     const index = (n: number) => watchlist.items.findIndex((i) => qKey(i) === qKey(orderedWatchItems[n]));
     if (orderedWatchItems[from] && orderedWatchItems[to]) watchlist.move(index(from), index(to));
   };
-  useEffect(() => { setSwipedRow(null); setRowActions(null); }, [watchlist.activeId, macScreen, effSeg, macFilter]);
+  useEffect(() => { setSwipedRow(null); setRowActions(null); }, [watchlist.activeId, macScreen, effSeg, macFilter, sortMode]);
   const openRowActions = useCallback((key: string) => {
     const inst = watchlist.items.find((item) => qKey(item) === key);
     if (inst) setRowActions({ inst, view: "menu" });
   }, [watchlist.items]);
-  useRowReorder(macRowsRef, mac && macScreen === "list" && effSeg === "watch" && watchlist.items.length > 0, moveWatchRow, macScreen, openRowActions, !macFilter.trim());
-  useRowReorder(clsRowsRef, !mac && effSeg === "watch" && !hideWatch && watchlist.items.length > 0, moveWatchRow, undefined, openRowActions);
+  useRowReorder(macRowsRef, mac && macScreen === "list" && effSeg === "watch" && watchlist.items.length > 0, moveWatchRow, macScreen, openRowActions, !macFilter.trim() && sortMode === "manual");
+  useRowReorder(clsRowsRef, !mac && effSeg === "watch" && !hideWatch && watchlist.items.length > 0, moveWatchRow, undefined, openRowActions, sortMode === "manual");
   const swipeProps = (inst: TerminalInstrument) => ({
     rowKey: qKey(inst), open: swipedRow === qKey(inst), pinned: watchlist.pinned(inst),
     onOpen: (open: boolean) => setSwipedRow(open ? qKey(inst) : null),
@@ -504,6 +507,7 @@ export default function AppTerminal({ selected, onSelectSymbol }: { selected: Te
                   <span className="app-mac-lists" />
                 )}
               </div>
+              {effSeg === "watch" && <div className="px-3"><WatchlistSort value={sortMode} onChange={setSortMode} /></div>}
               {effSeg === "watch" && watchlist.items.length > 14 && (
                 <label className="app-mac-filter">
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
