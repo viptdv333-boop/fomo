@@ -569,8 +569,8 @@ export default function AppTerminal({ selected, onSelectSymbol }: { selected: Te
                           {(watchColumns.price || watchColumns.change || watchColumns.percent) && <span className="app-mac-row-p" title={t(i.source === "bybit" || i.source === "binance" ? "audit.rolling24h" : "audit.session")}>
                             {watchColumns.price && <b>{priceText(q, i, locale)}</b>}
                             <span className="app-mac-chg" style={{ color: c.fg }}>
-                              {watchColumns.change && q && Number.isFinite(q.change) && q.change !== 0 ? `${q.change > 0 ? "+" : "−"}${fmtPrice(Math.abs(q.change), locale, priceDigits(i))}  ` : ""}
-                              {watchColumns.percent && pctLabel(q?.changePercent, locale)}
+                              {watchColumns.change && q && q.changeBasis !== "unavailable" && Number.isFinite(q.change) && q.change !== 0 ? `${q.change > 0 ? "+" : "−"}${fmtPrice(Math.abs(q.change), locale, priceDigits(i))}  ` : ""}
+                              {watchColumns.percent && (q?.changeBasis === "unavailable" ? NO_VALUE : pctLabel(q?.changePercent, locale))}
                               {(watchColumns.percent || watchColumns.change) && <small className="ml-1 text-[9px] opacity-60">{t(i.source === "bybit" || i.source === "binance" ? "audit.24h" : "audit.dayShort")}</small>}
                             </span>
                           </span>}
