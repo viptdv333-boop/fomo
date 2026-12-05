@@ -1,6 +1,7 @@
 "use client";
 
 import MacGlyph from "./MacGlyph";
+import "./toolbar-responsive.css";
 import MobileChartToolbar from "./MobileChartToolbar";
 import ToolbarIndicators from "./ToolbarIndicators";
 import type { IndicatorsController } from "@/lib/chart/indicators/controller";
@@ -9,7 +10,6 @@ import { useRouter } from "next/navigation";
 import { APP_NAV_TABS, appTabHref } from "@/lib/app-ui";
 import { hostNavigate } from "@/components/app/tabhost/store";
 import AppIcon from "@/components/app/AppIcon";
-import dynamic from "next/dynamic";
 import { useT } from "@/lib/i18n/client";
 import type { ChartType } from "@/lib/chart/types";
 import type { DrawingsControllerLike } from "@/lib/chart/contracts";
@@ -29,7 +29,6 @@ import type { ChartLayoutData, ChartTemplateData } from "@/lib/chart/templates";
 import { exchangeLabel, type TerminalInstrument } from "@/lib/terminal-data";
 import { PopupPortal } from "./ModalPortal";
 
-const CalendarDialog = dynamic(() => import("./calendar/CalendarDialog"), { ssr: false });
 
 export const INTERVALS: { id: string; key: string }[] = [
   { id: "1", key: "inst.period.1m" },
@@ -208,7 +207,6 @@ function Menu({
 export default function TopToolbar(p: Props) {
   const { t, locale } = useT();
   const router = useRouter();
-  const [calendarOpen, setCalendarOpen] = useState(false);
   const openCalculator = () => {
     const tab = APP_NAV_TABS.find(tab => tab.id === "calculator");
     if (!tab) return;
@@ -251,7 +249,7 @@ export default function TopToolbar(p: Props) {
   if (p.phone) return <MobileChartToolbar {...p} types={CHART_TYPES} />;
 
   return (
-    <div data-tv="toolbar" style={macLabels} className={`@container flex items-center gap-x-2 gap-y-1.5 px-2.5 py-[7px] shrink-0 overflow-x-auto ${p.appFull ? "" : "md:overflow-visible md:flex-wrap"} border-b-[0.5px] border-[var(--tv3-hair)] bg-[var(--tv3-card)] whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}>
+    <div data-tv="toolbar" data-desktop-toolbar={!p.appFull || undefined} style={macLabels} className={`@container flex items-center gap-x-2 gap-y-1.5 px-2.5 py-[7px] shrink-0 overflow-x-auto ${p.appFull ? "" : "md:overflow-visible md:flex-wrap"} border-b-[0.5px] border-[var(--tv3-hair)] bg-[var(--tv3-card)] whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}>
       {p.lead}
       <button onClick={p.onToggleTools} title={t("shell.drawTools")} aria-label={t("shell.drawTools")} aria-pressed={p.toolsOpen} className={`${btn} md:hidden ${p.toolsOpen ? btnOn : ""}`}>
         {I.tools}
@@ -271,10 +269,11 @@ export default function TopToolbar(p: Props) {
       {p.favIntervals && p.onFavIntervals ? (
         <IntervalControl interval={p.interval} onInterval={p.onInterval} favorites={p.favIntervals} onFavorites={p.onFavIntervals} btn={btn} btnOn={btnOn} source={p.instrument.source} single={p.appFull} />
       ) : (
-        <div className="flex items-center shrink-0 rounded-[11px] bg-[var(--tv3-fill2)] p-0.5">
+        <div data-tf-row className="flex items-center shrink-0 rounded-[11px] bg-[var(--tv3-fill2)] p-0.5">
           {INTERVALS.map((i) => (
             <button
               key={i.id}
+              data-tf-chip={i.id}
               onClick={() => p.onInterval(i.id)}
               aria-pressed={p.interval === i.id}
               className={`tv3-press px-[10px] py-[5.5px] text-[13.5px] font-semibold rounded-[9px] cursor-pointer ${p.interval === i.id ? "bg-[var(--tv3-card)] shadow-[0_1px_3px_rgba(0,0,0,.18)]" : ""}`}
@@ -427,10 +426,6 @@ export default function TopToolbar(p: Props) {
 
       {p.extra && <span className="tb-extra contents">{p.extra}</span>}
       {p.templates && <TemplatesMenu btn={`${btn} tb-tpl`} {...p.templates} />}
-      <button type="button" onClick={() => setCalendarOpen(true)} title={t("nav.calendar")} aria-label={t("nav.calendar")} data-caption={t("nav.calendar")} className={`${ibtn} tb-calendar`}>
-        <AppIcon name="cal" size={20} />
-        <MacGlyph set="tb" k="calendar" alpha="55" width={1.8} />
-      </button>
       <button type="button" onClick={openCalculator} title={t("nav.calculator")} aria-label={t("nav.calculator")} data-caption={t("nav.calculator")} className={`${ibtn} tb-calculator`}>
         <AppIcon name="calc" size={20} />
         <MacGlyph set="tb" k="calculator" alpha="55" width={1.8} />
@@ -516,7 +511,6 @@ export default function TopToolbar(p: Props) {
           {I.panel}
         </button>
       )}
-      {calendarOpen && <CalendarDialog onClose={() => setCalendarOpen(false)} />}
     </div>
   );
 }

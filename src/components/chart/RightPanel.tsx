@@ -60,6 +60,7 @@ import MacGlyph from "./MacGlyph";
 import { PopupPortal } from "./ModalPortal";
 
 const KnowledgeBaseDialog = dynamic(() => import("./KnowledgeBaseDialog"), { ssr: false });
+const CalendarDialog = dynamic(() => import("./calendar/CalendarDialog"), { ssr: false });
 
 export type PanelTab = "watchlist" | "info" | "ideas" | "news" | "calendar" | "objects" | "alerts" | "orderbook" | "algo";
 
@@ -1220,6 +1221,7 @@ interface Props {
 export default function RightPanel({ open, mobileOpen, visible, tab: tabProp, onTab, onCollapse, onCloseMobile, selected, onSelect, drawings, indicators, calendarZone, alertsApi, onOpenAlerts, onPublish, appPage }: Props) {
   const { t } = useT();
   const [knowledgeOpen, setKnowledgeOpen] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const cat = categoryOf(selected);
   // «Стакан» and «ALGOPACK» are there only when the server serves ALGOPACK data to this requester (no key / kill switch / guest: no tab)
   const algoAllowed = useAlgopackAllowed();
@@ -1409,14 +1411,17 @@ export default function RightPanel({ open, mobileOpen, visible, tab: tabProp, on
             <MacGlyph set="side" k="knowledge" />
           </button><span className="tv3-rgap" />
           {knowledgeOpen && <KnowledgeBaseDialog onClose={() => setKnowledgeOpen(false)} />}
+          {calendarOpen && <CalendarDialog onClose={() => setCalendarOpen(false)} />}
           {TABS.map((tb) => {
-            const on = open && tab === tb.id;
+            const on = tb.id === "calendar" ? calendarOpen : open && tab === tb.id;
             return (
               <Fragment key={tb.id}>
                 <button
-                  onClick={() => onTab(tb.id)}
-                  title={t(tb.key)}
-                  aria-label={t(tb.key)}
+                  onClick={() => tb.id === "calendar" ? setCalendarOpen(true) : onTab(tb.id)}
+                  data-terminal-calendar={tb.id === "calendar" || undefined}
+                  aria-haspopup={tb.id === "calendar" ? "dialog" : undefined}
+                  title={t(tb.id === "calendar" ? "nav.calendar" : tb.key)}
+                  aria-label={t(tb.id === "calendar" ? "nav.calendar" : tb.key)}
                   aria-pressed={on}
                   className={`tv3-rbtn tv3-press tv3-hov shrink-0 flex items-center justify-center cursor-pointer ${
                     on ? "text-[var(--tv3-accent)] bg-[var(--tv3-accent-soft)] hover:!bg-[var(--tv3-accent-soft)] active:!bg-[var(--tv3-accent-soft)]" : "text-[var(--tv3-text2)]"

@@ -76,10 +76,11 @@ export default function IntervalControl({ interval: intervalProp, onInterval, fa
   );
 
   return (
-    <div className={`flex items-center shrink-0 ${single ? "" : "rounded-[11px] bg-[var(--tv3-fill2)] p-0.5"}`}>
+    <div data-tf-row className={`flex items-center shrink-0 ${single ? "" : "rounded-[11px] bg-[var(--tv3-fill2)] p-0.5"}`}>
       {!single && shown.map((id) => (
         <button
           key={id}
+          data-tf-chip={id}
           onClick={() => onInterval(id)}
           aria-pressed={interval === id}
           className={`tv3-press px-[10px] py-[5.5px] text-[13.5px] font-semibold rounded-[9px] shrink-0 cursor-pointer text-[var(--tv3-text)] ${interval === id ? "bg-[var(--tv3-card)] shadow-[0_1px_3px_rgba(0,0,0,.18)]" : "hover:bg-[var(--tv3-card)]/60"}`}
