@@ -507,7 +507,24 @@ const hi2Def: IndicatorDef = {
   drawExtra: noteFor("hi2"),
 };
 
-export const ALGOPACK_DEFS: IndicatorDef[] = [futoiDef, aggrDef, tradesDef, obimbDef, spreadDef, cancelDef, alertsDef, hi2Def];
+/** Family-level OI: one side of all FIZ+YUR positions, never long+short (double counting). */
+const openInterestDef: IndicatorDef = {
+  id: "open_interest", category: "volume", pane: "own", paneRatio: 0.2, fmt: "vol", algo: ["futoi"],
+  keywords: "open interest oi moex family futures открытый интерес семейства",
+  params: [col("color", UP)],
+  title: () => indT("ind.open_interest.name", "Open interest of futures family (MOEX)"),
+  compute(cs, p, env) {
+    const tb = env?.algo?.futoi;
+    if (!tb || !cs.length) return EMPTY;
+    const f = tb.col.fiz_long, y = tb.col.yur_long;
+    const oi = new Float64Array(tb.n).fill(NaN);
+    if (f && y) for (let i = 0; i < tb.n; i++) if (Number.isFinite(f[i]) && Number.isFinite(y[i]) && f[i] >= 0 && y[i] >= 0) oi[i] = f[i] + y[i];
+    return { plots: [{ key: "OI", data: asOfCol(cs, env!.intervalMs, tb.t, oi), kind: "line", shape: "step", color: S(p, "color"), width: 1.6 }] };
+  },
+  drawExtra: noteFor("futoi"),
+};
+
+export const ALGOPACK_DEFS: IndicatorDef[] = [futoiDef, openInterestDef, aggrDef, tradesDef, obimbDef, spreadDef, cancelDef, alertsDef, hi2Def];
 export const ALGOPACK_IDS = ALGOPACK_DEFS.map((d) => d.id);
 
 export type { AlgoStore };

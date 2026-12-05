@@ -2,6 +2,7 @@ import type { Candle, SeriesContext } from "../types";
 import type { ParamValue } from "../contracts";
 import * as M from "./math";
 import type { F64 } from "./math";
+import { CLASSIC_EXTRA_DEFS } from "./classic-extra-defs";
 import { ORDERFLOW_DEFS } from "./orderflow-defs";
 import { ELLIOTT_DEFS } from "./elliott-defs";
 import { SWINGS_DEFS } from "./swings-defs";
@@ -1269,6 +1270,7 @@ const defs: IndicatorDef[] = [
   },
 ];
 
+defs.push(...CLASSIC_EXTRA_DEFS);
 defs.push(...ORDERFLOW_DEFS);
 defs.push(...ELLIOTT_DEFS);
 defs.push(...SWINGS_DEFS);
