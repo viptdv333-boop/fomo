@@ -538,7 +538,7 @@ export class IndicatorsController implements IndicatorsControllerLike {
     let st = sanitizeStyle(style);
     // The user replaced volume-profile keys with price support/resistance.
     // Old period-index style overrides must not move the new price-derived levels.
-    if (id === 'auto_key_levels' && params?.srLookback === undefined && st) {
+    if (id === 'auto_key_levels' && params?.srZoneAtr === undefined && st) {
       const { levels: _oldLevels, fills: _oldFills, plots: _oldPlots, band: _oldBand, ...retained } = st;
       st = sanitizeStyle(retained);
     }

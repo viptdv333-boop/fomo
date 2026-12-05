@@ -8,12 +8,12 @@ export default function SupportResistanceInputs({ def, params, onSet, notice }: 
   const { t } = useT();
   return <div className='sr-inputs'>
     <p className='sr-intro'>{t('ind.sr.explanation')}</p>
-    <fieldset><legend>{t('ind.sr.show')}</legend>{['srShowSupport', 'srShowResistance', 'srShowLabels'].map(key => <label className='sr-check' key={key}>
+    <fieldset><legend>{t('ind.sr.show')}</legend>{['srShowSupport', 'srShowResistance', 'srShowLabels', 'srShowZones'].map(key => <label className='sr-check' key={key}>
       <input type='checkbox' checked={params[key] === true} onChange={e => onSet(key, e.target.checked)} />
-      {key !== 'srShowLabels' && <span className='sr-line-sample' style={{ background: String(params[key === 'srShowSupport' ? 'srColorSupport' : 'srColorResistance']) }} />}
+      {['srShowSupport', 'srShowResistance'].includes(key) && <span className='sr-line-sample' style={{ background: String(params[key === 'srShowSupport' ? 'srColorSupport' : 'srColorResistance']) }} />}
       <span>{t(`ind.p.${key}`)}</span>
     </label>)}</fieldset>
-    {['srLookback', 'srStrength', 'srMinTouches', 'srMergePct', 'srMaxLevels'].map(key => {
+    {['srLookback', 'srStrength', 'srMinTouches', 'srZoneAtr', 'srReactionAtr', 'srMaxLevels'].map(key => {
       const param = def.params.find(p => p.key === key); if (param?.type !== 'number') return null;
       return <div className='sr-input-field' key={key}><label htmlFor={`sr-${key}`}>{t(`ind.p.${key}`)}</label><SRNumber id={`sr-${key}`} value={Number(params[key])} min={param.min} max={param.max} step={param.step} onSet={v => onSet(key, v)} /><p>{t(`ind.sr.help.${key}`)}</p></div>;
     })}
