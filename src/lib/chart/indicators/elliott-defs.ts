@@ -24,38 +24,38 @@ const PHASE_EN: Record<Phase, string> = {
   w3: "Wave 3 (forming)",
   w4: "Wave 4 (forming)",
   w5: "Wave 5 (forming)",
-  w5done: "Impulse 1-5 complete",
+  w5done: "Impulse 1-5 {dir} complete",
   wB: "Wave B (forming)",
   wC: "Wave C (forming)",
-  wCdone: "Correction A-B-C complete",
+  wCdone: "Correction A-B-C {dir} complete",
   wE: "Wave E (forming)",
-  wEdone: "Triangle complete",
+  wEdone: "Triangle complete (wave E: {dir})",
   wX: "Wave X (forming)",
   wY: "Wave Y (forming)",
-  wYdone: "W-X-Y complete",
+  wYdone: "Correction W-X-Y {dir} complete",
   wD: "Wave D (forming)",
   wXX: "Second wave X (forming)",
   wZ: "Wave Z (forming)",
-  wZdone: "W-X-Y-X-Z complete",
+  wZdone: "Correction W-X-Y-X-Z {dir} complete",
 };
 const NEXT_EN: Record<Phase, string> = {
   w2: "Wave 2 should end, then wave 3 {dir}",
   w3: "Wave 3 should end, then a pullback (wave 4) {dir}",
   w4: "Wave 4 should end, then wave 5 {dir}",
   w5: "Wave 5 should end, then an A-B-C correction {dir}",
-  w5done: "An A-B-C correction against the trend",
+  w5done: "An A-B-C correction {dir} against the trend",
   wB: "Wave B, then wave C {dir}",
   wC: "C should end, then the trend resumes {dir}",
-  wCdone: "The main trend should resume",
-  wE: "A breakout of the triangle with the trend",
-  wEdone: "A breakout of the triangle with the trend",
+  wCdone: "The main trend should resume {dir}",
+  wE: "A breakout of the triangle {dir} with the trend",
+  wEdone: "A breakout of the triangle {dir} with the trend",
   wX: "Wave X, then wave Y {dir}",
   wY: "Y should end, then the trend resumes {dir}",
-  wYdone: "The main trend should resume",
-  wD: "Wave D, then wave E, then a breakout with the trend",
+  wYdone: "The main trend should resume {dir}",
+  wD: "Wave D, then wave E, then a breakout {dir} with the trend",
   wXX: "Second wave X, then wave Z {dir}",
-  wZ: "Z should end, then the trend resumes",
-  wZdone: "The main trend should resume",
+  wZ: "Z should end, then the trend resumes {dir}",
+  wZdone: "The main trend should resume {dir}",
 };
 const KIND_EN: Record<string, string> = {
   impulse: "Impulse",
@@ -78,10 +78,11 @@ const KIND_EN: Record<string, string> = {
 };
 const DEG_EN: Record<ElliottDegree, string> = { minor: "Minor", intermediate: "Intermediate", primary: "Primary" };
 
-const phaseText = (ph: Phase) => indT(`ind.ew.ph.${ph}`, PHASE_EN[ph]);
+const phaseText = (ph: Phase, dir: string) => indT(`ind.ew.ph.${ph}`, PHASE_EN[ph], { dir });
 const kindText = (k: string) => indT(`ind.ew.k.${k}`, KIND_EN[k] ?? k);
 const degText = (d: ElliottDegree) => indT(`ind.ew.o.${d}`, DEG_EN[d]);
 const dirText = (d: 1 | -1) => (d > 0 ? indT("ind.ew.up", "up") : indT("ind.ew.down", "down"));
+const directionText = (d: 1 | -1) => `${d > 0 ? "▲" : "▼"} ${dirText(d)}`;
 
 /* ───────────── options ───────────── */
 
@@ -125,6 +126,15 @@ function summaryOf(r: ElliottResult, locale: string): Summary | null {
   if (!live) return null;
   const c = live.count;
   const pj = live.proj;
+  const done = /done$/.test(pj.phase);
+  // Completed projections do not share one direction convention: ABC already
+  // points at the resuming trend, while W-X-Y still carries the correction's
+  // direction. Derive the next move from the count instead in completed phases.
+  // For triangles the next text describes the breakout after E, not E itself.
+  const nextDir: 1 | -1 = done || pj.phase === "wD" || pj.phase === "wE"
+    ? (c.dir > 0 ? -1 : 1)
+    : (pj.dir > 0 ? -1 : 1);
+  const stateDir = directionText(done ? c.dir : pj.dir);
   const prefix = r.multi ? `${degText(dr.degree)}: ` : "";
   let nextText = "";
   let nextTag = "";
@@ -133,14 +143,12 @@ function summaryOf(r: ElliottResult, locale: string): Summary | null {
     nextText = (pj.mode === "target" ? indT("ind.ew.target", "target") : indT("ind.ew.zone", "zone")) + ` ${pj.next.tag} = ${fmtP(r, locale, pj.next.price)}`;
   }
   return {
-    // the forming wave says where it goes: «Волна 5 (в развитии) ▲ вверх» (a finished count has no forming wave)
-    state: prefix + phaseText(pj.phase) + (/done$/.test(pj.phase) ? "" : ` ${pj.dir > 0 ? "▲" : "▼"} ${dirText(pj.dir)}`),
+    state: prefix + phaseText(pj.phase, stateDir) + (done ? "" : ` ${stateDir}`),
     conf: c.conf,
     nextText,
     nextTag,
     invalidText: pj.invalid ? fmtP(r, locale, pj.invalid.price) : "",
-    // {dir}: where the wave that FOLLOWS the forming one is heading
-    nextExpected: indT(`ind.ew.next.${pj.phase}`, NEXT_EN[pj.phase], { dir: dirText(pj.dir > 0 ? -1 : 1) }),
+    nextExpected: indT(`ind.ew.next.${pj.phase}`, NEXT_EN[pj.phase], { dir: directionText(nextDir) }),
     count: c,
   };
 }
@@ -551,6 +559,22 @@ function drawCard(sc: SeriesContext, r: ElliottResult, p: Params, k: Colors, avo
     w = Math.max(w, ctx.measureText(l.text).width);
   }
   w = Math.min(w + 20, sc.paneWidth * 0.5);
+  // Keep the direction visible even on a narrow chart or with a long degree
+  // name: clipping the end of the sentence would hide the important part.
+  const wrapped: typeof lines = [];
+  for (const l of lines) {
+    ctx.font = `${l.bold ? 700 : 500} ${l.size ?? 12}px ${sc.options.fontFamily}`;
+    let text = "";
+    for (const word of l.text.split(/\s+/)) {
+      const candidate = text ? `${text} ${word}` : word;
+      if (text && ctx.measureText(candidate).width > w - 20) {
+        wrapped.push({ ...l, text });
+        text = word;
+      } else text = candidate;
+    }
+    wrapped.push({ ...l, text });
+  }
+  lines.splice(0, lines.length, ...wrapped);
   const lh = 17;
   const h = lines.length * lh + 8;
   // the corner where the card hides the fewest candles and none of the projection labels
