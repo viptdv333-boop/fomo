@@ -449,7 +449,7 @@ export const APP_UI_BOOT_SCRIPT =
   "try{if(q==='1')sessionStorage.setItem('fomo-appui','1');else if(q==='0')sessionStorage.removeItem('fomo-appui');f=sessionStorage.getItem('fomo-appui');" +
   "if(w==='1')sessionStorage.setItem('fomo-appdesktop','1');else if(w==='0')sessionStorage.removeItem('fomo-appdesktop');g=sessionStorage.getItem('fomo-appdesktop')}catch(e){f=q==='1'?'1':null;g=w==='1'?'1':null}" +
   "var a=/\\bFomoApp\\//.test(u)||!!(window.FomoApp&&typeof window.FomoApp==='object'),s=/\\bFomoDesktop\\//.test(u),i=!!navigator.standalone,m=!!(window.matchMedia&&matchMedia('(max-width: 767px)').matches);" +
-  "if(a||(s&&q!=='0')||(q!=='0'&&f==='1')||q==='1'||(i&&q!=='0')||(m&&q!=='0')){d.classList.add('app-ui');if(!a&&!i&&(s||w==='1'||(w!=='0'&&g==='1')))d.classList.add('app-desktop')}}catch(e){}";
+  "if(a||(s&&q!=='0')||(q!=='0'&&f==='1')||q==='1'||(i&&q!=='0')||(m&&q!=='0')){d.classList.add('app-ui');if(!a&&!i&&(s||w==='1'||(w!=='0'&&g==='1'))){d.classList.add('app-desktop');try{var z=localStorage.getItem('fomo-app-desktop-display-scale');if(!/^(60|70|80|90|100|110|120)$/.test(z))z='100';d.style.setProperty('--app-desktop-preferred-scale',String(Number(z)/100))}catch(e){}}}}catch(e){}";
 
 /**
  * True when an app-shell context (native app, installed iOS PWA, or narrow phone browser) has lost its root class. AppUiGuard restores it after a browser

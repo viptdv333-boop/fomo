@@ -1,12 +1,15 @@
 "use client";
 
 import { useLayoutEffect, useSyncExternalStore } from "react";
+import { isDesktopUi } from "@/lib/native-app";
 import { parseFontStep, type AppFontStep } from "@/lib/app-ui";
 
 export const APP_SCALES = ["80", "90", "100", "110", "120"] as const;
-type AppScale = (typeof APP_SCALES)[number];
+export const DESKTOP_APP_SCALES = ["60", "70", "80", "90", "100", "110", "120"] as const;
+type AppScale = (typeof DESKTOP_APP_SCALES)[number];
 const DEFAULT_SCALE: AppScale = "80";
 const SCALE_KEY = "fomo-app-display-scale";
+const DESKTOP_SCALE_KEY = "fomo-app-desktop-display-scale";
 const FONT_KEY = "fomo-app-watchlist-font";
 const CHANGE_EVENT = "fomo-app-display-changed";
 const unsaved = new Map<string, string>();
@@ -32,7 +35,7 @@ function write(key: string, value: string) {
 
 function subscribe(onChange: () => void) {
   function onStorage(event: StorageEvent) {
-    if (event.key === SCALE_KEY || event.key === FONT_KEY || event.key === null) onChange();
+    if (event.key === SCALE_KEY || event.key === DESKTOP_SCALE_KEY || event.key === FONT_KEY || event.key === null) onChange();
   }
   window.addEventListener(CHANGE_EVENT, onChange);
   window.addEventListener("storage", onStorage);
@@ -43,14 +46,22 @@ function subscribe(onChange: () => void) {
 }
 
 export function setAppScale(scale: AppScale) {
-  write(SCALE_KEY, scale);
+  const desktop = isDesktopUi();
+  const allowed: readonly string[] = desktop ? DESKTOP_APP_SCALES : APP_SCALES;
+  if (allowed.includes(scale)) write(desktop ? DESKTOP_SCALE_KEY : SCALE_KEY, scale);
 }
 
 export function setWatchlistFont(font: AppFontStep) {
   write(FONT_KEY, font);
 }
 
-function readScale() {
+function readDesktopScale(): AppScale {
+  const saved = read(DESKTOP_SCALE_KEY);
+  return DESKTOP_APP_SCALES.find(scale => scale === saved) ?? "100";
+}
+
+function readScale(): AppScale {
+  if (isDesktopUi()) return readDesktopScale();
   const saved = read(SCALE_KEY);
   return APP_SCALES.find((scale) => scale === saved) ?? DEFAULT_SCALE;
 }
@@ -70,6 +81,7 @@ export function useApplyAppDisplay() {
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.style.setProperty("--app-preferred-scale", String(Number(scale) / 100));
+    root.style.setProperty("--app-desktop-preferred-scale", String(Number(readDesktopScale()) / 100));
     root.dataset.watchlistFont = watchlistFont;
   }, [scale, watchlistFont]);
 }

@@ -325,3 +325,12 @@ html.app-desktop [data-app-product="main"] .app-logo { display: none; }
 /* Main desktop roots have no header controls after the logo is hidden.
    Pushed screens keep their back button; phone and normal web headers stay. */
 html.app-ui.app-desktop .app-header[data-app-product="main"]:not([data-has-back]) { display: none; }
+
+/* Device-local desktop scale, independent of the phone setting. Existing app
+   viewport, dock and pointer math use --app-display-scale as their common unit. */
+html.app-ui.app-desktop {
+  --app-display-scale: var(--app-desktop-preferred-scale, 1);
+  zoom: var(--app-display-scale);
+}
+html.app-ui.app-desktop.app-term-on { --app-col: calc(100vw / var(--app-display-scale, 1)); }
+html.app-ui.app-desktop [data-fomo-promo-row] { zoom: calc(1 / var(--app-display-scale, 1)); }

@@ -13,7 +13,7 @@ import { DownloadAppsRow } from "@/components/shared/DownloadApps";
 import AppIcon from "../AppIcon";
 import { Sections, type SheetSection } from "../chat/AppSheet";
 import { applyFontStep, readFontStep } from "../fontStep";
-import { APP_SCALES, setAppScale, setWatchlistFont, useAppDisplay } from "../appDisplay";
+import { APP_SCALES, DESKTOP_APP_SCALES, setAppScale, setWatchlistFont, useAppDisplay } from "../appDisplay";
 import { LanguageSheet, useLanguageName } from "../LanguagePicker";
 import { useAppDesktop, useAppUi } from "../useAppUi";
 import { useProf } from "./ProfileCtx";
@@ -113,8 +113,10 @@ export default function AppSettings() {
       rows: [
         { key: "theme", label: t("appprof.theme"), icon: ico(theme === "dark" ? "moon" : "sun"), value: themeLabel, chev: true, onClick: () => setSheet("theme") },
         { key: "fz", label: t("appui.fontSize"), icon: ico("type"), value: fzLabel[fz], chev: true, onClick: () => setSheet("fz") },
-        ...(appUi && !desktop ? [
+        ...(appUi ? [
           { key: "appScale", label: t("appui.displayScale"), icon: ico("sliders"), value: scale + "%", chev: true, onClick: () => setSheet("appScale") },
+        ] : []),
+        ...(appUi && !desktop ? [
           { key: "watchFont", label: t("appui.term.watchFont"), icon: ico("type"), value: fzLabel[watchlistFont], chev: true, onClick: () => setSheet("watchFont") },
         ] : []),
       ],
@@ -191,7 +193,7 @@ export default function AppSettings() {
         <PickerSheet
           title={t("appui.displayScale")}
           value={scale}
-          options={APP_SCALES.map((size) => ({ key: size, label: size + "%" }))}
+          options={(desktop ? DESKTOP_APP_SCALES : APP_SCALES).map((size) => ({ key: size, label: size + "%" }))}
           onPick={setAppScale}
           onClose={() => setSheet(null)}
         />

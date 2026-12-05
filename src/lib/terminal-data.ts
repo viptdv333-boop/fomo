@@ -52,6 +52,10 @@ export function instName(inst: TerminalInstrument, t: (key: string) => string): 
   const key = `instname.${inst.dataTicker}`;
   const v = t(key);
   const name = v === key ? inst.name : v;
+  // Some exchange metadata contains a full explanatory sentence rather than a
+  // short name. Compact chart labels use its ticker; raw metadata stays intact.
+  if (name.length > 64 && [inst.ticker, inst.dataTicker].some(code =>
+    [" – ", " — ", " - "].some(separator => name.toUpperCase().startsWith(code.toUpperCase() + separator)))) return inst.ticker;
   // Existing synced watchlists may still hold the former continuous-series caption.
   return inst.source === "moex" && /[12]!$/.test(inst.dataTicker) ? name.split(/\s*·\s*(?:склейка|continuous)\s*\d*/i)[0] : name;
 }

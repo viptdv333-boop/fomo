@@ -19,7 +19,6 @@ import { CHART_TYPE_ICONS, IND_ICONS, UI_ICONS } from "./icons";
 import { CHART_TYPE_ICONS_EXTRA, CS_ICONS } from "./icons-cs";
 import IntervalControl from "./IntervalControl";
 import ContractPicker from "./ContractPicker";
-import { instrumentFamily } from "@/lib/instrument-family";
 import ChartTypeSettings from "./ChartTypeSettings";
 import { CompareWindowIcon, type CompareItem } from "./CompareLegend";
 import TemplatesMenu from "./TemplatesMenu";
@@ -214,8 +213,6 @@ export default function TopToolbar(p: Props) {
     if (!hostNavigate(href)) router.push(href);
   };
   const [, setV] = useState(0);
-  const [ctTicker, setCtTicker] = useState<string | null>(null);
-  useEffect(() => { if(p.emptySymbol) setCtTicker(null); }, [p.emptySymbol]);
   useEffect(() => p.drawings.subscribe(() => setV((v) => v + 1)), [p.drawings]);
 
   // design v3: grey rounded buttons on the white card, the "on" state is a darker grey (not green)
@@ -240,6 +237,7 @@ export default function TopToolbar(p: Props) {
   };
 
   const win = p.windows?.available ? p.windows : null;
+  const tickerLabel = p.instrument.dataTicker || p.instrument.ticker;
   const currentType = CHART_TYPES.find((c) => c.id === p.chartType) ?? CHART_TYPES[0];
   // labels of the macOS look: drawn by CSS (::after) under the icon, so every button keeps its own markup
   const macLabels = Object.fromEntries(
@@ -256,14 +254,14 @@ export default function TopToolbar(p: Props) {
       </button>
 
       {!p.emptySymbol && <div className="tb-market-group">
-      <button onClick={p.onOpenSearch} title={t("shell.symbol.searchTitle")} className={`${btn} tb-sym !h-auto !gap-2 !rounded-xl !py-1 !pl-[5px] !pr-3`}>
+      <button onClick={p.onOpenSearch} title={`${t("shell.symbol.searchTitle")} · ${p.instrument.name}`} className={`${btn} tb-sym !h-auto !gap-2 !rounded-xl !py-1 !pl-[5px] !pr-3`}>
         <InstIcon inst={p.instrument} size={28} />
-        <span className="tb-sym-classic font-bold text-[16px]">{instrumentFamily(p.instrument)?.name ?? p.instrument.ticker}</span>
-        <span className="tb-sym-mac">{instrumentFamily(p.instrument)?.name ?? ctTicker ?? p.instrument.ticker}</span>
+        <span className="tb-sym-classic font-bold text-[16px]">{tickerLabel}</span>
+        <span className="tb-sym-mac">{tickerLabel}</span>
         {exchangeLabel(p.instrument.source) && <span className="tb-sym-ex hidden sm:inline text-xs font-normal text-[var(--tv3-muted)] max-w-[110px] truncate">{exchangeLabel(p.instrument.source)}</span>}
         <span className="tb-sym-search text-[var(--tv3-text2)] inline-flex">{I.search}</span>
       </button>
-      {p.onPickInstrument && <ContractPicker instrument={p.instrument} onPick={p.onPickInstrument} btn={`${btn} tb-ct`} onShown={setCtTicker} marketLabel />}
+      {p.onPickInstrument && <ContractPicker instrument={p.instrument} onPick={p.onPickInstrument} btn={`${btn} tb-ct`} marketLabel />}
       </div>}
 
       {p.favIntervals && p.onFavIntervals ? (
