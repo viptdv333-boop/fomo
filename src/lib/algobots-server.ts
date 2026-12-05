@@ -7,6 +7,7 @@ import { canUseTestBots } from '@/lib/algobots-policy';
 import { TEST_BOTS } from '@/lib/algobots-policy';
 import { botSessions } from '@/lib/algobot-sessions';
 import {elderConfigError,elderSeconds} from '@/lib/chart/elder-config';
+import {isStrategyId,strategyConfigError,strategyDefaults} from '@/lib/chart/strategy-config';
 
 const num = z.number().finite();
 const candle=z.object({t:num,o:num.positive(),h:num.positive(),l:num.positive(),c:num.positive(),v:num.nonnegative()});
@@ -29,6 +30,12 @@ const schema = z.object({
   contexts:z.object({hourly:z.array(candle).max(1000),fourHour:z.array(candle).max(1000)}).optional(),
   live:z.object({price:num.positive(),time:num.positive()}).optional(),
   elder:elderSchema.optional(),
+  strategies:z.record(z.string(),z.record(z.string(),z.union([num,z.string(),z.boolean()]))).superRefine((values,ctx)=>{
+    for(const [id,config] of Object.entries(values)){
+      const error=isStrategyId(id)?strategyConfigError(id,config):'Неизвестная стратегия';
+      if(error)ctx.addIssue({code:z.ZodIssueCode.custom,message:error,path:[id]});
+    }
+  }).transform(values=>Object.fromEntries(Object.entries(values).sort(([a],[b])=>a.localeCompare(b)).map(([id,c])=>[id,{...strategyDefaults(id as Parameters<typeof strategyDefaults>[0]),...c}]))).optional(),
 });
 const cache = new Map<string, { at:number; value:unknown; input:z.infer<typeof schema>; owner:string; calendar:string }>();
 const pending = new Map<string, Promise<unknown>>();
@@ -97,6 +104,7 @@ export async function handleSignalRequest(request: NextRequest, getUser:()=>Prom
       const old=prior.input;
       if(prior.owner!==user.id||prior.calendar!==calendarKey||old.source!==input.source||old.ticker!==input.ticker||old.adjusted!==input.adjusted||
          JSON.stringify(old.elder)!==JSON.stringify(input.elder)||
+         JSON.stringify(old.strategies)!==JSON.stringify(input.strategies)||
          !compatibleBotContext(old.contexts,input.contexts)||
          old.seconds!==input.seconds||old.tick!==input.tick||old.horizon!==input.horizon||old.moex!==input.moex||!old.bars.length)continue;
       const last=bars.findIndex(b=>b.t===old.bars[old.bars.length-1].t);

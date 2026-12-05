@@ -15,6 +15,8 @@ import { Toggle } from "./tv3-ui";
 import ModalPortal from "./ModalPortal";
 import SelectedIndicatorInputs from './SelectedIndicatorInputs';
 import ElderSettingsInfo from './ElderSettingsInfo';
+import StrategySettingsInfo from './StrategySettingsInfo';
+import {isStrategyId,unusedStrategyParams} from '@/lib/chart/strategy-config';
 import ReferenceIndicatorSettings from './ReferenceIndicatorSettings';
 import { isSelectedReference } from '@/lib/chart/indicators/selected-reference';
 import { PIVOT_LEVELS, PIVOT_PERIODS, selectedPivotPeriods, pivotLevelNames, pivotType } from "@/lib/chart/indicators/pivots";
@@ -178,7 +180,7 @@ function Body({ controller, uid, onClose, onEditSource }: { controller: Indicato
   if (!inst || !def) return null;
 
   const setParam = (key: string, value: ParamValue) => controller.update(uid, { params: { [key]: value } });
-  const name = def.label ?? t(`ind.${def.id}.name`);
+  const name = isStrategyId(def.id) ? def.title(inst.params) : def.label ?? t(`ind.${def.id}.name`);
 
   const resetDefaults = () => {
     controller.update(uid, { params: defaultParams(def), style: null });
@@ -260,6 +262,7 @@ function Body({ controller, uid, onClose, onEditSource }: { controller: Indicato
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3" role="tabpanel">
           {tab==='inputs'&&def.id==='test10'&&<ElderSettingsInfo params={inst.params} />}
+          {tab==='inputs'&&isStrategyId(def.id)&&<StrategySettingsInfo id={def.id} params={inst.params} />}
           {tab === "inputs" && <InputsTab def={def} params={inst.params} onSet={setParam} uid={uid} style={style} onStyle={pushStyle} />}
           {tab === "style" && (
             <StyleTab
@@ -313,7 +316,7 @@ function InputsTab({ def, params, onSet, uid, style, onStyle }: { def: Indicator
   const { t } = useT();
   if (def.id === 'pivots') return <PivotInputs params={params} style={style} onParam={onSet} onStyle={onStyle} uid={uid} />;
   if (def.id === 'auto_key_levels' || def.id === 'auto_pitchfork') return <SelectedIndicatorInputs def={def} params={params} onSet={onSet} />;
-  const unused = def.id==='test10' ? params.elderStopMode==='structure' ? ['elderAtrPeriod','elderAtrMultiplier'] : params.elderStopMode==='atr' ? ['elderStopLookback'] : [] : [];
+  const unused = def.id==='test10' ? params.elderStopMode==='structure' ? ['elderAtrPeriod','elderAtrMultiplier'] : params.elderStopMode==='atr' ? ['elderStopLookback'] : [] : isStrategyId(def.id)?unusedStrategyParams(def.id,params):[];
   const list = def.params.filter((p) => p.type !== "color" && !(def.hiddenParams ?? []).includes(p.key) && !unused.includes(p.key));
   if (list.length === 0) return <p className="py-6 text-center text-xs text-[var(--tv3-muted)]">{t("ind2.set.noInputs")}</p>;
   const idOf = (k: string) => `indset-${uid}-${k}`;

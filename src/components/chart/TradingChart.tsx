@@ -2662,7 +2662,7 @@ export default function TradingChart({ ticker, source, name, onSelectSymbol, onD
       />
       )}
 
-          <AlgoBotStatusPanel controller={indicators} active={engineReady&&!replayActive} />
+          <AlgoBotStatusPanel controller={indicators} active={engineReady&&!replayActive} user={authSession?.user?.id||''} />
           {/* chart area: with extra windows the price chart is a floating window too (header to move, edges to resize); with none nothing changes */}
           <div ref={areaRef} data-tv="area" className="relative isolate flex flex-col flex-1 min-h-0"
             onDragOver={e => {if(chartsEmpty && hasInstrumentDrag(e.dataTransfer) && !(e.target as Element).closest("[data-chart-window]")){e.preventDefault();e.dataTransfer.dropEffect="copy";setEmptyDrop(true);}}}

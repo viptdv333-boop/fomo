@@ -11,6 +11,7 @@ import sys
 from vendor import quant_strategies as engine, quant_entry_filters as filters
 from vendor import quant_momentum as momentum
 import elder_strategy as elder
+import configured_strategies as configured
 from elder_status import explain as explain_elder
 
 IDS=dict(zip(engine.PRIORITY,('test2','test3','test4','test5','test6','test7','test8','test9','test10')))
@@ -25,7 +26,7 @@ RULES={
  'time_series_momentum':'48-часовое движение больше не поддерживает направление сделки',
  elder.FAMILY:'Разворот наклона MACD-гистограммы закрытой 4H против позиции',
 }
-VERSION='terminal-3:4005dfff/'+filters.VERSION+'/nine-bots-v2-elder-config'
+VERSION='terminal-3:4005dfff/'+filters.VERSION+'/nine-bots-v3-strategy-config'
 
 
 def windows(data,day):
@@ -147,6 +148,7 @@ def elder_replay(data,rows,out,start):
 
 def replay(data):
     cfg=elder.settings(data.get('elder'));data=dict(data,elder=cfg)
+    custom={key for key,value in (data.get('strategies') or {}).items() if configured.settings(key,value)!=configured.defaults(key)}
     seconds,now,tick=data['seconds'],data['now'],data['tick'];rows=engine.closed_bars(data['bars'],seconds,now)
     resume=data.get('_resume')
     result=json.loads(json.dumps(resume['bots'])) if resume else {key:dict(events=[],trades=[],active=None,rule=RULES[name]) for name,key in IDS.items()}
@@ -156,7 +158,7 @@ def replay(data):
         if not packet:continue
         local=datetime.fromtimestamp(bar['end'],engine.MSK)
         for name,key in IDS.items():
-            if name==elder.FAMILY or not permitted_family(name,data):continue
+            if key in custom or name==elder.FAMILY or not permitted_family(name,data):continue
             out=result[key];a=out['active']
             if a:
                 s=a['side'];stop_hit=bar['l']<=a['stop'] if s==1 else bar['h']>=a['stop']
@@ -182,6 +184,7 @@ def replay(data):
     result[IDS[elder.FAMILY]]['rule']=f"Разворот наклона MACD ({cfg['macdFast']},{cfg['macdSlow']},{cfg['macdSignal']}) закрытой {elder.label(cfg['trendTf'])} против позиции"
     if permitted_family(elder.FAMILY,data):elder_replay(data,rows,result[IDS[elder.FAMILY]],start if resume else 1)
     for name,key in IDS.items():
+        if key in custom:continue
         out=result[key];visible_from=rows[max(0,len(rows)-300)]['t'] if rows else 0
         out['events']=[e for e in out['events'] if e['t']>=visible_from]
         out['trades']=[t for t in out.get('trades',[]) if t['endT']>=visible_from][-30:]
@@ -206,6 +209,11 @@ def replay(data):
               out['active'].get('exitLevel') if name=='opening_range_breakout' else rows[-49]['c'] if name==momentum.SWING_FAMILY and len(rows)>=49 else None)
             if name=='ibs_one_bar':out['active']['exitAt']=out['active']['at']+seconds
             if out['dynamicLevel'] is not None:out['exitKind']='price'
+    configured.run(data,rows,result,start,resume,entry,finish,expire,permitted_family)
+    for out in result.values():
+        visible_from=rows[max(0,len(rows)-300)]['t'] if rows else 0
+        out['events']=[e for e in out['events'] if e['t']>=visible_from]
+        out['trades']=[t for t in out.get('trades',[]) if t['endT']>=visible_from][-30:]
     quote_at=data.get('live',{}).get('time',0)
     evaluated=max(rows[-1]['end'] if rows else 0,quote_at if 0<=now-quote_at<=30 else 0)
     return dict(bots=result,evaluatedAt=evaluated,version=VERSION,window=300)

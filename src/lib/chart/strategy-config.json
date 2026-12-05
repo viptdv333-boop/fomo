@@ -1,0 +1,691 @@
+{
+  "common": [
+    {
+      "key": "allowLong",
+      "label": "Разрешить лонг",
+      "type": "boolean",
+      "default": true,
+      "group": "Общие условия"
+    },
+    {
+      "key": "allowShort",
+      "label": "Разрешить шорт",
+      "type": "boolean",
+      "default": true,
+      "group": "Общие условия"
+    },
+    {
+      "key": "trendEnabled",
+      "label": "Фильтр тренда по SMA",
+      "type": "boolean",
+      "default": false,
+      "group": "Общие условия"
+    },
+    {
+      "key": "trendPeriod",
+      "label": "Период SMA тренда",
+      "type": "number",
+      "default": 200,
+      "min": 2,
+      "max": 500,
+      "step": 1,
+      "group": "Общие условия"
+    },
+    {
+      "key": "warmupBars",
+      "label": "Минимум свечей прогрева",
+      "type": "number",
+      "default": 200,
+      "min": 0,
+      "max": 5000,
+      "step": 1,
+      "group": "Общие условия"
+    },
+    {
+      "key": "maxHoldingBars",
+      "label": "Максимум свечей в позиции (0 — без лимита)",
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 5000,
+      "step": 1,
+      "group": "Общие условия"
+    },
+    {
+      "key": "qualityEnabled",
+      "label": "Дополнительные фильтры качества",
+      "type": "boolean",
+      "default": true,
+      "group": "Фильтры качества входа"
+    },
+    {
+      "key": "atrPeriod",
+      "label": "Период ATR",
+      "type": "number",
+      "default": 14,
+      "min": 1,
+      "max": 200,
+      "step": 1,
+      "group": "Защитный стоп"
+    },
+    {
+      "key": "stopMode",
+      "label": "Способ установки стопа",
+      "type": "select",
+      "default": "atr",
+      "options": [
+        {
+          "value": "atr",
+          "label": "ATR от входа"
+        },
+        {
+          "value": "structure",
+          "label": "За экстремумом"
+        },
+        {
+          "value": "structure_atr",
+          "label": "Экстремум + ATR"
+        }
+      ],
+      "group": "Защитный стоп"
+    },
+    {
+      "key": "stopAtr",
+      "label": "Расстояние / буфер, ATR",
+      "type": "number",
+      "default": 2,
+      "min": 0,
+      "max": 20,
+      "step": 0.1,
+      "group": "Защитный стоп"
+    },
+    {
+      "key": "stopTicks",
+      "label": "Отступ стопа, тиков",
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 1000,
+      "step": 1,
+      "group": "Защитный стоп"
+    },
+    {
+      "key": "stopLookback",
+      "label": "Экстремум за N свечей",
+      "type": "number",
+      "default": 5,
+      "min": 1,
+      "max": 500,
+      "step": 1,
+      "group": "Защитный стоп"
+    },
+    {
+      "key": "breakEvenR",
+      "label": "Перенос в безубыток после R (0 — выкл.)",
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 20,
+      "step": 0.1,
+      "group": "Защитный стоп"
+    },
+    {
+      "key": "trailingAtr",
+      "label": "Трейлинг по ATR (0 — выкл.)",
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 20,
+      "step": 0.1,
+      "group": "Защитный стоп"
+    }
+  ],
+  "bots": {
+    "test2": {
+      "overrides": {},
+      "fields": [
+        {
+          "key": "noiseDays",
+          "label": "Прошлых сессий для Noise Area",
+          "type": "number",
+          "default": 14,
+          "min": 2,
+          "max": 60,
+          "step": 1,
+          "group": "Параметры стратегии"
+        },
+        {
+          "key": "noiseMultiplier",
+          "label": "Множитель ширины Noise Area",
+          "type": "number",
+          "default": 1,
+          "min": 0.1,
+          "max": 10,
+          "step": 0.1,
+          "group": "Параметры стратегии"
+        },
+        {
+          "key": "noiseUseVwap",
+          "label": "Подтверждать вход относительно VWAP",
+          "type": "boolean",
+          "default": true,
+          "group": "Параметры стратегии"
+        },
+        {
+          "key": "noiseExit",
+          "label": "Условие выхода",
+          "type": "select",
+          "default": "edge",
+          "options": [
+            {
+              "value": "edge",
+              "label": "Возврат за границу / VWAP"
+            },
+            {
+              "value": "vwap",
+              "label": "Возврат за VWAP"
+            }
+          ],
+          "group": "Параметры стратегии"
+        },
+        {
+          "key": "noiseMoveBars",
+          "label": "Период движения для фильтра",
+          "type": "number",
+          "default": 10,
+          "min": 1,
+          "max": 500,
+          "step": 1,
+          "group": "Фильтры качества входа"
+        },
+        {
+          "key": "noiseMinMoveAtr",
+          "label": "Минимальное движение / ATR",
+          "type": "number",
+          "default": 2.4509,
+          "min": 0,
+          "max": 100,
+          "step": 0.0001,
+          "group": "Фильтры качества входа"
+        }
+      ]
+    },
+    "test3": {
+      "overrides": {
+        "trendEnabled": true
+      },
+      "fields": [
+        {
+          "key": "rsiPeriod",
+          "label": "Период RSI",
+          "type": "number",
+          "default": 2,
+          "min": 1,
+          "max": 200,
+          "step": 1,
+          "group": "Параметры стратегии"
+        },
+        {
+          "key": "rsiThreshold",
+          "label": "Порог RSI для лонга (шорт — симметрично)",
+          "type": "number",
+          "default": 5,
+          "min": 0.1,
+          "max": 49.9,
+          "step": 0.1,
+          "group": "Параметры стратегии"
+        },
+        {
+          "key": "rsiEntry",
+          "label": "Условие входа RSI",
+          "type": "select",
+          "default": "below",
+          "options": [
+            {
+              "value": "below",
+              "label": "RSI находится за порогом"
+            },
+            {
+              "value": "cross",
+              "label": "RSI пересекает порог"
+            }
+          ],
+          "group": "Параметры стратегии"
+        },
+        {
+          "key": "rsiExitPeriod",
+          "label": "Период SMA выхода",
+          "type": "number",
+          "default": 5,
+          "min": 1,
+          "max": 500,
+          "step": 1,
+          "group": "Параметры стратегии"
+        },
+        {
+          "key": "volumePeriod",
+          "label": "Период среднего объёма",
+          "type": "number",
+          "default": 20,
+          "min": 1,
+          "max": 500,
+          "step": 1,
+          "group": "Фильтры качества входа"
+        },
+        {
+          "key": "maxRelativeVolume",
+          "label": "Максимальный относительный объём",
+          "type": "number",
+          "default": 2.5554,
+          "min": 0.01,
+          "max": 100,
+          "step": 0.0001,
+          "group": "Фильтры качества входа"
+        }
+      ]
+    },
+    "test4": {
+      "overrides": {},
+      "fields": [
+        {
+          "key": "bbPeriod",
+          "label": "Период Bollinger",
+          "type": "number",
+          "default": 20,
+          "min": 2,
+          "max": 500,
+          "step": 1,
+          "group": "Параметры стратегии"
+        },
+        {
+          "key": "bbDeviation",
+          "label": "Отклонение Bollinger",
+          "type": "number",
+          "default": 2,
+          "min": 0.1,
+          "max": 10,
+          "step": 0.1,
+          "group": "Параметры стратегии"
+        },
+        {
+          "key": "bbEntry",
+          "label": "Условие входа Bollinger",
+          "type": "select",
+          "default": "reentry",
+          "options": [
+            {
+              "value": "reentry",
+              "label": "Возврат внутрь полос"
+            },
+            {
+              "value": "outside",
+              "label": "Закрытие за внешней полосой"
+            }
+          ],
+          "group": "Параметры стратегии"
+        },
+        {
+          "key": "bbExit",
+          "label": "Условие выхода",
+          "type": "select",
+          "default": "middle",
+          "options": [
+            {
+              "value": "middle",
+              "label": "Пересечение средней"
+            },
+            {
+              "value": "opposite",
+              "label": "Достижение противоположной полосы"
+            }
+          ],
+          "group": "Параметры стратегии"
+        },
+        {
+          "key": "minAtrPercent",
+          "label": "Минимальный ATR, % цены",
+          "type": "number",
+          "default": 0.2128,
+          "min": 0,
+          "max": 100,
+          "step": 0.0001,
+          "group": "Фильтры качества входа"
+        }
+      ]
+    },
+    "test5": {
+      "overrides": {
+        "trendEnabled": true
+      },
+      "fields": [
+        {
+          "key": "extremeEntryPeriod",
+          "label": "Период экстремума для входа",
+          "type": "number",
+          "default": 7,
+          "min": 2,
+          "max": 500,
+          "step": 1,
+          "group": "Параметры стратегии"
+        },
+        {
+          "key": "extremeExitPeriod",
+          "label": "Период экстремума для выхода",
+          "type": "number",
+          "default": 7,
+          "min": 2,
+          "max": 500,
+          "step": 1,
+          "group": "Параметры стратегии"
+        },
+        {
+          "key": "willrPeriod",
+          "label": "Период Williams %R",
+          "type": "number",
+          "default": 14,
+          "min": 2,
+          "max": 500,
+          "step": 1,
+          "group": "Фильтры качества входа"
+        },
+        {
+          "key": "minWillr",
+          "label": "Минимальный направленный Williams %R",
+          "type": "number",
+          "default": -49.5935,
+          "min": -100,
+          "max": 0,
+          "step": 0.0001,
+          "group": "Фильтры качества входа"
+        },
+        {
+          "key": "widthBbPeriod",
+          "label": "Период Bollinger для фильтра ширины",
+          "type": "number",
+          "default": 20,
+          "min": 2,
+          "max": 200,
+          "step": 1,
+          "group": "Фильтры качества входа"
+        },
+        {
+          "key": "widthPeriod",
+          "label": "Период средней ширины полос",
+          "type": "number",
+          "default": 50,
+          "min": 2,
+          "max": 500,
+          "step": 1,
+          "group": "Фильтры качества входа"
+        },
+        {
+          "key": "minWidthRatio",
+          "label": "Минимальная относительная ширина",
+          "type": "number",
+          "default": 0.7857,
+          "min": 0,
+          "max": 100,
+          "step": 0.0001,
+          "group": "Фильтры качества входа"
+        }
+      ]
+    },
+    "test6": {
+      "overrides": {},
+      "fields": [
+        {
+          "key": "ibsThreshold",
+          "label": "Порог IBS для лонга (шорт — симметрично)",
+          "type": "number",
+          "default": 0.2,
+          "min": 0.001,
+          "max": 0.499,
+          "step": 0.001,
+          "group": "Параметры стратегии"
+        },
+        {
+          "key": "ibsHoldBars",
+          "label": "Выход через N закрытых свечей",
+          "type": "number",
+          "default": 1,
+          "min": 1,
+          "max": 500,
+          "step": 1,
+          "group": "Параметры стратегии"
+        },
+        {
+          "key": "widthBbPeriod",
+          "label": "Период Bollinger для фильтра ширины",
+          "type": "number",
+          "default": 20,
+          "min": 2,
+          "max": 200,
+          "step": 1,
+          "group": "Фильтры качества входа"
+        },
+        {
+          "key": "widthPeriod",
+          "label": "Период средней ширины полос",
+          "type": "number",
+          "default": 50,
+          "min": 2,
+          "max": 500,
+          "step": 1,
+          "group": "Фильтры качества входа"
+        },
+        {
+          "key": "minWidthRatio",
+          "label": "Минимальная относительная ширина",
+          "type": "number",
+          "default": 0.9802,
+          "min": 0,
+          "max": 100,
+          "step": 0.0001,
+          "group": "Фильтры качества входа"
+        },
+        {
+          "key": "priorExtremePeriod",
+          "label": "Период предыдущего экстремума",
+          "type": "number",
+          "default": 20,
+          "min": 2,
+          "max": 500,
+          "step": 1,
+          "group": "Фильтры качества входа"
+        },
+        {
+          "key": "minPriorExtremeAtr",
+          "label": "Минимальное положение от экстремума / ATR",
+          "type": "number",
+          "default": -3.9468,
+          "min": -100,
+          "max": 100,
+          "step": 0.0001,
+          "group": "Фильтры качества входа"
+        }
+      ]
+    },
+    "test7": {
+      "overrides": {
+        "qualityEnabled": false
+      },
+      "fields": [
+        {
+          "key": "openingBars",
+          "label": "Свечей 15м в диапазоне открытия",
+          "type": "number",
+          "default": 2,
+          "min": 1,
+          "max": 20,
+          "step": 1,
+          "group": "Параметры стратегии"
+        },
+        {
+          "key": "volumeDays",
+          "label": "Сессий для сравнения объёма",
+          "type": "number",
+          "default": 10,
+          "min": 1,
+          "max": 60,
+          "step": 1,
+          "group": "Параметры стратегии"
+        },
+        {
+          "key": "minRvol",
+          "label": "Минимальный относительный объём",
+          "type": "number",
+          "default": 1.5,
+          "min": 0,
+          "max": 100,
+          "step": 0.1,
+          "group": "Параметры стратегии"
+        },
+        {
+          "key": "orbTicks",
+          "label": "Отступ пробоя диапазона, тиков",
+          "type": "number",
+          "default": 0,
+          "min": 0,
+          "max": 1000,
+          "step": 1,
+          "group": "Параметры стратегии"
+        },
+        {
+          "key": "orbEntry",
+          "label": "Подтверждение пробоя",
+          "type": "select",
+          "default": "cross",
+          "options": [
+            {
+              "value": "cross",
+              "label": "Пересечение границы закрытием"
+            },
+            {
+              "value": "beyond",
+              "label": "Закрытие за границей"
+            }
+          ],
+          "group": "Параметры стратегии"
+        },
+        {
+          "key": "orbExitReturn",
+          "label": "Выход при возврате за границу",
+          "type": "boolean",
+          "default": true,
+          "group": "Параметры стратегии"
+        },
+        {
+          "key": "sessionExitMinutes",
+          "label": "Выход за N минут до конца сессии",
+          "type": "number",
+          "default": 5,
+          "min": 0,
+          "max": 240,
+          "step": 1,
+          "group": "Параметры стратегии"
+        },
+        {
+          "key": "minMinutesLeft",
+          "label": "Минимум минут до обязательного выхода",
+          "type": "number",
+          "default": 5,
+          "min": 0,
+          "max": 240,
+          "step": 1,
+          "group": "Параметры стратегии"
+        }
+      ]
+    },
+    "test8": {
+      "overrides": {
+        "qualityEnabled": false
+      },
+      "fields": [
+        {
+          "key": "signalMinutes",
+          "label": "Сигнальная свеча за N минут до конца сессии",
+          "type": "number",
+          "default": 30,
+          "min": 15,
+          "max": 240,
+          "step": 15,
+          "group": "Параметры стратегии"
+        },
+        {
+          "key": "sessionExitMinutes",
+          "label": "Выход за N минут до конца сессии",
+          "type": "number",
+          "default": 5,
+          "min": 0,
+          "max": 240,
+          "step": 1,
+          "group": "Параметры стратегии"
+        },
+        {
+          "key": "minSessionMoveAtr",
+          "label": "Минимальное движение с открытия / ATR",
+          "type": "number",
+          "default": 0,
+          "min": 0,
+          "max": 100,
+          "step": 0.1,
+          "group": "Параметры стратегии"
+        },
+        {
+          "key": "minMinutesLeft",
+          "label": "Минимум минут до обязательного выхода",
+          "type": "number",
+          "default": 5,
+          "min": 0,
+          "max": 240,
+          "step": 1,
+          "group": "Параметры стратегии"
+        }
+      ]
+    },
+    "test9": {
+      "overrides": {
+        "qualityEnabled": false
+      },
+      "fields": [
+        {
+          "key": "momentumPeriod",
+          "label": "Период движения, часовых свечей",
+          "type": "number",
+          "default": 48,
+          "min": 2,
+          "max": 1000,
+          "step": 1,
+          "group": "Параметры стратегии"
+        },
+        {
+          "key": "momentumEntryAtr",
+          "label": "Порог входа, ATR",
+          "type": "number",
+          "default": 1,
+          "min": 0.01,
+          "max": 100,
+          "step": 0.1,
+          "group": "Параметры стратегии"
+        },
+        {
+          "key": "momentumExitAtr",
+          "label": "Порог выхода, ATR",
+          "type": "number",
+          "default": 0,
+          "min": -100,
+          "max": 100,
+          "step": 0.1,
+          "group": "Параметры стратегии"
+        },
+        {
+          "key": "momentumCross",
+          "label": "Требовать пересечения порога входа",
+          "type": "boolean",
+          "default": true,
+          "group": "Параметры стратегии"
+        }
+      ]
+    }
+  }
+}

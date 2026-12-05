@@ -4,10 +4,13 @@ import type {IndicatorsController} from '@/lib/chart/indicators/controller';
 import type {BotStatus} from '@/lib/chart/algobot-status';
 import BotStatusRows from './AlgoBotStatusRows';
 import IndicatorSettingsDialog from './IndicatorSettingsDialog';
+import AlgoBotRiskDialog from './AlgoBotRiskDialog';
 
-export default function AlgoBotStatusPanel({controller,active}:{controller:IndicatorsController;active:boolean}) {
+export default function AlgoBotStatusPanel({controller,active,user=''}:{controller:IndicatorsController;active:boolean;user?:string}) {
   const [rows,setRows]=useState<BotStatus[]>([]),[open,setOpen]=useState(true);
   const [settings,setSettings]=useState<string|null>(null),listId=useId();
+  const [risk,setRisk]=useState(false);
+  useEffect(()=>{setRisk(false);},[user]);
   useEffect(()=>{
     setRows([]);if(!active)return;
     let previous='';
@@ -28,9 +31,11 @@ export default function AlgoBotStatusPanel({controller,active}:{controller:Indic
     </button>
     {open&&<div id={listId} className="absolute left-0 right-0 top-full max-h-[min(280px,40vh)] overflow-y-auto rounded-b-xl border border-[var(--tv3-hair)] bg-[var(--tv3-card)] p-3 shadow-lg">
       <p className="mb-2 text-[var(--tv3-muted)]">Сигнал на графике: оранжевый вход ▲/▼, красный стоп, синий выход. До входа линии не строятся.</p>
+      {user&&<button type="button" onClick={()=>setRisk(true)} className="mb-3 min-h-9 rounded-lg border border-[var(--tv3-hair)] bg-[var(--tv3-fill)] px-3 font-semibold hover:text-[var(--tv3-accent)]">Риск-менеджмент</button>}
       <BotStatusRows rows={rows} onSettings={setSettings} />
     </div>}
     <IndicatorSettingsDialog controller={controller} uid={settings} onClose={()=>setSettings(null)} />
+    {risk&&user&&<AlgoBotRiskDialog key={user} user={user} rows={rows} onClose={()=>setRisk(false)} />}
   </section>;
 }
 

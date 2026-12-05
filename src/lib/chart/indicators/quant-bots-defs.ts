@@ -4,6 +4,7 @@ import type {BotResult} from '../algobots';
 import {formatPrice,inferPrecision} from '../format';
 import {botRequirement} from '../algobot-status';
 import {ELDER_PARAMS,ELDER_LABELS,ELDER_GROUPS,elderConfig,elderConfigError,elderTfLabel} from '../elder-config';
+import {isStrategyId,strategyParams,strategyLabels,strategyGroups,strategyConfig,strategyConfigError} from '../strategy-config';
 
 const tags=['NA','RSI2','BB','DS','IBS','ORB','IM','TSM','ELD'];
 type Extra={bot:BotResult;indices:number[];trades:{from:number;to:number;entry:number;stop:number;exit:number}[];exitIndex?:number;precision:number};
@@ -12,7 +13,8 @@ export const QUANT_BOT_DEFS:IndicatorDef[]=STRATEGY_BOTS.map(({id,name},k)=>({
   id,category:'algobots',pane:'overlay',fixedPane:true,fmt:'price',
   label:name,keywords:`algo ${name} ${id} ${tags[k]}`,
   params:[
-    ...(id==='test10'?ELDER_PARAMS:[]),
+    ...(id==='test10'?ELDER_PARAMS:isStrategyId(id)?strategyParams(id):[]),
+    {key:'botRiskScalePct',type:'number',min:0,max:100,step:1,default:100},
     {key:'tickSize',type:'number',min:0,max:100000,step:.00000001,default:0},
     {key:'botHorizon',type:'select',default:'auto',options:[{value:'auto',label:id==='test10'?'Авто: по таймфрейму экрана входа':'По ТФ: до 1ч интрадей, от 1ч свинг'},{value:'intraday',label:'Интрадей'},{value:'swing',label:'Свинг'}]},
     {key:'showBotHistory',type:'boolean',default:true},
@@ -20,8 +22,18 @@ export const QUANT_BOT_DEFS:IndicatorDef[]=STRATEGY_BOTS.map(({id,name},k)=>({
     {key:'botStopColor',type:'color',default:'#ef4444'},
     {key:'botExitColor',type:'color',default:'#0ea5e9'},
   ],styleParams:['botEntryColor','botStopColor','botExitColor'],
-  ...(id==='test10'?{paramLabels:ELDER_LABELS,paramGroup:ELDER_GROUPS}:{}),
-  title:p=>{if(id!=='test10')return name;const c=elderConfig(p);return `Элдер · ${[c.trendTf,c.pullbackTf,c.entryTf].map(elderTfLabel).join(' / ')}`;},
+  paramLabels:{...(id==='test10'?ELDER_LABELS:isStrategyId(id)?strategyLabels(id):{}),botRiskScalePct:'Доля риска от общего профиля, %'},
+  paramGroup:{...(id==='test10'?ELDER_GROUPS:isStrategyId(id)?strategyGroups(id):{}),botRiskScalePct:'Риск-менеджмент',tickSize:'Общие настройки',botHorizon:'Общие настройки',showBotHistory:'Общие настройки'},
+  title:p=>{
+    if(id==='test10'){const c=elderConfig(p);return `Элдер · ${[c.trendTf,c.pullbackTf,c.entryTf].map(elderTfLabel).join(' / ')}`;}
+    if(isStrategyId(id)){const c=strategyConfig(id,p);
+      if(id==='test3')return `RSI(${c.rsiPeriod}) · откат по тренду`;
+      if(id==='test4')return `Bollinger (${c.bbPeriod}; ${c.bbDeviation})`;
+      if(id==='test5')return `Double Seven · ${c.extremeEntryPeriod}/${c.extremeExitPeriod}`;
+      if(id==='test9')return `Time-series momentum · ${c.momentumPeriod} свечей`;
+    }
+    return name;
+  },
   legendTip(res){const b=(res.extra as Extra|undefined)?.bot;return b?`${b.context||''} ${b.rule}. Сигналы и реконструкция по OHLCV; заявки не отправляются. Фиксированного тейка нет.`:undefined;},
   legendItems(res){const e=res.extra as Extra|undefined,b=e?.bot;if(!b)return [];
     const price=(v:number)=>formatPrice(v,e!.precision,'ru-RU');
@@ -35,7 +47,7 @@ export const QUANT_BOT_DEFS:IndicatorDef[]=STRATEGY_BOTS.map(({id,name},k)=>({
     if(view.error)return {plots:[],error:view.error};
     const seconds=(env?.intervalMs||900000)/1000;
     const horizon=p.botHorizon==='auto'?(seconds>=3600?'swing':'intraday'):String(p.botHorizon);
-    const requirement=id==='test10'?elderConfigError(elderConfig(p)):botRequirement(id,seconds,horizon);
+    const requirement=id==='test10'?elderConfigError(elderConfig(p)):isStrategyId(id)?strategyConfigError(id,strategyConfig(id,p))||botRequirement(id,seconds,horizon):botRequirement(id,seconds,horizon);
     if(requirement)return {plots:[],error:requirement};
     const bot=view.response?.bots[id];if(!bot)return {plots:[],pending:true};
     const precision=env?.pricePrecision??inferPrecision(candles),price=(v:number)=>formatPrice(v,precision,'ru-RU');

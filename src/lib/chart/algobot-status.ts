@@ -10,7 +10,7 @@ export function botRequirement(id:string, seconds:number, horizon:string, transf
 export interface BotStatus {
   uid:string; id:string; name:string; chart:string; precision:number;
   state:'blocked'|'loading'|'waiting'|'active'; message:string;
-  bot?:Pick<BotResult,'active'|'rule'|'screens'>; history:boolean; entryCount?:number;
+  bot?:Pick<BotResult,'active'|'rule'|'screens'>; history:boolean; entryCount?:number; riskScalePercent?:number;tick?:number;
 }
 
 export function botStatus(view:BotView,id:string,seconds:number,horizon:string,transformed=false):Pick<BotStatus,'state'|'message'>&{bot?:BotResult} {

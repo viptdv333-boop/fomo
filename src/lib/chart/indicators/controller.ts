@@ -18,6 +18,7 @@ import { botInput, type BotInput, type BotResponse, type BotView } from '../algo
 import { currentLiveQuote, liveQuoteKey } from '../live-quotes';
 import { botStatus, type BotStatus } from '../algobot-status';
 import {elderConfig,elderConfigError,elderSeconds} from '../elder-config';
+import {isStrategyId,strategyConfig,strategyConfigError} from '../strategy-config';
 import {MATH_BOT_ID, mathClosedBars, type MathInput, type MathPacket, type MathView, type MathForecast} from '../math-forecast';
 
 /** Old templates may contain the entire workspace. Only the source chart's
@@ -101,11 +102,12 @@ export class IndicatorsController implements IndicatorsControllerLike {
   private botAllowed = false;
   private botUser = '';
   private botResults = new Map<string, {response?:BotResponse;error?:string}>();
+  private botRequestTargets=new Map<string,Record<string,string[]>>();
   canOpen(id:string):boolean { return !isRestrictedBot(id) || this.botAllowed; }
   setBotAccess(user:string,role:unknown):void {
     const allowed=canUseTestBots(role);
     if(this.botAllowed===allowed && this.botUser===user)return;
-    this.botAllowed=allowed;this.botUser=user;this.botResults.clear();this.mathResults.clear();
+    this.botAllowed=allowed;this.botUser=user;this.botResults.clear();this.botRequestTargets.clear();this.mathResults.clear();
     for(const it of this.items)if(isRestrictedBot(it.inst.id))it.series.invalidate();
     this.emit(false);this.refresh();
   }
@@ -121,8 +123,11 @@ export class IndicatorsController implements IndicatorsControllerLike {
     const candles=e.getCandles();
     let last=candles.length-1;
     while(last>=0 && candles[last].t-offsetMs+seconds*1000>Date.now())last--;
-    const key=JSON.stringify([this.botUser,e.flow.sourceName,e.opts.scaleSymbol,seconds,horizon,tick,this.mathAdjusted,...(elder?[elder]:[]),last>=0?candles[last].t:0]);
-    return {e,seconds,offsetMs,tick,horizon,moex,key,elder};
+    const strategy=isStrategyId(it.inst.id)?{id:it.inst.id,values:strategyConfig(it.inst.id,it.inst.params)}:undefined;
+    const scope=[this.botUser,e.flow.sourceName,e.opts.scaleSymbol,seconds,horizon,tick,this.mathAdjusted,...(elder?[elder]:[])];
+    const end=last>=0?candles[last].t:0,groupKey=JSON.stringify([...scope,end]);
+    const key=strategy?JSON.stringify([...scope,strategy,end]):groupKey;
+    return {e,seconds,offsetMs,tick,horizon,moex,key,groupKey,elder,strategy};
   }
   botInputs():BotInput[] {
     if(!this.botAllowed)return [];
@@ -131,27 +136,45 @@ export class IndicatorsController implements IndicatorsControllerLike {
       if(!isTestBot(it.inst.id)||!it.inst.visible)continue;
       const c=this.botIdentity(it);if(!c||(!c.elder&&(c.seconds<60||c.seconds>86400))||c.e.isTransformed())continue;
       if(c.elder&&elderConfigError(c.elder))continue;
+      if(c.strategy&&strategyConfigError(c.strategy.id,c.strategy.values))continue;
       if(it.inst.style?.tf?.[tfGroupOf(c.e.getIntervalMs())]===false)continue;
-      let input=groups.get(c.key);
+      // Share history across strategies; split only conflicting instances of the same strategy.
+      let group=c.groupKey,n=0;
+      while(groups.has(group)&&c.strategy&&groups.get(group)!.body.strategies?.[c.strategy.id]&&
+        JSON.stringify(groups.get(group)!.body.strategies![c.strategy.id])!==JSON.stringify(c.strategy.values))group=c.groupKey+':'+(++n);
+      let input=groups.get(group);
       if(!input){
         const source=c.e.flow.sourceName,ticker=c.e.opts.scaleSymbol||'UNKNOWN';
         input=botInput(c.e.getCandles(),c.seconds,c.offsetMs,c.tick,c.horizon,c.moex,c.key,Date.now(),
             {source,ticker,adjusted:this.mathAdjusted,...(c.elder?{elder:c.elder}:{})});
-        input.label=`${ticker} · ${c.e.opts.intervalLabel}`;groups.set(c.key,input);
+        input.label=`${ticker} · ${c.e.opts.intervalLabel}`;input.groupKey=c.groupKey;input.resultKeys={};groups.set(group,input);
       }
+      if(c.strategy)input.body.strategies={...input.body.strategies,[c.strategy.id]:c.strategy.values};
+      const targets=input.resultKeys![it.inst.id]??=[];if(!targets.includes(c.key))targets.push(c.key);
       if(!input.ids.includes(it.inst.id))input.ids.push(it.inst.id);
     }
+    this.botRequestTargets.clear();
     return [...groups.values()].map(input=>{
+      if(input.body.strategies){
+        input.body.strategies=Object.fromEntries(Object.entries(input.body.strategies).sort(([a],[b])=>a.localeCompare(b)));
+        const parts=JSON.parse(input.groupKey!) as unknown[];const end=parts.pop();
+        input.key=JSON.stringify([...parts,input.body.strategies,end]);
+      }
+      this.botRequestTargets.set(input.key,input.resultKeys!);
       const quote=input.ids.includes('test10')?currentLiveQuote(liveQuoteKey({source:input.body.source!,ticker:input.body.ticker!})):undefined;
       if(quote)input.body.live={price:quote.price,time:quote.time/1000};
-      const basisFingerprint=input.fingerprint+':'+input.ids.join(',');
+      const basisFingerprint=input.fingerprint+':'+input.ids.join(',')+':'+JSON.stringify(input.body.strategies||null);
       return {...input,basisFingerprint,fingerprint:basisFingerprint+':'+JSON.stringify(input.body.live||null)};
     });
   }
   setBotResult(key:string,value:{response?:BotResponse;error?:string}):void {
     if(!this.botAllowed)return;
-    if(this.botResults.size>20)this.botResults.clear();
-    this.botResults.set(key,value);
+    const targets=this.botRequestTargets.get(key);
+    if(targets)for(const [id,keys] of Object.entries(targets))for(const target of keys){
+      const packet=value.response;
+      this.botResults.set(target,{...value,...(packet?{response:{...packet,bots:{[id]:packet.bots[id]}}}:{})});
+    }else this.botResults.set(key,value);
+    while(this.botResults.size>64)this.botResults.delete(this.botResults.keys().next().value!);
     for(const it of this.items)if(isTestBot(it.inst.id))it.series.invalidate();
     this.refresh();
   }
@@ -161,11 +184,12 @@ export class IndicatorsController implements IndicatorsControllerLike {
     return this.items.filter(it=>isTestBot(it.inst.id)&&it.inst.visible).flatMap(it=>{
       const c=this.botIdentity(it);
       if(!c||it.inst.style?.tf?.[tfGroupOf(c.e.getIntervalMs())]===false)return [];
-      const view=this.botView(it),configError=c.elder?elderConfigError(c.elder):'';
+      const view=this.botView(it),configError=c.elder?elderConfigError(c.elder):c.strategy?strategyConfigError(c.strategy.id,c.strategy.values):'';
       const {bot,...state}=botStatus({...view,...(configError?{error:configError}:{})},it.inst.id,c.seconds,c.horizon,c.e.isTransformed());
       return [{uid:it.inst.uid,id:it.inst.id,name:it.def.title(it.inst.params),
         chart:`${c.e.opts.scaleSymbol} · ${c.e.opts.intervalLabel}`,precision:c.e.getPrecision(),
         history:it.inst.params.showBotHistory!==false,
+        riskScalePercent:Number(it.inst.params.botRiskScalePct??100),tick:c.tick,
         ...state,entryCount:bot?.events.reduce((n,e)=>n+Number(e.kind==='entry'),0),
         ...(bot?{bot:{active:bot.active,rule:bot.rule,screens:bot.screens}}:{})}];
     });

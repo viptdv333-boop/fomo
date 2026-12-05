@@ -27,6 +27,7 @@ export const MIRRORED_KINDS: readonly string[] = [
   "terminal_watch_sort", // per-watchlist presentation order, shared by both sites/apps
   "terminal_watch_view", // visible watchlist columns (shared by mobile and desktop)
   "calendar_prefs",
+  "algobot_risk", // shared reference profile; broker execution is never enabled by this blob
   "global_provider_key",
 ];
 const KINDS = new Set(MIRRORED_KINDS);

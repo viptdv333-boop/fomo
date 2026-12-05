@@ -17,7 +17,8 @@ export default function AlgoBotMonitor({controller,user,role,active}:{controller
     const watermarks=new Map<string,number>();
     const running=new Map<string,AbortController>();
     const tick=()=>{
-      for(const input of controller.botInputs()){
+      if(running.size)return;
+      for(const input of controller.botInputs().sort((a,b)=>(seen.get(a.key)?.at||0)-(seen.get(b.key)?.at||0))){
         if(!input.body.bars.length)continue;
         const prior=seen.get(input.key);
         if(running.has(input.key)||prior?.fingerprint===input.fingerprint&&Date.now()-prior.at<60000)continue;
@@ -55,6 +56,7 @@ export default function AlgoBotMonitor({controller,user,role,active}:{controller
           }catch(error){if(!dead && !cancel.signal.aborted){controller.setBotResult(input.key,{error:error instanceof Error?error.message:'Ошибка расчёта'});seen.set(input.key,{fingerprint:input.fingerprint,basis,at:Date.now()-45000});}}
           finally{running.delete(input.key);}
         })();
+        break;
       }
     };
     tick();const timer=setInterval(tick,2000);
