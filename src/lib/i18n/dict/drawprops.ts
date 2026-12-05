@@ -9,6 +9,7 @@ const ROWS: Row[] = [
   ["dp.ok", "ОК", "OK", "确定"],
   ["dp.cancel", "Отмена", "Cancel", "取消"],
   ["dp.settings", "Настройки", "Settings", "设置"],
+  ["dp.actions", "Действия с объектом", "Object actions", "对象操作"],
   ["dp.hide", "Скрыть", "Hide", "隐藏"],
   ["dp.show", "Показать", "Show", "显示"],
   ["dp.tab.style", "Стиль", "Style", "样式"],

@@ -6,10 +6,12 @@ import { getPropSchema, schemaFromUi } from "@/lib/chart/drawings/props";
 import { getToolDef } from "@/lib/chart/drawings/tools";
 import { useT } from "@/lib/i18n/client";
 import { appDisplayScale } from "@/lib/app-display-scale";
+import { useBackLayer } from "@/components/app/useBackLayer";
 import { ALERT_LINE_TOOLS } from "@/lib/alerts/evaluate";
 import { DrawIcon } from "./DrawingToolbar";
-import ColorPicker, { composeColor, parseColor } from "./ColorPicker";
-import { btnCls, LinePreview, Menu, TemplateMenu } from "./DrawingControls";
+import ColorPicker, { composeColor, parseColor, placePicker } from "./ColorPicker";
+import { LinePreview, Menu, TemplateMenu } from "./DrawingControls";
+import { PopupPortal } from "./ModalPortal";
 import { IND_ICONS } from "./icons";
 
 function useController(c: DrawingsControllerLike) {
@@ -415,11 +417,11 @@ export default function DrawingStyleBar({ controller, onCreateAlert }: { control
         {hideBtn}
       </span>
       <span className="sm:hidden">
-        <MoreMenu>
-          {lockBtn}
-          {cloneBtn}
-          {hideBtn}
-        </MoreMenu>
+        <MoreMenu key={sel.id} actions={[
+          { label: sel.locked ? t("draw.style.unlock") : t("draw.style.lock"), icon: <DrawIcon id={sel.locked ? "lock" : "unlock"} />, checked: sel.locked, run: () => controller.toggleSelectedLock() },
+          { label: t("draw.style.clone"), icon: <DrawIcon id="clone" />, run: () => controller.cloneSelected() },
+          ...(hideFn ? [{ label: sel.hidden ? t("dp.show") : t("dp.hide"), icon: <DrawIcon id={sel.hidden ? "eyeOff" : "eye"} />, checked: !!sel.hidden, run: () => hideFn.call(controller) }] : []),
+        ]} />
       </span>
       {delBtn}
     </div>
@@ -427,24 +429,100 @@ export default function DrawingStyleBar({ controller, onCreateAlert }: { control
 }
 
 /** "..." popover for the actions that do not fit on a phone-width bar. */
-function MoreMenu({ children }: { children: ReactNode }) {
+function MoreMenu({ actions }: { actions: { label: string; icon: ReactNode; checked?: boolean; run: () => void }[] }) {
+  const { t } = useT();
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState<{ left: number; top: number; maxHeight: number } | null>(null);
+  const close = useCallback(() => setOpen(false), []);
+  useBackLayer(open, close);
+  const place = useCallback(() => {
+    if (!trigger.current || !panel.current) return;
+    const anchor = trigger.current.getBoundingClientRect();
+    if (!anchor.width || !anchor.height) { close(); return; }
+    const rect = panel.current.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const x = viewport?.offsetLeft ?? 0;
+    const y = viewport?.offsetTop ?? 0;
+    const next = placePicker(
+      { left: anchor.left - x, right: anchor.right - x, top: anchor.top - y, bottom: anchor.bottom - y },
+      { w: rect.width, h: rect.height }, viewport?.width ?? window.innerWidth, viewport?.height ?? window.innerHeight,
+    );
+    const value = { left: next.left + x, top: next.top + y, maxHeight: next.maxHeight / appDisplayScale() };
+    setPosition((prev) => prev && Math.abs(prev.left - value.left) < 0.5 && Math.abs(prev.top - value.top) < 0.5 && prev.maxHeight === value.maxHeight ? prev : value);
+  }, [close]);
+  // The draggable bar can move without a viewport resize.
+  useLayoutEffect(() => { if (open) place(); });
+  useLayoutEffect(() => {
+    if (!open) return;
+    const observer = new ResizeObserver(place);
+    if (panel.current) observer.observe(panel.current);
+    if (trigger.current) observer.observe(trigger.current);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    window.visualViewport?.addEventListener("resize", place);
+    window.visualViewport?.addEventListener("scroll", place);
+    panel.current?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+      window.visualViewport?.removeEventListener("resize", place);
+      window.visualViewport?.removeEventListener("scroll", place);
+    };
+  }, [open, place]);
   useEffect(() => {
     if (!open) return;
     const down = (e: PointerEvent) => {
-      if (ref.current && e.target instanceof Node && ref.current.contains(e.target)) return;
-      setOpen(false);
+      if (e.target instanceof Node && (trigger.current?.contains(e.target) || panel.current?.contains(e.target))) return;
+      close();
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // Handle before the drawing controller, which otherwise deselects the object.
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+      trigger.current?.focus({ preventScroll: true });
     };
     document.addEventListener("pointerdown", down, true);
-    return () => document.removeEventListener("pointerdown", down, true);
-  }, [open]);
+    document.addEventListener("keydown", key, true);
+    return () => {
+      document.removeEventListener("pointerdown", down, true);
+      document.removeEventListener("keydown", key, true);
+    };
+  }, [open, close]);
   return (
-    <div ref={ref} className="relative">
-      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={`${btnCls} !border-0 w-7 !px-0`}>
+    <>
+      <button ref={trigger} type="button" title={t("dp.actions")} aria-label={t("dp.actions")} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={btn}>
         {IND_ICONS.more(16)}
       </button>
-      {open && <div className="absolute right-0 top-full z-40 mt-1.5 flex gap-0.5 rounded-xl tv3-pop p-1 shadow-[var(--tv3-shadow-pop)]">{children}</div>}
-    </div>
+      {open && <PopupPortal>
+        {/* Deliberately not tv3-pop: the phone skin turns that class into a full-height sheet.
+            A portal also escapes the bar's blur/transform containing block and chart clipping. */}
+        <div ref={panel} role="menu" aria-label={t("dp.actions")} data-drawing-actions
+          style={{ position: "fixed", left: position?.left ?? 0, top: position?.top ?? 0, zIndex: 85, width: 200, maxWidth: (window.innerWidth - 16) / appDisplayScale(), maxHeight: position?.maxHeight, visibility: position ? "visible" : "hidden" }}
+          className="overflow-y-auto rounded-2xl border border-[var(--tv3-pop-border)] bg-[var(--tv3-pop-bg)] p-1.5 text-[var(--tv3-text)] shadow-[var(--tv3-shadow-pop)] backdrop-blur-xl"
+          onPointerDown={(e) => e.stopPropagation()}
+          onKeyDown={(e) => {
+            const keys = ["ArrowDown", "ArrowUp", "Home", "End"];
+            if (!keys.includes(e.key)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("button"));
+            const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+            const index = e.key === "Home" ? 0 : e.key === "End" ? buttons.length - 1 : (current + (e.key === "ArrowUp" ? -1 : 1) + buttons.length) % buttons.length;
+            buttons[index]?.focus({ preventScroll: true });
+          }}>
+          {actions.map((action, index) => <button key={index} type="button" role={action.checked === undefined ? "menuitem" : "menuitemcheckbox"} aria-checked={action.checked}
+            onClick={() => { close(); action.run(); trigger.current?.focus({ preventScroll: true }); }}
+            className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-[14px] hover:bg-[var(--tv3-fill)] focus-visible:bg-[var(--tv3-fill)] focus-visible:outline-none">
+            <span style={{ color: ["#cc9446", "#5b8fc0", "#4f9a74"][index] }}>{action.icon}</span>
+            <span>{action.label}</span>
+          </button>)}
+        </div>
+      </PopupPortal>}
+    </>
   );
 }
