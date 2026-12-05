@@ -80,7 +80,15 @@ export async function saveUploadedFile(
       // Flatten onto white before JPEG: JPEG has no alpha channel, so a
       // transparent PNG (very common for avatars/logos) would otherwise get
       // its transparent areas silently composited onto black by sharp.
-      if (type === "avatars") {
+      if (type === "ideas" && file.type === "image/png") {
+        // Terminal chart captures are PNGs with fine text/lines. Keep their
+        // native pixels and alpha; resizing or JPEG compression destroys them.
+        ext = "png";
+        processed = await sharp(buffer)
+          .rotate()
+          .png({ compressionLevel: 6 })
+          .toBuffer();
+      } else if (type === "avatars") {
         processed = await sharp(buffer)
           .rotate()
           .resize(200, 200, { fit: "cover" })
