@@ -425,6 +425,8 @@ export interface Series {
   axisLabels?(candles: Candle[], index: number): AxisLabel[];
   /** Price range this series needs for auto-scaling over bars [from, to], or null when it must not affect the scale. */
   range?(candles: Candle[], from: number, to: number): [number, number] | null;
+  /** Future prices have no candles to drive their scale. Preserve their extent when ordinary indicator scaling is disabled. */
+  forecastRange?(candles: Candle[], from: number, to: number): [number, number] | null;
   draw(sc: SeriesContext): void;
   /** Runs after every series of the pane has drawn, so it lands on top of the other indicators (zones, waves, profiles). */
   drawFront?(sc: SeriesContext): void;

@@ -22,6 +22,8 @@ import { PIVOTS_DEF } from "./pivots-def";
 import { PIVOT_LEVELS } from "./pivots";
 import type { PivotDataStore } from "./pivot-data";
 import type { BotView } from '../algobots';
+import type { MathView } from '../math-forecast';
+import { MATH_ROUTE_DEF } from './math-route-def';
 
 /* Indicator definitions: parameter schema + compute(). Names and descriptions live in the i18n dictionary
    under `ind.<id>.name` / `ind.<id>.desc`; parameter labels under `ind.p.<key>`. */
@@ -126,6 +128,8 @@ export interface BandSpec { lo: number; hi: number; color: string; loLevel?: num
 export interface IndResult {
   markerStyles?: Record<string, MarkerStyle>;
   plots: PlotSpec[];
+  /** Price extent of a future projection. It contributes only when its origin/span is visible. */
+  forecastRange?: {from:number;to:number;low:number;high:number};
   fills?: FillSpec[];
   levels?: LevelSpec[];
   bands?: BandSpec[];
@@ -142,6 +146,7 @@ export interface IndResult {
 export interface IndEnv {
   pivotData?: PivotDataStore | null;
   bot?: BotView;
+  math?: MathView;
   /** Trades / estimates of the chart (see lib/chart/orderflow). */
   flow: OrderFlowStore | null;
   /** Nominal bar length of the chart, ms. */
@@ -1296,6 +1301,7 @@ defs.push(...LIQUIDITY_DEFS);
 defs.push(...ALGOPACK_DEFS);
 defs.push(...ALGOBOT_DEFS);
 defs.push(...QUANT_BOT_DEFS);
+defs.push(MATH_ROUTE_DEF);
 export const INDICATOR_DEFS: readonly IndicatorDef[] = defs;
 
 const byId = new Map<string, IndicatorDef>();

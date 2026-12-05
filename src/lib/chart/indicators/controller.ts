@@ -13,8 +13,9 @@ import type { ChartLayout, Rect, Workspace } from "../windows-layout";
 import { onScriptResult } from "../scripts/compute";
 import { subscribeScripts } from "../scripts/store";
 import type { ScriptEvent } from "../scripts/store";
-import { canUseTestBots, isTestBot } from '../../algobots-policy';
+import { canUseTestBots, isTestBot, isRestrictedBot } from '../../algobots-policy';
 import { botInput, type BotInput, type BotResponse, type BotView } from '../algobots';
+import {MATH_BOT_ID, mathClosedBars, type MathInput, type MathPacket, type MathView, type MathForecast} from '../math-forecast';
 
 /** Old templates may contain the entire workspace. Only the source chart's
  * indicators are portable; price coordinates, sibling charts and window ids are not. */
@@ -97,12 +98,12 @@ export class IndicatorsController implements IndicatorsControllerLike {
   private botAllowed = false;
   private botUser = '';
   private botResults = new Map<string, {response?:BotResponse;error?:string}>();
-  canOpen(id:string):boolean { return !isTestBot(id) || this.botAllowed; }
+  canOpen(id:string):boolean { return !isRestrictedBot(id) || this.botAllowed; }
   setBotAccess(user:string,role:unknown):void {
     const allowed=canUseTestBots(role);
     if(this.botAllowed===allowed && this.botUser===user)return;
-    this.botAllowed=allowed;this.botUser=user;this.botResults.clear();
-    for(const it of this.items)if(isTestBot(it.inst.id))it.series.invalidate();
+    this.botAllowed=allowed;this.botUser=user;this.botResults.clear();this.mathResults.clear();
+    for(const it of this.items)if(isRestrictedBot(it.inst.id))it.series.invalidate();
     this.emit(false);this.refresh();
   }
   private botIdentity(it:Item|undefined) {
@@ -143,6 +144,50 @@ export class IndicatorsController implements IndicatorsControllerLike {
     return {allowed:this.botAllowed,offsetMs:c?.offsetMs??0,
       ...(c?this.botResults.get(c.key):{}),
       ...(!c||c.seconds<60||c.seconds>86400?{error:'Выберите временной ТФ от 1м до 1Д'}:{})};
+  }
+  private mathResults = new Map<string,{packet?:MathPacket;error?:string;selected?:string;selectedForecast?:MathForecast}>();
+  private mathAdjusted = false;
+  private mathActive = true;
+  setMathActive(value:boolean) {if(this.mathActive===value)return;this.mathActive=value;for(const it of this.items)if(it.inst.id===MATH_BOT_ID)it.series.invalidate();this.refresh();}
+  setMathAdjusted(value:boolean) {if(this.mathAdjusted!==value){this.mathAdjusted=value;this.mathResults.clear();this.refresh();}}
+  private mathIdentity(it:Item|undefined) {
+    const e=this.dataOf(it);if(!it||!e)return null;
+    const seconds=e.getIntervalMs()/1000;
+    const source=e.flow.sourceName||'unknown', offsetMs=source==='moex'?10800000-e.flow.wallShiftMs:0;
+    const history=Number(it.inst.params.historyBars)||600, horizon=Number(it.inst.params.forecastBars)||30;
+    const scope=JSON.stringify([this.botUser,source,e.opts.scaleSymbol,seconds,horizon,history,this.mathAdjusted]);
+    return {e,seconds,source,offsetMs,history,horizon,scope};
+  }
+  mathInputs():MathInput[] {
+    if(!this.botAllowed||!this.mathActive)return [];
+    const groups=new Map<string,MathInput>();
+    for(const it of this.items){
+      if(it.inst.id!==MATH_BOT_ID||!it.inst.visible)continue;
+      const c=this.mathIdentity(it);if(!c||c.seconds<1||c.e.isTransformed()||it.inst.style?.tf?.[tfGroupOf(c.e.getIntervalMs())]===false)continue;
+      const bars=mathClosedBars(c.e.getCandles(),c.seconds,c.offsetMs).slice(-c.history);
+      const key=JSON.stringify([c.scope,bars.at(-1)?.t||0]);
+      groups.set(key,{key,scope:c.scope,offsetMs:c.offsetMs,label:`${c.e.opts.scaleSymbol} · ${c.e.opts.intervalLabel}`,
+        body:{source:c.source,ticker:c.e.opts.scaleSymbol||'UNKNOWN',seconds:c.seconds,horizon:c.horizon,history:c.history,adjusted:this.mathAdjusted,bars}});
+    }
+    return [...groups.values()];
+  }
+  setMathResult(scope:string,value:{packet?:MathPacket;error?:string;selected?:string;selectedForecast?:MathForecast}) {
+    if(!this.botAllowed)return;
+    const old=this.mathResults.get(scope);
+    if(this.mathResults.size>20)this.mathResults.clear();
+    this.mathResults.set(scope,{...old,...value});
+    for(const it of this.items)if(it.inst.id===MATH_BOT_ID)it.series.invalidate();
+    this.refresh();
+  }
+  private mathView(it:Item|undefined):MathView {
+    if(!this.mathActive)return {allowed:this.botAllowed,offsetMs:0,error:'Прогноз отключён в воспроизведении'};
+    const c=this.mathIdentity(it);
+    return {allowed:this.botAllowed,offsetMs:c?.offsetMs||0,...(c?this.mathResults.get(c.scope):{}),
+      ...(c?.e.isTransformed()?{error:'Выберите временные свечи вместо преобразованного графика'}:{})};
+  }
+  showMathRoute(scope:string) {
+    for(const it of this.items){const c=this.mathIdentity(it);if(c?.scope!==scope)continue;
+      const old=c.e.opts.rightOffset;c.e.setOptions({rightOffset:c.horizon+3});c.e.showLastBars(100);c.e.setOptions({rightOffset:old});break;}
   }
   private engine: ChartEngine | null = null;
   private items: Item[] = [];
@@ -511,6 +556,7 @@ export class IndicatorsController implements IndicatorsControllerLike {
         getPivotData: () => this.dataOf(self.it)?.pivotData ?? null,
         getAlgo: () => this.dataOf(self.it)?.algo ?? null,
         getBotView: () => isTestBot(id) ? this.botView(self.it) : {allowed:false,offsetMs:0},
+        getMathView: () => id===MATH_BOT_ID ? this.mathView(self.it) : {allowed:false,offsetMs:0},
       },
       st,
     );

@@ -62,3 +62,8 @@ package-lock.json
 # Persistent market history belongs to the server data volume, never Git.
 /.data/seconds/
 /.data/trades/
+
+# Immutable mathematical forecast journal.
+/.data/math-forecasts/
+/server/math-model/vendor/__pycache__/
+/.venv-math/

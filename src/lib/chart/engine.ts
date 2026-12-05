@@ -1340,8 +1340,9 @@ export class ChartEngine {
       let hi = -Infinity;
       if (!transformed) {
         for (const s of p.series) {
-          if (p.id === "main" && this.opts.ignoreIndicatorScale) continue;
-          const rg = s.range?.(this.candles, from, to);
+          const rg = p.id === "main" && this.opts.ignoreIndicatorScale
+            ? s.forecastRange?.(this.candles, from, to)
+            : s.range?.(this.candles, from, to);
           if (rg) {
             lo = Math.min(lo, rg[0]);
             hi = Math.max(hi, rg[1]);

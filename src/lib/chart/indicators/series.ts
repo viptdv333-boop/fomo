@@ -9,12 +9,14 @@ import type { OrderFlowStore } from "../orderflow/store";
 import type { AlgoStore } from "../algopack/store";
 import type { PivotDataStore } from "./pivot-data";
 import type { BotView } from '../algobots';
+import type { MathView } from '../math-forecast';
 import { srLabels } from './support-resistance';
 
 /** What a series needs from the engine, without importing the engine class. */
 export interface SeriesHost {
   getPivotData?(): PivotDataStore | null;
   getBotView?(): BotView;
+  getMathView?(): MathView;
   getCandles(): Candle[];
   getPrecision(): number;
   getIntervalMs?(): number;
@@ -139,6 +141,7 @@ export class IndicatorSeries implements Series {
     return {
       pivotData: this.def.id === "pivots" || this.def.usesPivotData ? this.host.getPivotData?.() : null,
       bot: this.host.getBotView?.(),
+      math: this.host.getMathView?.(),
       flow: this.host.getFlow ? this.host.getFlow() : null,
       intervalMs: this.host.getIntervalMs ? this.host.getIntervalMs() : 0,
       algo: this.def.algo && this.host.getAlgo ? this.host.getAlgo() : null,
@@ -263,6 +266,13 @@ export class IndicatorSeries implements Series {
 
   /* ───────────── Series interface ───────────── */
 
+  forecastRange(candles: Candle[], from: number, to: number): [number, number] | null {
+    if (!this.isShown()) return null;
+    this.ensure(candles);
+    const r = this.res?.forecastRange;
+    return r && r.from <= to && r.to >= from ? [r.low, r.high] : null;
+  }
+
   range(candles: Candle[], from: number, to: number): [number, number] | null {
     if (!this.isShown()) return null;
     this.ensure(candles);
@@ -308,6 +318,10 @@ export class IndicatorSeries implements Series {
           if (b.hi > hi) hi = b.hi;
         }
       }
+    }
+    if (r.forecastRange && r.forecastRange.from <= to && r.forecastRange.to >= from) {
+      lo = Math.min(lo,r.forecastRange.low);
+      hi = Math.max(hi,r.forecastRange.high);
     }
     if (!finite(lo) || !finite(hi)) return null;
     return [lo, hi];
