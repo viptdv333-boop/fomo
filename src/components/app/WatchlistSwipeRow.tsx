@@ -5,6 +5,25 @@ import { useT } from "@/lib/i18n/client";
 import { appDisplayScale } from "@/lib/app-display-scale";
 import AppIcon from "./AppIcon";
 
+/** Safari can retarget the touch's compatibility click to a newly opened sheet.
+ * Consume that one click, but release the guard as soon as a new press starts. */
+function suppressCompatibilityClick() {
+  const clear = () => {
+    document.removeEventListener("click", click, true);
+    document.removeEventListener("pointerdown", clear, true);
+    window.clearTimeout(timer);
+  };
+  const click = (event: MouseEvent) => {
+    if (event.detail === 0) return; // keyboard and assistive activation
+    clear();
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  const timer = window.setTimeout(clear, 700);
+  document.addEventListener("click", click, true);
+  document.addEventListener("pointerdown", clear, true);
+}
+
 /** Horizontal touch gestures reveal row actions; vertical hold-and-drag is handled by the parent list reordering hook. */
 export default function WatchlistSwipeRow({ rowKey, open, pinned, onOpen, onPin, onAdd, onRemove, onLongPress, children }: {
   rowKey: string; open: boolean; pinned: boolean; onOpen: (open: boolean) => void;
@@ -16,7 +35,6 @@ export default function WatchlistSwipeRow({ rowKey, open, pinned, onOpen, onPin,
   const lastTouchDown = useRef(0);
   const suppressClick = useRef(0);
   const actionTouch = useRef<{ id: number; x: number; y: number } | null>(null);
-  const actionClickUntil = useRef(0);
   const [offset, setOffset] = useState<number | null>(null);
   const action = (fn: () => void) => { onOpen(false); fn(); };
   // Respond on touch release: WebViews can delay/suppress the compatibility click after a swipe.
@@ -29,10 +47,10 @@ export default function WatchlistSwipeRow({ rowKey, open, pinned, onOpen, onPin,
       const touch = actionTouch.current; actionTouch.current = null;
       if (!touch || touch.id !== e.pointerId || Math.hypot(e.clientX - touch.x, e.clientY - touch.y) > 10) return;
       e.preventDefault(); e.stopPropagation();
-      actionClickUntil.current = Date.now() + 700;
+      suppressCompatibilityClick();
       action(fn);
     },
-    onClick: () => { if (Date.now() >= actionClickUntil.current) action(fn); },
+    onClick: () => action(fn),
   });
 
   return (
