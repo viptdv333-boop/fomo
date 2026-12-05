@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import ModalPortal from "../ModalPortal";
+import { appDisplayScale } from "@/lib/app-display-scale";
 
 export interface Anchor {
   left: number;
@@ -38,7 +39,7 @@ export default function FloatingPanel({
   label?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top: number; sheet: boolean } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; width?: number; sheet: boolean } | null>(null);
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -48,8 +49,9 @@ export default function FloatingPanel({
       setPos({ left: 0, top: 0, sheet: true });
       return;
     }
-    const w = Math.min(width, vw - MARGIN * 2);
-    const h = el?.offsetHeight ?? 320;
+    const scale = appDisplayScale();
+    const w = Math.min(width * scale, vw - MARGIN * 2);
+    const h = (el?.offsetHeight ?? 320) * scale;
     let left = anchor.left;
     if (left + w + MARGIN > vw) left = Math.max(MARGIN, anchor.right - w);
     if (left + w + MARGIN > vw) left = Math.max(MARGIN, vw - w - MARGIN);
@@ -58,7 +60,7 @@ export default function FloatingPanel({
       const above = anchor.top - h - 4;
       top = above >= MARGIN ? above : Math.max(MARGIN, vh - h - MARGIN);
     }
-    setPos({ left, top, sheet: false });
+    setPos({ left: left / scale, top: top / scale, width: w / scale, sheet: false });
   }, [anchor, width]);
 
   // the parents pass a fresh arrow every render: keep the latest in a ref so the listeners below are bound once
@@ -102,7 +104,7 @@ export default function FloatingPanel({
         ref={ref}
         role="dialog"
         aria-label={label}
-        style={sheet ? undefined : { position: "fixed", left: pos?.left ?? anchor.left, top: pos?.top ?? anchor.bottom, width: Math.min(width, 9999), visibility: pos ? "visible" : "hidden" }}
+        style={sheet ? undefined : { position: "fixed", left: pos?.left ?? anchor.left, top: pos?.top ?? anchor.bottom, width: pos?.width ?? width, visibility: pos ? "visible" : "hidden" }}
         className={
           sheet
             ? "fixed inset-x-0 bottom-0 z-[85] max-h-[80vh] overflow-y-auto rounded-t-2xl bg-[var(--tv3-card)] pb-[env(safe-area-inset-bottom)] text-[var(--tv3-text)] shadow-2xl"

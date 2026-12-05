@@ -22,7 +22,6 @@ import ContractPicker from "./ContractPicker";
 import ChartTypeSettings from "./ChartTypeSettings";
 import { CompareWindowIcon, type CompareItem } from "./CompareLegend";
 import TemplatesMenu from "./TemplatesMenu";
-import ChartEventsButton from "./calendar/ChartEventsMenu";
 import type { ChartSettingsApi } from "./useChartSettings";
 import type { ChartLayoutData, ChartTemplateData } from "@/lib/chart/templates";
 import { exchangeLabel, type TerminalInstrument } from "@/lib/terminal-data";
@@ -413,7 +412,6 @@ export default function TopToolbar(p: Props) {
         <span className={lbl2}>{t("shell.alerts")}</span>
         {(p.alertCount ?? 0) > 0 && badge(p.alertCount ?? 0)}
       </button>
-      <ChartEventsButton className={`${btn} tb-events`} onClassName={btnOn} />
       <button onClick={onReplay} title={t("shell.replay")} aria-pressed={replayOn} className={`${btn} tb-replay ${replayOn ? btnOn : ""}`}>
         {I.replay}
         <MacGlyph set="tb" k="replay" alpha="55" width={1.8} />

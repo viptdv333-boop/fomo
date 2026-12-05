@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import MenuPopover from "./MenuPopover";
+import ChartEventsButton from "./calendar/ChartEventsMenu";
 import { CS_ICONS } from "./icons-cs";
 import { tzLabel } from "./tz";
 import { TIME_ZONES } from "@/lib/chart/settings";
@@ -136,6 +137,8 @@ export default function BottomBar({ source, autoScale, logScale, onAuto, onLog, 
           <GoToDate btn={`${btn} !px-3`} onGo={onGoToDate} signal={gotoSignal} />
         </>
       )}
+
+      <ChartEventsButton className={`${btn} inline-flex items-center justify-center !px-2 !text-[var(--tv3-orange)] [&>svg:not(.mg)]:!hidden [&>.mg]:!block [&>.mg]:!h-4 [&>.mg]:!w-4`} onClassName={on} />
 
       <span className="flex-1 min-w-2" />
 
